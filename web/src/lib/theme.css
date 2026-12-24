@@ -137,7 +137,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 	.rowlist .rowactions { margin-left: 0; }
 }
 input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
-.shell { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; }
+/* minmax(0, …): a long line scrolls in its own window and never widens the page */
+.shell { display: grid; grid-template: auto 1fr / minmax(0, 1fr); min-height: 100vh; }
 .body { display: flex; }
 .main { flex: 1; min-width: 0; padding: 14px 22px; }
 .hdr { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--chrome); border-bottom: 1px solid var(--border); }

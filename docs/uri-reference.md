@@ -36,6 +36,8 @@ listing the collection, e.g. `GET /api/v1/reservations?name=printer`.
 | GET | `/api/v1/drift` | Whether the live file still matches the deployed revision |
 | GET | `/api/v1/live` | The live file's hash and size, against the draft's base and head |
 | GET | `/api/v1/deployments`, `/api/v1/deployments/{id}` | Deployment history |
+| GET | `/api/v1/deployments/{id}/file` | The `dhcpd.conf` a deployment installed, secrets masked |
+| GET | `/api/v1/deployments/{id}/diff?against=before\|live` | Line difference to that file, from the one before it or from the live file |
 | GET | `/api/v1/revisions`, `/api/v1/revisions/{id}` | Revision history |
 | GET | `/api/v1/history`, `/api/v1/history/{id}` | Change history |
 | GET | `/api/v1/leases`, `/api/v1/leases/history`, `/api/v1/leases/{id}` | Current and ended leases |

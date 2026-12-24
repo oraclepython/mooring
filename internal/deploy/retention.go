@@ -4,13 +4,16 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"syscall"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -63,6 +66,85 @@ func monthsBefore(t time.Time, n int) time.Time {
 	return c
 }
 
+// backupPattern matches the name backup gives a backup of the deployment id.
+func (d *Deployer) backupPattern(id string) *regexp.Regexp {
+	return regexp.MustCompile("^" + regexp.QuoteMeta(d.LiveName) + `\.mooring-[0-9]{8}T[0-9]{6}Z-` + regexp.QuoteMeta(idTail(id)) + "$")
+}
+
+type backupFolder struct{ role, dir string }
+
+// backupFolders are where a backup is kept, the config folder first.
+func (d *Deployer) backupFolders() []backupFolder {
+	return []backupFolder{{"config folder", d.ConfigDir}, {"data folder", filepath.Join(d.DataDir, "backups")}}
+}
+
+// ErrNoBackup is a deployment with no backup to read.
+var ErrNoBackup = errors.New("no backup")
+
+// ReadBackup returns dep's backup, the file as it was before dep: from
+// ConfigDir, else from DataDir/backups. It is ErrNoBackup when dep names none
+// or neither folder holds it. It reads nothing whose name is not the one
+// backup gives dep, that is not a regular file (a link is never followed) or
+// that is above live.DefaultMax bytes. No error holds a path or a file name.
+// The bytes hold the file's secrets.
+func (d *Deployer) ReadBackup(dep store.Deployment) ([]byte, error) {
+	if dep.Backup == "" {
+		return nil, ErrNoBackup
+	}
+	if !d.backupPattern(dep.ID).MatchString(dep.Backup) {
+		return nil, errors.New("read backup: backup name is not one of Mooring's")
+	}
+	for _, c := range d.backupFolders() {
+		path := filepath.Join(c.dir, dep.Backup)
+		fi, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		var b []byte
+		if err == nil {
+			b, err = readRegular(path, fi)
+		}
+		if err != nil {
+			if pe, ok := errors.AsType[*fs.PathError](err); ok {
+				err = pe.Err // the path stays out
+			}
+			return nil, fmt.Errorf("read backup: %s: %w", c.role, err)
+		}
+		return b, nil
+	}
+	return nil, ErrNoBackup
+}
+
+var errNotRegular = errors.New("not a regular file")
+
+// readRegular reads the regular file at path, which Lstat answered fi for.
+func readRegular(path string, fi fs.FileInfo) ([]byte, error) {
+	if !fi.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	// O_NOFOLLOW and O_NONBLOCK: the file may have been swapped for a link or
+	// a pipe since Lstat.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err = f.Stat(); err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	b, err := io.ReadAll(io.LimitReader(f, live.DefaultMax+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > live.DefaultMax {
+		return nil, errors.New("too large")
+	}
+	return b, nil
+}
+
 // RemoveBackups removes dep's backup from ConfigDir and DataDir/backups; a
 // missing file is fine. It removes nothing when the name is not the one
 // backup gives dep, or when a copy is not a regular file. A deployment that
@@ -72,11 +154,11 @@ func (d *Deployer) RemoveBackups(dep store.Deployment) error {
 	if dep.Backup == "" && len(dep.ID) < 8 {
 		return nil
 	}
-	name := regexp.MustCompile("^" + regexp.QuoteMeta(d.LiveName) + `\.mooring-[0-9]{8}T[0-9]{6}Z-` + regexp.QuoteMeta(idTail(dep.ID)) + "$")
+	name := d.backupPattern(dep.ID)
 	if dep.Backup != "" && !name.MatchString(dep.Backup) {
 		return errors.New("remove backup: backup name is not one of Mooring's")
 	}
-	folders := []struct{ role, dir string }{{"config folder", d.ConfigDir}, {"data folder", filepath.Join(d.DataDir, "backups")}}
+	folders := d.backupFolders()
 	var names []string
 	if dep.Backup != "" {
 		names = []string{dep.Backup}

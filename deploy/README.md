@@ -567,6 +567,14 @@ the database; when it is not there, use C.
 
 Then restart and check as in §9 step 6.
 
+### What a deployment changed
+
+Open a deployment in the list. **Changes** shows, like a git diff, what it
+changed, or what restoring it would change in the live `dhcpd.conf` as it is
+now, hand edits included. **File** shows its whole file. Key secrets are masked;
+when only a secret differs, the page says so. **Restore** is at the top of the
+page. The path leads back to the same page of the list.
+
 ### Deployment retention
 
 Old deployments are removed. The rules are in **Settings > Mooring >

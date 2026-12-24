@@ -36,6 +36,8 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("POST /v1/deployments/cleanup", s.handleCleanup)
 	s.HandleFunc("GET /v1/deployments", s.handleDeployments)
 	s.HandleFunc("GET /v1/deployments/{id}", s.handleDeployment)
+	s.HandleFunc("GET /v1/deployments/{id}/file", s.handleDeploymentFile)
+	s.HandleFunc("GET /v1/deployments/{id}/diff", s.handleDeploymentDiff)
 	s.HandleFunc("POST /v1/deployments/{id}/restore", s.handleRestore)
 	s.HandleFunc("POST /v1/draft/validate", s.handleValidate)
 	s.HandleFunc("GET /v1/drift", s.handleDrift)
@@ -106,6 +108,10 @@ type deploymentView struct {
 	// server's ring of the last 20; never stored.
 	Steps  []opStep  `json:"steps,omitempty"`
 	Result *opResult `json:"result,omitempty"`
+	// Older and Newer are the neighbours in the list's order, set by GET
+	// /v1/deployments/{id} only and absent at the ends.
+	Older string `json:"older,omitempty"`
+	Newer string `json:"newer,omitempty"`
 }
 
 func viewOfDeployment(d store.Deployment) deploymentView {
@@ -424,6 +430,17 @@ func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := viewOfDeployment(d)
+	list, i, err := s.neighbours(r.Context(), d.ID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	if i > 0 {
+		v.Newer = list[i-1].ID
+	}
+	if i+1 < len(list) {
+		v.Older = list[i+1].ID
+	}
 	if op := s.ops.get(d.ID); op != nil && op.Kind == "deployment" {
 		_, v.Steps, v.Result, _ = op.snapshot()
 	}

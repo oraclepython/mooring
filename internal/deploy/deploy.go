@@ -641,38 +641,50 @@ func Mask(s string, secrets []string) string {
 	return helperproto.Mask(s)
 }
 
-// secretFallback finds secret values in text the lexer refuses.
-var secretFallback = regexp.MustCompile(`(?i)secret\s+"?([^";\s{}]+)`)
+// secretFallback finds what follows a "secret", comments between skipped, up
+// to the ';' or the end of the line, in text the lexer refuses or misreads.
+var secretFallback = regexp.MustCompile(`(?i)\bsecret\b(?:[\s:=]|#[^\n]*\n)*"?([^;"{}\n]+)`)
 
 // Secrets returns the value of every secret statement in conf (quotes
-// removed), for Mask.
+// removed), for Mask; a value in several parts gives each part. In a file
+// with a string left open the lexer refuses the file or takes statements for
+// a string's text, so there the words after any "secret" count too: rather
+// too much masked than a key shown.
 func Secrets(conf []byte) []string {
 	var out []string
 	toks, err := lexer.Lex(string(conf))
-	if err != nil {
-		for _, m := range secretFallback.FindAllStringSubmatch(string(conf), -1) {
-			out = append(out, m[1])
-		}
-		return out
-	}
+	misread := err != nil
 	for i := 0; i < len(toks); i++ {
+		if toks[i].Kind == lexer.String && strings.Contains(toks[i].Text, "\n") {
+			misread = true
+		}
 		if toks[i].Kind != lexer.Word || !strings.EqualFold(toks[i].Text, "secret") {
 			continue
 		}
-		j := i + 1
-		for j < len(toks) && toks[j].Kind.IsTrivia() {
-			j++
-		}
-		if j == len(toks) {
-			break
-		}
-		switch t := toks[j]; t.Kind {
-		case lexer.String:
-			if v := strings.TrimSuffix(strings.TrimPrefix(t.Text, `"`), `"`); v != "" {
-				out = append(out, v)
+	value:
+		for i+1 < len(toks) {
+			switch t := toks[i+1]; {
+			case t.Kind.IsTrivia():
+			case t.Kind == lexer.String:
+				if v := strings.TrimSuffix(strings.TrimPrefix(t.Text, `"`), `"`); v != "" {
+					out = append(out, v)
+				}
+				misread = misread || strings.Contains(t.Text, "\n")
+			case t.Kind == lexer.Word:
+				out = append(out, t.Text)
+			case t.Kind == lexer.Semi || t.Kind == lexer.LBrace || t.Kind == lexer.RBrace || t.Kind == lexer.EOF:
+				break value
 			}
-		case lexer.Word:
-			out = append(out, t.Text)
+			i++
+		}
+	}
+	if misread {
+		for _, m := range secretFallback.FindAllSubmatch(conf, -1) {
+			for i, w := range strings.Fields(string(m[1])) {
+				if i == 0 || len(w) >= 4 { // a short word would be masked all over the file
+					out = append(out, w)
+				}
+			}
 		}
 	}
 	return out

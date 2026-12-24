@@ -50,13 +50,13 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Nothing in progress |
+| [N16](02.legs-index/N16-deployment-details.md) | Deployment details: path, file and differences (leg 28; B-201): approved 2026-12-24 |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N16](02.legs-index/N16-deployment-details.md) | Deployment details: path, file and differences (leg 28; B-201): plan awaits approval |
+| — | Empty: Dan picks from the backlog |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 

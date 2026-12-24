@@ -9781,6 +9781,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/deployments/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dhcpd.conf a deployment installed, secrets masked (read-only; needs no helper) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeploymentFile"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown deployment, or no_live_file: no live file is configured */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description file_unavailable: the file of this deployment cannot be shown: its configuration cannot be written again and no backup holds it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deployments/{id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Line difference to the dhcpd.conf a deployment installed, secrets masked (read-only; needs no helper) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description before (default): from the deployment's backup, the file before it. live: from the live file as it is now; it need not parse */
+                    against?: "before" | "live";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeploymentDiff"];
+                    };
+                };
+                /** @description invalid_against: against must be before or live */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown deployment, or no_live_file: no live file is configured */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description no_backup (against=before): the deployment only recorded the configuration, or there is no backup, or it cannot be read; file_unavailable: the file of this deployment cannot be shown: its configuration cannot be written again and no backup holds it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description live_unreadable (against=live): the live file cannot be read */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/deployments/{id}/restore": {
         parameters: {
             query?: never;
@@ -19132,6 +19297,10 @@ export interface components {
             ddns_failures_truncated?: boolean;
             /** @description ddns=1 only: why ddns_failures is absent: not applied, record-only, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed */
             ddns_failures_unavailable?: string;
+            /** @description GET /v1/deployments/{id} only: the id of the next older deployment in the list's order; absent on the oldest */
+            older?: string;
+            /** @description GET /v1/deployments/{id} only: the id of the next newer deployment in the list's order; absent on the newest */
+            newer?: string;
             /** @description Only while the deployment is among the last 20 asynchronous operations the API process holds (none survive an API restart); never stored */
             steps?: components["schemas"]["OperationStep"][];
             result?: components["schemas"]["OperationResult"];
@@ -19139,6 +19308,36 @@ export interface components {
         DeploymentList: {
             deployments?: components["schemas"]["Deployment"][];
             page?: components["schemas"]["Page"];
+        };
+        DeploymentFile: {
+            /** @description The whole file, secrets masked */
+            text: string;
+            /** @description The installed file shown has the checksum the deployment recorded; false: it is the configuration written again as it is now */
+            exact: boolean;
+        };
+        DeploymentDiffLine: {
+            /**
+             * @description In both files, only in the installed one, or only in the other
+             * @enum {string}
+             */
+            op: " " | "+" | "-";
+            /** @description 1-based line number in the file compared from; absent when the line is not in it */
+            old?: number;
+            /** @description 1-based line number in the installed file; absent when the line is not in it */
+            new?: number;
+            text: string;
+        };
+        DeploymentDiff: {
+            /** @enum {string} */
+            against: "before" | "live";
+            /** @description Every line of both files, in order */
+            lines: components["schemas"]["DeploymentDiffLine"][];
+            added: number;
+            removed: number;
+            /** @description A secret differs between the two files, which the masked lines do not show */
+            secret_changed: boolean;
+            /** @description The installed file shown has the checksum the deployment recorded; false: it is the configuration written again as it is now */
+            exact: boolean;
         };
         Validation: {
             ok: boolean;

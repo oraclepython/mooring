@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { exportHref, readQuery, writeQuery } from './listquery';
+import { exportHref, readQuery, writeQuery, listFrom } from './listquery';
 
 it('reads filters with defaults', () => {
 	expect(readQuery(new URL('http://x/a'), ['q', 'subnet'])).toEqual({ filters: {}, offset: 0, limit: 25 });
@@ -35,4 +35,23 @@ it('exportHref: the caller format beats a filter named format', () => {
 it('exportHref carries the format and the applied filters only', () => {
 	expect(exportHref('subnets', 'csv', { q: '10.0' })).toBe('/api/v1/subnets/export?format=csv&q=10.0');
 	expect(exportHref('subnets', 'conf', {})).toBe('/api/v1/subnets/export?format=conf');
+});
+
+const from = (v: string) => listFrom(new URL('http://x/a?from=' + encodeURIComponent(v)), ['q'], 25);
+
+it('listFrom: no from is the plain list', () => {
+	expect(listFrom(new URL('http://x/a'), ['q'], 25)).toBe('');
+});
+it('listFrom: the list query comes back', () => {
+	expect(from('q=applied&offset=50&limit=50')).toBe('?q=applied&offset=50&limit=50');
+});
+it('listFrom: the default limit is left out', () => {
+	expect(from('offset=25&limit=25')).toBe('?offset=25');
+});
+it('listFrom: never anything but known keys', () => {
+	expect(from('//evil.test')).toBe('');
+	expect(from('javascript:alert(1)')).toBe('');
+	expect(from('offset=-5&limit=99999')).toBe('?limit=500');
+	expect(from('q=' + 'a'.repeat(10000))).toBe('');
+	expect(from('next=//evil.test&q=a')).toBe('?q=a');
 });
