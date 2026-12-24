@@ -1,3 +1,4 @@
+import { fmtClock, fmtTime } from '../time';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -25,7 +26,7 @@ it('drift: red band with time and Diff/Reconcile links', () => {
 	draft.set({ changes: 0, warnings: 0 });
 	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', summary: 's' });
 	render(DraftBar);
-	const hhmm = new Date('2026-12-05T10:07:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	const hhmm = fmtClock('2026-12-05T10:07:00Z');
 	expect(screen.getByText(`dhcpd.conf changed on ns10 at ${hhmm}, not by Mooring`)).toBeInTheDocument();
 	expect(screen.getByRole('link', { name: 'Diff' })).toHaveAttribute('href', '/operations/drift');
 	expect(screen.getByRole('link', { name: 'Reconcile' })).toHaveAttribute('href', '/operations/drift');
@@ -68,7 +69,7 @@ it('dhcpd stale with drift clear: band shown', () => {
 	const { container } = render(DraftBar);
 	const el = container.querySelector('.driftband.dhcpd');
 	expect(el?.textContent).toContain('has not been restarted');
-	expect(el?.textContent).toContain(new Date('2026-12-05T10:00:00Z').toLocaleString());
+	expect(el?.textContent).toContain(fmtTime('2026-12-05T10:00:00Z'));
 });
 it('dhcpd not_running: band shown', () => {
 	dhcpdLoad.set({ state: 'not_running', started_at: '', file_changed_at: '' });
@@ -168,7 +169,7 @@ it('ddns: a burst of 5 gives one band with the count; Dismiss clears until the n
 	render(DraftBar);
 	expect(screen.queryByText(/DNS update failed/)).toBeNull();
 	for (let i = 1; i <= 5; i++) onDhcpEvent(failure(i));
-	const hhmm = new Date('2026-12-10T10:05:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	const hhmm = fmtClock('2026-12-10T10:05:00Z');
 	expect(await screen.findAllByText(`DNS update failed for web5 at ${hhmm} (5 failures)`)).toHaveLength(1);
 	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/monitoring/events');
 	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));

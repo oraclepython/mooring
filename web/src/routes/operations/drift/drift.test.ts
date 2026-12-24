@@ -1,3 +1,4 @@
+import { fmtTime } from '../../../lib/time';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -96,7 +97,7 @@ it('dhcpd section: state, loaded_at, gate and the restart button', async () => {
 		return s;
 	});
 	expect(sec.textContent).toContain('State: stale');
-	expect(sec.textContent).toContain(`Loaded at ${new Date('2026-12-10T09:00:00Z').toLocaleString()}`);
+	expect(sec.textContent).toContain(`Loaded at ${fmtTime('2026-12-10T09:00:00Z')}`);
 	expect(sec.textContent).toContain('Gate: closed (dhcpd died)');
 	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
 });
