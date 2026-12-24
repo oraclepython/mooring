@@ -1,6 +1,6 @@
 # Leg 28: deployment details — notes
 
-Status: design and [plan](../plans/leg-28-deployment-details.md) await Dan's approval. Item: N16 (B-201). Design: [`2026-12-24-deployment-details-design.md`](2026-12-24-deployment-details-design.md).
+Status: design and [plan](../plans/leg-28-deployment-details.md) approved by Dan 2026-12-24; in progress. Item: N16 (B-201). Design: [`2026-12-24-deployment-details-design.md`](2026-12-24-deployment-details-design.md).
 
 ## 1. Findings (main ac75cad and ns10, read-only, counts only, 2026-12-24)
 

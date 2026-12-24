@@ -1,6 +1,6 @@
 # Deployment details: path, file, differences — design
 
-Status: layout agreed with Dan 2026-12-24 in conversation; this text and the [plan](../plans/leg-28-deployment-details.md) await his approval. Item: N16 (B-201).
+Status: approved by Dan 2026-12-24, with the marking inside a line; [plan](../plans/leg-28-deployment-details.md). Item: N16 (B-201).
 
 ## Why
 
@@ -25,6 +25,7 @@ Deployment of 24 Dec 2026, 15:08:37 EST   applied          [Restore]
   - *What this deployment changed* (default): the file from just before it against the file it installed.
   - *What restoring it would change*: the live file on the server now, hand edits included, against the file of the deployment. Green comes back, red goes.
   - *Only the changes* (default, 3 lines around each) or *Whole file*, changes highlighted; next and previous change.
+  - Like a git diff: `-` red, `+` green, the line numbers of both files, one column; the changed part inside a line in a stronger shade.
 
 ## Approaches for the difference
 
