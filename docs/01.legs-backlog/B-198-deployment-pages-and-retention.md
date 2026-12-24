@@ -1,6 +1,6 @@
 # B-198: Deployments pages, preserved copies and retention
 
-- **Status:** open
+- **Status:** done in leg-27 (PRs #232, #233, #238, 2026-12-24)
 - **Area:** Deploy and ops
 - **Timeline group:** N15
 - **Source:** Dan, 2026-12-24

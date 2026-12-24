@@ -25,7 +25,7 @@ Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-24: ns10 c06e5d7 = main (documents only since).
+Last swept 2026-12-24: ns10 249f19e = main (documents only since).
 
 ## Timeline
 
@@ -45,10 +45,10 @@ or two groups are also listed as **Next** in the legs index.
 | N9 | done 2026-12-23 (leg 25) | **Small API, model and ops minors** ✅ | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-188, B-190, B-192, B-193, B-194 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
 | N14 | done 2026-12-23 (PR #222) | **Nested block in an empty switch branch** ✅ | B-195 | Bug #214: answered 500 and stored nothing. |
 | N13 | done 2026-12-24 (leg 26) | **Helper progress signal** ✅ | B-181 | Notice a hung log or event stream, or a stuck follower, while Docker still answers; without polling. Moved out of N9 on 2026-12-23. |
-| N15 | from 2026-12-24 (leg 27) | **Deployments pages, preserved copies, retention** | B-198 | Dan, 2026-12-24. Design approved. Medium, three slices. |
+| N15 | done 2026-12-24 (leg 27) | **Deployments pages, preserved copies, retention** ✅ | B-198 | Dan, 2026-12-24. Three slices. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
-| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197 | Known and harmless today; each entry says why it was parked. |
+| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197, B-199, B-200 | Known and harmless today; each entry says why it was parked. |
 
 Housekeeping items (B-053) are in the legs index.
 
@@ -179,7 +179,9 @@ Housekeeping items (B-053) are in the legs index.
 | [B-179](01.legs-backlog/B-179-e2e-failures-96-97.md) | Two end-to-end failures (#96, #97) | done (PRs #106, #107; #97 on ns10 2026-12-18) |
 | [B-181](01.legs-backlog/B-181-wedged-follower-stream-detection.md) | Wedged follower/stream detection | done in leg-26 (PR #228, 2026-12-24) |
 | [B-197](01.legs-backlog/B-197-leg-26-review-minors.md) | Leg 26 review minors | parked |
-| [B-198](01.legs-backlog/B-198-deployment-pages-and-retention.md) | Deployments pages, preserved copies and retention | open |
+| [B-198](01.legs-backlog/B-198-deployment-pages-and-retention.md) | Deployments pages, preserved copies and retention | done in leg-27 (PRs #232, #233, #238, 2026-12-24) |
+| [B-199](01.legs-backlog/B-199-leg-27-review-minors.md) | Leg 27 review minors | parked |
+| [B-200](01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md) | A clean-up with the clock far ahead removes every deployment | parked |
 | [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | done in leg-21c (PR #147, 2026-12-22) |
 | [B-186](01.legs-backlog/B-186-dhcpsub-tests-race-on-the-back-off.md) | dhcpsub tests race on the back-off variables | done in leg-21d (PR #150, 2026-12-22) |
 | [B-187](01.legs-backlog/B-187-client-name-can-forge-log-lines.md) | A client name with a newline can forge dhcpd log lines | done (PR #182, 2026-12-23) |

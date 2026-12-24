@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-24: ns10 c06e5d7 = main (documents only since).
+Last swept 2026-12-24: ns10 249f19e = main (documents only since).
 
 ## Legs
 
@@ -68,6 +68,7 @@ Every row is merged into main and deployed on ns10.
 | [24](03.legs-done/leg-24-conf-edges.md) | Conf and semantics edges (N7): DNS warnings by effective values, renames ignoring case, `set_by_expression`, loaded file compared by content; PRs #173–#177, on ns10 76e8e5c |
 | [25](03.legs-done/leg-25-small-minors.md) | Small API, model and ops minors (N9): four bugs, pruning of sessions and drift events, lease bookkeeping, wording, web and tests; PRs #215–#220, on ns10 a045093 |
 | [26](03.legs-done/leg-26-helper-progress-signal.md) | Helper progress signal (N13): a hung log or event stream is noticed, repaired and reported; PR #228, on ns10 c06e5d7 |
+| [27](03.legs-done/leg-27-deployment-retention.md) | Deployments pages, preserved copies, retention (N15): old deployments and their backups are removed by rule, a preserved copy stays; PRs #232, #233, #238, on ns10 249f19e |
 
 ## Other finished items
 
@@ -93,3 +94,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [The Deploy page follows the draft](03.legs-done/item-2026-12-23-deploy-page-follows-draft.md) | 2026-12-23 · PR #202 |
 | [The reservation breadcrumb returns to where the user started](03.legs-done/item-2026-12-23-reservation-breadcrumb.md) | 2026-12-23 · PR #207 |
 | [A nested block cannot be added to an empty switch branch](03.legs-done/item-2026-12-23-empty-switch-branch.md) | 2026-12-23 · PR #222 |
+| [One date and time format](03.legs-done/item-2026-12-24-date-and-time-format.md) | 2026-12-24 · PRs #235, #237 |
