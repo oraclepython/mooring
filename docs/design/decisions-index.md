@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-24 (leg 26), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -729,6 +729,18 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 25-8 | `moor.sh` needs `--go` for the DNS sweep and removal, settings PATCHes that are no dry run, and writes with an encoded path | Claude's call | [leg-25 §7](leg-25-small-minors.md#7-decision-log) |
 | 25-9 | Eleven leftovers closed without code | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
 | 25-Q1 | Plan, PRs, merges and the deploy approved | Dan, 2026-12-23 | [leg-25 §7](leg-25-small-minors.md#7-decision-log) |
+
+## Leg 26: helper progress signal (2026-12-23/24)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 26-1 | The two streams check each other, plus a quiet limit of 30 minutes, on by default: a named exception to the no-polling rule | Dan, 2026-12-23 | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
+| 26-2 | Plan, merge and ns10 deployment approved | Dan, 2026-12-24 | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
+| 26-3 | A silent reopened stream is judged only after a bounded read without following; an emptied log is healthy | Claude → Dan | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
+| 26-4 | No `stream-hung` for the old lines of a recreated container | Claude's call | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
+| 26-5 | A hang is proven only by something more than 2 s older than the moment the old stream was closed | Claude's call | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
+| 26-6 | 2 s of grace before "stuck", since a false one closes the gate | Claude's call | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
+| 26-7 | The quiet period is 300 to 86400 s | Claude → Dan | [leg-26 §10](leg-26-helper-progress-signal.md#10-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 

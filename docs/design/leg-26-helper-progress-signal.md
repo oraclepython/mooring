@@ -1,6 +1,6 @@
 # Leg 26: helper progress signal — notes
 
-Status: **design approved by Dan 2026-12-23**; [plan](../plans/leg-26-helper-progress-signal.md) approved 2026-12-24. In progress.
+Status: **design approved by Dan 2026-12-23**; [plan](../plans/leg-26-helper-progress-signal.md) approved 2026-12-24. **Done 2026-12-24: PR #228, ns10 c06e5d7.**
 Item: N13 (B-181). Dan, 2026-12-23: approach B, with the quiet limit of 30 minutes on by default, and this document to be written.
 
 ## 1. Goal
@@ -91,3 +91,43 @@ gate is closed.
 
 Helper, API and web change, so all three images are built as usual. `compose.yml` passes the two optional settings; no migration is expected.
 dhcpd is not restarted.
+
+## 8. Results (2026-12-24)
+
+| Task | Commit |
+| --- | --- |
+| 1. Quiet limit and stuck log (`internal/dhcpevent/quiet.go`, `follow.go`) | b6aeda4 |
+| 2. The streams check each other | 1bf8c14 |
+| 3. Blocked follower | afb8abd |
+| 4. Settings, `compose.yml`, README "Upgrade to leg 26" | f9bcb89 |
+| 5. API type `stream-hung`, notification, web filter | d76e403 |
+| 6. Real Docker with one frozen stream (`freezeproxy_test.go`) | 7432ad0 |
+| Review fixes (decisions 5 and 6) | c59c205 |
+
+Checks: gate green, `internal/dhcpevent` with the race detector 5 times, the real-Docker tests 3 times each with json-file and with journald,
+full e2e green on c59c205. Whole-branch review (sonnet): ready with fixes, 0 critical, 1 important, 3 minor; all four fixed.
+
+Deployed to ns10 on 2026-12-24 at 08:12Z (d3abab9 to c06e5d7, new `compose.yml`, `.env` with the new version only, no migration, dhcpd not
+restarted; kept: `compose.yml.d3abab9`, `.env.d3abab9`, `data.bak-d3abab9`). Before and after: helper healthy, drift false, gate open.
+The first quiet limit ran out at 08:42:45Z, 30 minutes after the start: both streams reopened, helper healthy, API connected without a break,
+no `stream-hung`, no WARN or ERROR.
+
+## 9. Notes for later legs
+
+- With journald (ns10's driver) a log follow can outlive a restart of the container. The check between the streams then closes and reopens it
+  once; the tests saw no false `stream-hung` from that. If the event stream hangs at that same moment, the stop is reported only when the
+  quiet limit runs out.
+- In a crash loop faster than 5 s the streams do not get to check each other; Docker's restart back-off soon passes 5 s, and the quiet limit
+  still applies.
+- The daily notification has one key for both streams: a second hang within 24 hours, also of the other stream, shows only as an event.
+- Two spots without a test: B-197.
+
+## 10. Decision log
+
+1. Dan, 2026-12-23: approach B, 30 minutes, on by default.
+2. Dan, 2026-12-24: the plan approved, with the merge and the ns10 deployment; then "continue without me".
+3. Claude, design: an emptied log is healthy, so a silent reopened stream is judged only after a bounded read that does not follow.
+4. Claude, task 2: after a container is recreated, its old lines are no proof of a hang, so no `stream-hung`.
+5. Claude, review: proof is measured from the moment the helper closed the old stream, not from the new opening, which can be much later.
+6. Claude, review: 2 s of grace before "stuck", because a false "stuck" closes the gate; it costs 2 s of detection time.
+7. Claude, task 4: the quiet period is at least 300 s, well above the 60 s that the check of a silent stream can take.
