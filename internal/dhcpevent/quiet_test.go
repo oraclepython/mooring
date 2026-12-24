@@ -322,3 +322,306 @@ func (r *rig) ringLen() int {
 	lines, _ := r.f.Lines.Since(0)
 	return len(lines)
 }
+
+// shortWitness shortens witnessWait; call it before start, so that it is
+// restored after the follower stopped.
+func shortWitness(t *testing.T, d time.Duration) {
+	old := witnessWait
+	t.Cleanup(func() { witnessWait = old })
+	witnessWait = d
+}
+
+func (f *fakeDocker) setState(st helperproto.State) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.state = st
+}
+
+func (f *fakeDocker) pushLog(sc logScript) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logScripts = append(f.logScripts, sc)
+}
+
+func (f *fakeDocker) eventConns() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.evSince)
+}
+
+// logClosed reports whether log connection i was opened and then cancelled.
+func (f *fakeDocker) logClosed(i int) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.logCtxs) > i && f.logCtxs[i].Err() != nil
+}
+
+// liveEvents is an event stream that stays open and delivers what is fed.
+func liveEvents() (evScript, chan helperproto.DockerEvent) {
+	feed := make(chan helperproto.DockerEvent)
+	return evScript{feed: feed, hold: forever()}, feed
+}
+
+func dockerEvent(action string, at time.Time) helperproto.DockerEvent {
+	return helperproto.DockerEvent{Action: action, Time: at, ContainerID: "c1"}
+}
+
+var (
+	tStop  = t0.Add(5 * time.Minute)
+	tStart = t0.Add(6 * time.Minute)
+
+	stoppedState = helperproto.State{ID: "c1", StartedAt: t0, FinishedAt: tStop}
+	againState   = helperproto.State{ID: "c1", Running: true, StartedAt: tStart, FinishedAt: tStop}
+)
+
+func (r *rig) wantTypes(want ...string) {
+	r.t.Helper()
+	if got := r.types(); !slices.Equal(got, want) {
+		r.t.Errorf("types = %v, want %v", got, want)
+	}
+}
+
+// hungRig runs a follower whose first event stream stays silent, then ends the
+// log stream with dhcpd stopped.
+func hungRig(t *testing.T, second evScript) (*rig, func() error) {
+	t.Helper()
+	r := quietRig(t, time.Minute, time.Minute)
+	shortWitness(t, 200*time.Millisecond)
+	end := make(chan struct{})
+	r.d.logScripts = []logScript{{lines: []string{lineA}, hold: end}, {lines: []string{lineA, ln(400, ackMsg2)}, hold: forever()}}
+	r.d.evScripts = []evScript{{hold: forever()}, second}
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.eventConns() == 1 && r.d.counts().logs == 1 })
+	r.d.setState(stoppedState)
+	close(end)
+	r.waitFor("inspect after the log end", func() bool { return r.d.counts().inspects >= 3 })
+	return r, stop
+}
+
+func TestHungEventsAcrossRestart(t *testing.T) {
+	second, feed := liveEvents()
+	second.events = []helperproto.DockerEvent{dockerEvent("die", tStop)}
+	r, stop := hungRig(t, second)
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	r.d.setState(againState)
+	feed <- dockerEvent("start", tStart)
+	r.waitFor("lines", func() bool { return r.count(DHCPAck) == 1 })
+	time.Sleep(100 * time.Millisecond) // past ReplayWait
+	stop()
+	r.wantTypes(StreamHung, Died, DHCPAck)
+	var d struct{ Stream, Last string }
+	if ev := r.events(); len(ev) > 0 {
+		if err := json.Unmarshal(ev[0].Detail, &d); err != nil || d.Stream != "docker" || d.Last != "2026-12-10T10:00:00Z" {
+			t.Errorf("detail = %s", ev[0].Detail)
+		}
+	}
+}
+
+func TestHungEventsEmptyReplay(t *testing.T) {
+	r, stop := hungRig(t, evScript{hold: forever()})
+	r.d.setState(againState)
+	r.waitTypes(4)
+	stop()
+	got := r.types()
+	if i := slices.Index(got, DHCPAck); i < 0 {
+		t.Fatalf("types = %v", got)
+	} else if got = slices.Delete(got, i, i+1); !slices.Equal(got, []string{StreamHung, Gap, Died}) {
+		t.Fatalf("docker types = %v", got)
+	}
+	if g := r.gaps(); g[0].Reason != GapDockerEvents {
+		t.Errorf("gap = %+v", g)
+	}
+}
+
+func TestMissedStartWhileStopped(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	r.f.QuietAfter = 200 * time.Millisecond
+	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(10 * time.Second), LogHash: lineHash(ackMsg), EventTime: tStop})
+	r.d.state = stoppedState
+	r.d.logScripts = []logScript{{lines: []string{lineA}}, {lines: []string{lineA, ln(400, ackMsg2)}, hold: forever()}}
+	stop := r.start()
+	r.waitFor("waiting", func() bool { return r.d.counts().inspects >= 3 })
+	r.d.setState(againState)
+	r.waitFor("lines", func() bool { return r.count(DHCPAck) == 1 })
+	r.waitFor("gap", func() bool { return r.count(Gap) == 1 })
+	stop()
+	if n := r.count(StreamHung); n != 1 {
+		t.Errorf("types = %v", r.types())
+	}
+}
+
+func TestStoppedQuietNoReport(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	r.f.QuietAfter = 40 * time.Millisecond
+	r.f.Backoff = func(int) time.Duration { return time.Hour } // a reopen must not wait
+	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(10 * time.Second), LogHash: lineHash(ackMsg), EventTime: tStop})
+	r.d.state = stoppedState
+	r.d.logScripts = []logScript{{lines: []string{lineA}}}
+	stop := r.start()
+	r.waitFor("reopens", func() bool { return r.d.eventConns() >= 4 })
+	stop()
+	r.wantTypes()
+	if n := r.d.counts().logs; n != 1 {
+		t.Errorf("log connections = %d, want 1", n)
+	}
+}
+
+func TestDieWhileLogHangs(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	shortWitness(t, 100*time.Millisecond)
+	events, feed := liveEvents()
+	r.d.evScripts = []evScript{events}
+	r.d.logScripts = []logScript{{lines: []string{lineA}, hold: forever()}}
+	r.d.repeatLog = &logScript{lines: []string{lineA, ln(20, ackMsg2)}, hold: forever()}
+	r.f.Backoff = func(int) time.Duration { return time.Hour } // a reopen must not wait
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.counts().logs == 1 })
+	feed <- dockerEvent("die", t0.Add(time.Hour+time.Second))
+	r.waitFor("lines", func() bool { return r.count(DHCPAck) == 1 })
+	stop()
+	r.wantTypes(Died, StreamHung, DHCPAck)
+}
+
+func TestReplayedDieKeepsLog(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	shortWitness(t, 50*time.Millisecond)
+	events, feed := liveEvents()
+	r.d.evScripts = []evScript{events}
+	r.d.logScripts = []logScript{{lines: []string{lineA}, hold: forever()}}
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.counts().logs == 1 })
+	feed <- dockerEvent("die", t0.Add(5*time.Second)) // older than the log connection
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	if r.d.logClosed(0) || r.d.counts().logs != 1 {
+		t.Errorf("log connections = %d, want 1", r.d.counts().logs)
+	}
+	stop()
+}
+
+func TestNormalRestartsNoReport(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	shortWitness(t, 200*time.Millisecond)
+	events, feed := liveEvents()
+	r.d.evScripts = []evScript{events}
+	end := forever()
+	r.d.logScripts = []logScript{{hold: end}}
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.counts().logs == 1 && r.d.eventConns() == 1 })
+	finished := time.Time{}
+	for i := 1; i <= 10; i++ {
+		// after the log openings (t0+1h), so that the die witness is armed
+		finished = t0.Add(time.Hour + time.Duration(i)*time.Minute)
+		started := finished.Add(time.Second)
+		r.d.setState(helperproto.State{ID: "c1", StartedAt: t0, FinishedAt: finished})
+		feed <- dockerEvent("die", finished)
+		close(end)
+		r.waitFor("died", func() bool { return r.count(Died) == i })
+		end = forever()
+		r.d.pushLog(logScript{hold: end})
+		r.d.setState(helperproto.State{ID: "c1", Running: true, StartedAt: started, FinishedAt: finished})
+		feed <- dockerEvent("start", started)
+		r.waitFor("log followed", func() bool { return r.d.counts().logs == i+1 })
+	}
+	time.Sleep(300 * time.Millisecond) // past the last witness waits
+	if r.count(Died) != 10 || len(r.events()) != 10 {
+		t.Errorf("types = %v", r.types())
+	}
+	if l, e := r.d.counts().logs, r.d.eventConns(); l != 11 || e != 1 || r.d.logClosed(10) {
+		t.Errorf("connections: log %d, events %d", l, e)
+	}
+	stop()
+}
+
+func TestDieThenQuickRestart(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	shortWitness(t, 100*time.Millisecond)
+	events, feed := liveEvents()
+	r.d.evScripts = []evScript{events}
+	end := forever()
+	r.d.logScripts = []logScript{{hold: end}, {hold: forever()}}
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.counts().logs == 1 })
+	feed <- dockerEvent("die", t0.Add(time.Hour+time.Second))
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	close(end)
+	r.waitFor("second connection", func() bool { return r.d.counts().logs == 2 })
+	time.Sleep(250 * time.Millisecond)
+	if r.d.logClosed(1) {
+		t.Error("the new connection was closed")
+	}
+	r.f.reopenLog <- 1 // a late number of the connection before
+	time.Sleep(100 * time.Millisecond)
+	if r.d.logClosed(1) || r.d.counts().logs != 2 {
+		t.Error("the new connection was closed by an old number")
+	}
+	stop()
+}
+
+func TestRecreatedWhileEventsHang(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	shortWitness(t, 100*time.Millisecond)
+	end := forever()
+	r.d.logScripts = []logScript{{lines: []string{lineA}, hold: end}, {lines: []string{ln(400, ackMsg2)}, hold: forever()}}
+	r.d.evScripts = []evScript{{hold: forever()}, {hold: forever()}}
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.eventConns() == 1 && r.d.counts().logs == 1 })
+	r.d.setState(helperproto.State{ID: "c2", Running: true, StartedAt: tStart})
+	close(end)
+	r.waitFor("lines", func() bool { return r.count(DHCPAck) == 1 })
+	r.waitFor("events reopened", func() bool { return r.d.eventConns() == 2 })
+	time.Sleep(150 * time.Millisecond) // past ReplayWait
+	stop()
+	r.wantTypes(Gap, DHCPAck)
+	if g := r.gaps(); len(g) != 1 || g[0].Reason != GapContainerRecreate {
+		t.Errorf("gaps = %+v", g)
+	}
+}
+
+func TestForcedRecreatedNoReport(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	r.f.QuietAfter = 200 * time.Millisecond
+	r.d.logScripts = []logScript{{lines: []string{lineA}, hold: forever()}, {lines: []string{ln(400, ackMsg2)}, hold: forever()}}
+	stop := r.start()
+	r.waitFor("first connection", func() bool { return r.d.counts().logs == 1 })
+	r.d.setState(helperproto.State{ID: "c2", Running: true, StartedAt: tStart})
+	r.waitFor("lines", func() bool { return r.count(DHCPAck) == 1 })
+	stop()
+	r.wantTypes(Gap, DHCPAck)
+	if g := r.gaps(); len(g) != 1 || g[0].Reason != GapContainerRecreate {
+		t.Errorf("gaps = %+v", g)
+	}
+}
+
+func TestStopDuringWitnessWaits(t *testing.T) {
+	for _, name := range []string{"check of the event stream", "check of the log", "waiting for a start"} {
+		t.Run(name, func(t *testing.T) {
+			r := quietRig(t, time.Minute, time.Minute)
+			shortWitness(t, time.Hour)
+			r.f.QuietAfter = time.Hour
+			events, feed := liveEvents()
+			r.d.evScripts = []evScript{events}
+			end := forever()
+			r.d.logScripts = []logScript{{hold: end}}
+			stop := r.start()
+			r.waitFor("streams", func() bool { return r.d.counts().logs == 1 && r.d.eventConns() == 1 })
+			switch name {
+			case "check of the log":
+				feed <- dockerEvent("die", t0.Add(time.Hour+time.Second))
+				r.waitFor("died", func() bool { return r.count(Died) == 1 })
+			default:
+				r.d.setState(stoppedState)
+				close(end)
+				r.waitFor("inspect", func() bool { return r.d.counts().inspects >= 3 })
+			}
+			time.Sleep(50 * time.Millisecond) // into the wait
+			begun := time.Now()
+			if err := stop(); err != nil {
+				t.Fatal(err)
+			}
+			if d := time.Since(begun); d > time.Second {
+				t.Errorf("stop took %v", d)
+			}
+		})
+	}
+}

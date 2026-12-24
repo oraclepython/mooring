@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/oraclepython/mooring/internal/helperproto"
 )
 
 // A Docker log stream can hang without an error or an end. These limits
@@ -14,12 +16,15 @@ var (
 	silentAfter    = 30 * time.Second // no callback since the opening: check the log
 	confirmTimeout = 30 * time.Second // bound of that check
 	hungProof      = 2 * time.Second  // a new line this much older than its connection proves a hang
+	witnessWait    = 5 * time.Second  // how long one stream has to show what the other one saw
 )
 
 // Why the follower itself closed a log connection.
 var (
 	errQuiet = errors.New("log stream quiet")
 	errStuck = errors.New("log stream stuck")
+	// errWitness: the event stream saw dhcpd stop and the log did not end.
+	errWitness = errors.New("log stream outlived dhcpd")
 )
 
 // stuckState is the current run of connections that delivered nothing
@@ -30,9 +35,117 @@ type stuckState struct {
 	warned  bool
 }
 
+// The two streams check each other: what one sees, the other has witnessWait
+// to show, else it is closed and opened again.
+
+// logConn is the current log connection. Under Follower.mu.
+type logConn struct {
+	n      uint64 // grows, never reused
+	opened time.Time
+	open   bool
+}
+
+// offer puts v on a channel of one, replacing an unread value. Each channel
+// used with it has one sender.
+func offer[T any](ch chan T, v T) {
+	select {
+	case <-ch:
+	default:
+	}
+	select {
+	case ch <- v:
+	default:
+	}
+}
+
+// reopenEventStream asks the events loop to close its connection and resume.
+func (f *Follower) reopenEventStream() {
+	select {
+	case f.reopenEvents <- struct{}{}:
+	default:
+	}
+}
+
+func (f *Follower) logOpened(opened time.Time) uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.conn = logConn{n: f.conn.n + 1, opened: opened, open: true}
+	return f.conn.n
+}
+
+func (f *Follower) logEnded() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.conn.open = false
+}
+
+// openLogBefore returns the number of the open log connection, if it was
+// opened before t: a stop at t should end it.
+func (f *Follower) openLogBefore(t time.Time) (uint64, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.conn.n, f.conn.open && t.After(f.conn.opened)
+}
+
+func (f *Follower) stillOpen(n uint64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.conn.open && f.conn.n == n
+}
+
+// checkWitness tells the events loop of a start or stop that inspect shows and
+// the event stream has not delivered yet.
+func (f *Follower) checkWitness(st helperproto.State) {
+	x := st.StartedAt
+	if st.FinishedAt.After(x) {
+		x = st.FinishedAt
+	}
+	if seen := f.snapshot().EventTime; !seen.IsZero() && x.After(seen) {
+		offer(f.checkEvents, x)
+	}
+}
+
+func (f *Follower) setWaiting(v bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.waitingStart = v
+}
+
+func (f *Follower) isWaiting() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.waitingStart
+}
+
+// awaitStart waits for a start of the stopped dhcpd; false when ctx ended. A
+// hung event stream would hide it, so the stream is reopened every QuietAfter.
+func (f *Follower) awaitStart(ctx context.Context) bool {
+	f.setWaiting(true)
+	defer f.setWaiting(false)
+	var quiet *time.Timer
+	var quietC <-chan time.Time
+	if f.QuietAfter > 0 {
+		quiet = time.NewTimer(f.QuietAfter)
+		defer quiet.Stop()
+		quietC = quiet.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-f.wake:
+			return true
+		case <-quietC:
+			f.reopenEventStream()
+			quiet.Reset(f.QuietAfter)
+		}
+	}
+}
+
 // logGuard watches one FollowLogs connection and owns its timers.
 type logGuard struct {
 	f      *Follower
+	n      uint64    // number of the connection
 	since  time.Time // of the connection, and so of the bounded read
 	opened time.Time
 	beat   chan struct{}
@@ -43,8 +156,8 @@ type logGuard struct {
 }
 
 // guardLog starts the guard of the connection whose context is ctx.
-func (f *Follower) guardLog(ctx context.Context, cancel context.CancelCauseFunc, since, opened time.Time) *logGuard {
-	g := &logGuard{f: f, since: since, opened: opened, beat: make(chan struct{}, 1), done: make(chan struct{})}
+func (f *Follower) guardLog(ctx context.Context, cancel context.CancelCauseFunc, n uint64, since, opened time.Time) *logGuard {
+	g := &logGuard{f: f, n: n, since: since, opened: opened, beat: make(chan struct{}, 1), done: make(chan struct{})}
 	go g.run(ctx, cancel)
 	return g
 }
@@ -84,7 +197,6 @@ func (g *logGuard) run(ctx context.Context, cancel context.CancelCauseFunc) {
 		}
 	}()
 	for {
-		// A third cause, the other stream's witness, will be a case here.
 		select {
 		case <-ctx.Done():
 			return
@@ -95,7 +207,13 @@ func (g *logGuard) run(ctx context.Context, cancel context.CancelCauseFunc) {
 			}
 		case <-quietC:
 			cancel(errQuiet)
+			g.f.reopenEventStream() // it may hang as this one may
 			return
+		case n := <-g.f.reopenLog:
+			if n == g.n {
+				cancel(errWitness)
+				return
+			}
 		case <-silent.C:
 			g.f.mu.Lock()
 			called := g.called

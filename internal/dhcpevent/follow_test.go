@@ -33,7 +33,8 @@ type readScript struct {
 type evScript struct {
 	events []helperproto.DockerEvent
 	hold   chan struct{}
-	wait   chan struct{} // when set, events are delivered only after it is closed
+	wait   chan struct{}                // when set, events are delivered only after it is closed
+	feed   chan helperproto.DockerEvent // live events while the stream is held
 }
 
 type fakeDocker struct {
@@ -180,9 +181,14 @@ func (f *fakeDocker) Events(ctx context.Context, c string, since time.Time, fn f
 			return nil
 		}
 	}
-	if sc.hold != nil {
+	for sc.hold != nil {
 		select {
+		case e := <-sc.feed: // nil: never
+			if !fn(e) {
+				return nil
+			}
 		case <-sc.hold:
+			return nil
 		case <-ctx.Done():
 			return ctx.Err()
 		}
