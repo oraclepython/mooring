@@ -15,8 +15,10 @@ import (
 var (
 	silentAfter    = 30 * time.Second // no callback since the opening: check the log
 	confirmTimeout = 30 * time.Second // bound of that check
-	hungProof      = 2 * time.Second  // a new line this much older than its connection proves a hang
-	witnessWait    = 5 * time.Second  // how long one stream has to show what the other one saw
+	// A new line this much older than the close of the stream before proves a
+	// hang; also how long a stream has to deliver a line the read found.
+	hungProof   = 2 * time.Second
+	witnessWait = 5 * time.Second // how long one stream has to show what the other one saw
 )
 
 // Why the follower itself closed a log connection.
@@ -154,6 +156,8 @@ type logGuard struct {
 	called bool // the stream called back; under f.mu
 	busy   bool // a callback is running; under f.mu
 	empty  bool // the bounded read found nothing; read after done
+
+	closedAt time.Time // when the guard closed the connection; read after done
 }
 
 // guardLog starts the guard of the connection whose context is ctx.
@@ -191,6 +195,7 @@ func (g *logGuard) closeIdle(cancel context.CancelCauseFunc, cause error) bool {
 	if g.busy || len(g.beat) > 0 {
 		return false
 	}
+	g.closedAt = g.f.now()
 	cancel(cause)
 	return true
 }
@@ -214,6 +219,8 @@ func (g *logGuard) run(ctx context.Context, cancel context.CancelCauseFunc) {
 	var read chan readResult // nil unless the bounded read is running
 	owed := false            // a witness close waits for a callback to end
 	var late <-chan time.Time
+	var held readResult // a read to judge when grace fires
+	var grace <-chan time.Time
 	defer func() {
 		if read != nil {
 			<-read // ctx is done by now, which ends the read
@@ -257,7 +264,15 @@ func (g *logGuard) run(ctx context.Context, cancel context.CancelCauseFunc) {
 			}
 		case r := <-read:
 			read = nil
-			g.judge(ctx, cancel, r)
+			if !r.found && r.err == nil {
+				g.judge(ctx, cancel, r)
+			} else {
+				// The line may have been written during the read, with the
+				// callback still on its way.
+				held, grace = r, time.After(hungProof)
+			}
+		case <-grace:
+			g.judge(ctx, cancel, held)
 		}
 	}
 }
@@ -298,6 +313,7 @@ func (g *logGuard) judge(ctx context.Context, cancel context.CancelCauseFunc, r 
 	}
 	f.stuck.problem = fmt.Sprintf("the log stream of %s delivers nothing since %s, %s",
 		f.Target, f.stuck.since.UTC().Format(time.RFC3339), why)
+	g.closedAt = f.now()
 	cancel(errStuck)
 }
 

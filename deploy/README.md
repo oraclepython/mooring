@@ -113,7 +113,10 @@ On ns10:
    means Docker's default of 10 s). `MOORING_HELPER_QUIET_CHECK` (`on` by
    default, or `off`) and `MOORING_HELPER_QUIET_CHECK_S` (quiet period in
    seconds, default 1800, accepted 300 to 86400) are optional too:
-   mooring-helper refuses to start with anything else. Compose
+   mooring-helper refuses to start with anything else. With
+   the quiet check `off`, a log that hangs while dhcpd runs is noticed only
+   when dhcpd stops, and an event stream that hangs while dhcpd is stopped
+   hides the next start: then restart the helper. Compose
    refuses to start if a required one is unset. `.env`
    holds host addresses; never commit it. Also set `MOORING_API_PIN`: compose
    refuses an empty value, so write any placeholder (such as `pending`) now
@@ -1021,6 +1024,8 @@ new database), put back `compose.yml.<old version>` and `.env.<old
 version>` and the old images, then `docker compose up -d`. Last-seen data,
 watches and notifications recorded since the upgrade are lost.
 
+Since leg 17e `/v1` answers 410; an older client can be served for one rollback by setting `MOORING_LEGACY_V1=1` in `.env` and recreating the API container.
+
 ### Upgrade to leg 26 (helper progress signal)
 
 The helper now notices a log or event stream that hangs, and reports a
@@ -1040,8 +1045,6 @@ is not restarted. Needs Dan's go at each step.
 Rollback: put back `compose.yml.<old version>`, `.env.<old version>` and the
 old images, then `docker compose up -d`. To turn off only the timer, set
 `MOORING_HELPER_QUIET_CHECK=off` in `.env` and run `docker compose up -d`.
-
-Since leg 17e `/v1` answers 410; an older client can be served for one rollback by setting `MOORING_LEGACY_V1=1` in `.env` and recreating the API container.
 
 ## 12. Uninstall (needs Dan's go)
 

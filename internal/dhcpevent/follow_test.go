@@ -21,6 +21,8 @@ type logScript struct {
 	hold  chan struct{} // when set, the stream stays open until closed
 	gate  chan struct{} // when set, lines are delivered only after it is closed
 	pace  time.Duration // pause before each line
+	do    func()        // when set, called at the opening
+	err   error         // what the stream ends with
 }
 
 // readScript is what LogLines does: its lines, then err; block waits for ctx.
@@ -126,6 +128,9 @@ func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, 
 		return ctx.Err()
 	}
 	f.mu.Unlock()
+	if sc.do != nil {
+		sc.do()
+	}
 	if sc.gate != nil {
 		select {
 		case <-sc.gate:
@@ -155,7 +160,7 @@ func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, 
 			return ctx.Err()
 		}
 	}
-	return nil
+	return sc.err
 }
 
 func (f *fakeDocker) Events(ctx context.Context, c string, since time.Time, fn func(helperproto.DockerEvent) bool) error {

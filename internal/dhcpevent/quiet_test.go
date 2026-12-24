@@ -209,6 +209,41 @@ func TestSilentEmptyLogHealthy(t *testing.T) {
 	}
 }
 
+// shortProof sets hungProof; like shortWitness, call it before start.
+func shortProof(t *testing.T, d time.Duration) {
+	old := hungProof
+	t.Cleanup(func() { hungProof = old })
+	hungProof = d
+}
+
+// A line written during the bounded read is found by it before the stream has
+// called back: that is not a stuck stream.
+func TestSilentLineRacesRead(t *testing.T) {
+	shortProof(t, 250*time.Millisecond)
+	r := quietRig(t, 30*time.Millisecond, time.Minute)
+	r.d.read = readScript{lines: []string{lineA}}
+	gate := make(chan struct{})
+	r.d.logScripts = []logScript{{gate: gate, lines: []string{ln(3600, ackMsg2)}, hold: forever()}}
+	stop := r.start()
+	healthy := func(d time.Duration) {
+		t.Helper()
+		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			if h := r.f.Health(); h.Stuck {
+				t.Fatalf("health = %+v", h)
+			}
+		}
+	}
+	r.waitFor("read", func() bool { _, done := r.d.reads(); return done >= 1 })
+	healthy(20 * time.Millisecond)
+	close(gate)
+	healthy(300 * time.Millisecond) // past the grace
+	r.waitTypes(1)
+	if n := r.d.counts().logs; n != 1 || r.d.logClosed(0) {
+		t.Errorf("connections = %d, closed = %v", n, r.d.logClosed(0))
+	}
+	stop()
+}
+
 func TestSilentStuck(t *testing.T) {
 	const since = "the log stream of dhcpd delivers nothing since 2026-12-10T11:00:00Z, "
 	for name, c := range map[string]struct {
@@ -220,6 +255,7 @@ func TestSilentStuck(t *testing.T) {
 		"blocks": {readScript{block: true}, since + "and reading the log failed: context deadline exceeded"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			shortProof(t, 50*time.Millisecond)
 			r := quietRig(t, 100*time.Millisecond, 50*time.Millisecond)
 			r.f.Backoff = func(int) time.Duration { return time.Hour } // until woken
 			r.d.read = c.read
@@ -288,24 +324,38 @@ func TestQuietStopDuringWaits(t *testing.T) {
 		silent time.Duration
 		lines  []string
 		at     int // seconds of the last position
+		read   readScript
 	}{
-		"waiting silent":          {time.Minute, []string{ln(20, ackMsg2)}, 20},
-		"during the bounded read": {20 * time.Millisecond, nil, 10},
+		"waiting silent":          {time.Minute, []string{ln(20, ackMsg2)}, 20, readScript{block: true}},
+		"during the bounded read": {20 * time.Millisecond, nil, 10, readScript{block: true}},
+		"during the grace":        {20 * time.Millisecond, nil, 10, readScript{lines: []string{lineA}}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			grace := !c.read.block
+			shortProof(t, 30*time.Second)
 			r := quietRig(t, c.silent, 30*time.Second)
 			r.f.QuietAfter = time.Hour
 			r.f.Lines = &LogRing{Size: 10}
-			r.d.read = readScript{block: true}
+			r.d.read = c.read
 			r.d.logScripts = []logScript{{lines: c.lines, hold: forever()}}
 			stop := r.start()
 			r.waitFor("waiting", func() bool {
+				if grace {
+					_, done := r.d.reads()
+					return done == 1
+				}
 				if c.lines == nil {
 					n, _ := r.d.reads()
 					return n == 1
 				}
 				return r.ringLen() == 1
 			})
+			if grace {
+				time.Sleep(50 * time.Millisecond) // into the wait
+				if h := r.f.Health(); h.Stuck || r.d.logClosed(0) {
+					t.Errorf("judged without grace: %+v", h)
+				}
+			}
 			begun := time.Now()
 			if err := stop(); err != nil {
 				t.Fatal(err)
@@ -748,4 +798,45 @@ func TestHealthOrder(t *testing.T) {
 	if h := f.Health(); h.Stuck {
 		t.Errorf("health = %+v", h)
 	}
+}
+
+// A healthy stream closed on the quiet limit, and a reopening that fails once:
+// a line written after the close is not one the closed stream should have had.
+func TestQuietDelayedReopenNoReport(t *testing.T) {
+	r, advance := clockRig(t)
+	r.f.QuietAfter = 200 * time.Millisecond
+	r.d.logScripts = []logScript{
+		{lines: []string{lineA}, hold: forever()},
+		{do: func() { advance(10 * time.Second) }, err: errors.New("docker down")},
+		{lines: []string{lineA, ln(3601, ackMsg2)}, hold: forever()},
+	}
+	stop := r.start()
+	r.waitFor("line", func() bool { return r.count(DHCPAck) == 1 })
+	stop()
+	r.wantTypes(DHCPAck)
+}
+
+// The same for the event stream, delayed by a failing inspect.
+func TestEventsDelayedReopenNoReport(t *testing.T) {
+	r, advance := clockRig(t)
+	var fail atomic.Bool
+	r.f.Backoff = func(int) time.Duration {
+		if fail.CompareAndSwap(true, false) {
+			advance(10 * time.Second)
+		}
+		return 0
+	}
+	die := dockerEvent("die", t0.Add(time.Hour+time.Second))
+	r.d.evScripts = []evScript{{hold: forever()}, {events: []helperproto.DockerEvent{die}, hold: forever()}}
+	r.d.logScripts = []logScript{{hold: forever()}}
+	stop := r.start()
+	r.waitFor("streams", func() bool { return r.d.counts().logs == 1 && r.d.eventConns() == 1 })
+	fail.Store(true)
+	r.d.mu.Lock()
+	r.d.inspectFail = 1
+	r.d.mu.Unlock()
+	r.f.reopenEventStream()
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	stop()
+	r.wantTypes(Died)
 }

@@ -294,7 +294,9 @@ func lineHash(msg string) string {
 
 func (f *Follower) logsLoop(ctx context.Context) error {
 	attempt := 0
-	forced := false    // the last connection that told us anything was closed by us
+	// closedAt: when we closed the last connection that told us anything; zero
+	// when we did not.
+	var closedAt time.Time
 	unchecked := false // a connection ended with an error: check at the next inspect
 	for ctx.Err() == nil {
 		st, ok := f.inspect(ctx, "logs")
@@ -308,7 +310,7 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		// The container-recreated gap reports this period: the new container's
 		// old lines are no proof of a hang.
 		if id := f.snapshot().ContainerID; id != "" && id != st.ID {
-			forced = false
+			closedAt = time.Time{}
 		}
 		since, check, err := f.planLogs(st)
 		if err != nil {
@@ -332,11 +334,12 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 			c := f.snapshot()
 			h := lineHash(msg)
 			seen := ts.Before(c.LogTime) || (ts.Equal(c.LogTime) && h == c.LogHash)
-			// A new line that was already there when a reopened connection
-			// started is one the closed stream should have delivered.
-			if forced && !seen && !judged {
+			// A new line that was already there when we closed the stream
+			// before is one it should have delivered. The reopening may be
+			// much later, so it proves nothing.
+			if !closedAt.IsZero() && !seen && !judged {
 				judged = true
-				if opened.Sub(ts) > hungProof {
+				if closedAt.Sub(ts) > hungProof {
 					f.warnf("log stream had stopped delivering")
 					if ferr = f.appendEvent(StreamHungEvent(f.now(), "log", c.LogTime)); ferr != nil {
 						return false
@@ -391,9 +394,9 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		reopen := errors.Is(cause, errQuiet) || errors.Is(cause, errWitness)
 		closed := reopen || errors.Is(cause, errStuck)
 		if closed {
-			forced = true
+			closedAt = g.closedAt
 		} else if g.called || g.empty {
-			forced = false
+			closedAt = time.Time{}
 		}
 		if err == nil && !closed {
 			f.clearStuck()
@@ -520,7 +523,7 @@ func (f *Follower) planLogs(st helperproto.State) (since time.Time, check bool, 
 
 func (f *Follower) eventsLoop(ctx context.Context, lastID string) error {
 	attempt := 0
-	forced := false // the last connection that told us anything was closed by us
+	var closedAt time.Time // as in logsLoop
 	for ctx.Err() == nil {
 		// Signals sent before this opening are moot: it resumes from EventTime
 		// and compares with the inspect below. Later ones must survive it.
@@ -581,7 +584,7 @@ func (f *Follower) eventsLoop(ctx context.Context, lastID string) error {
 				return err
 			}
 		}
-		res, err := f.streamEvents(ctx, st, since, chk, forced, c.EventTime)
+		res, err := f.streamEvents(ctx, st, since, chk, closedAt, c.EventTime)
 		if err != nil {
 			return err
 		}
@@ -592,12 +595,12 @@ func (f *Follower) eventsLoop(ctx context.Context, lastID string) error {
 			attempt = 0
 		}
 		if res.reopen {
-			forced = true
+			closedAt = f.now()
 			f.logf("reopening the Docker event stream")
 			continue
 		}
 		if res.settled {
-			forced = false
+			closedAt = time.Time{}
 		}
 		if !f.sleep(ctx, attempt, nil) {
 			return nil
@@ -619,14 +622,13 @@ type eventsResult struct {
 }
 
 // streamEvents runs one Events connection. It returns a fatal error only.
-// forced says we closed the connection before; last is the EventTime at this
-// opening.
-func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since time.Time, chk replayCheck, forced bool, last time.Time) (res eventsResult, err error) {
-	opened := f.now()
+// closedAt is when we closed the connection before, zero when we did not; last
+// is the EventTime at this opening.
+func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since time.Time, chk replayCheck, closedAt, last time.Time) (res eventsResult, err error) {
 	reported := false
 	// hung stores, once, that the stream before this one had stopped delivering.
 	hung := func() error {
-		if !forced || reported {
+		if closedAt.IsZero() || reported {
 			return nil
 		}
 		reported = true
@@ -634,7 +636,7 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 		return f.appendEvent(StreamHungEvent(f.now(), "docker", last))
 	}
 	// old: a fact from t should have reached the stream before this one.
-	old := func(t time.Time) bool { return opened.Sub(t) > hungProof }
+	old := func(t time.Time) bool { return closedAt.Sub(t) > hungProof }
 	sctx, cancel := context.WithCancel(ctx)
 	ch := make(chan helperproto.DockerEvent)
 	done := make(chan error, 1)
