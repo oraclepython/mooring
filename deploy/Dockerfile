@@ -27,6 +27,7 @@ RUN set -eu; \
       ! -path /ctx/internal/api/openapi.json \
       ! -path /ctx/internal/webui/placeholder.html \
       ! -path /ctx/internal/webui/dist/.gitkeep \
+      ! -path /ctx/internal/preserve/restore.txt \
       ! -path '/ctx/internal/store/migrations/*' \
       ! -path '/ctx/internal/conf/expr/testdata/fuzz/*' \
       ! -path '/ctx/internal/leases/testdata/*' \
