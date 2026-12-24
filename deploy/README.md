@@ -35,11 +35,18 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   - `serve`: the request server above;
   - `publish-events`: follows dhcpd's log and Docker's start/die events into
     a spool (volume `helper-state`, `/var/lib/mooring-helper`) and serves it on
-    `events.sock` in `helper-run`;
+    `events.sock` in `helper-run`. It checks its log stream and its event
+    stream against each other. After 30 minutes without a log line it reopens
+    them from the saved position. A proven hang is published as `stream-hung`;
   - `run`: supervises the two, restarting a child that exits (back-off 1 s
     doubling to 60 s) and logging each exit;
   - `healthcheck`: exit 0 when the status socket accepts and the events socket answers a health
-    probe with the follower not stuck, else 1 (the container's Docker healthcheck);
+    probe with the follower not stuck, else 1 (the container's Docker healthcheck).
+    Stuck means one of these: Docker cannot be inspected; the log stream
+    delivers nothing though Docker has lines; or the follower is blocked.
+    Docker does not restart an unhealthy container. The remedy is
+    `docker compose restart mooring-helper` (needs Dan's go; not during a
+    deployment). The position is saved, so missed lines are read again;
   - `events [--after N] [--follow]`: prints the events as JSON lines;
   - `version`. Any other invocation prints the usage and exits 2.
 - `mooring-leases` watches `dhcpd.leases` and pushes snapshots to the API.
@@ -103,7 +110,10 @@ On ns10:
    container name, `isc-dhcpd`). `MOORING_TARGET_STOP_S` is optional (restart
    stop timeout in seconds, 1 to 49: it must stay below the helper timeout
    60 minus 10 s for the start, or mooring-helper refuses to start; empty
-   means Docker's default of 10 s). Compose
+   means Docker's default of 10 s). `MOORING_HELPER_QUIET_CHECK` (`on` by
+   default, or `off`) and `MOORING_HELPER_QUIET_CHECK_S` (quiet period in
+   seconds, default 1800, accepted 300 to 86400) are optional too:
+   mooring-helper refuses to start with anything else. Compose
    refuses to start if a required one is unset. `.env`
    holds host addresses; never commit it. Also set `MOORING_API_PIN`: compose
    refuses an empty value, so write any placeholder (such as `pending`) now
@@ -1010,6 +1020,26 @@ Rollback: stop, move the new data folder aside and copy
 new database), put back `compose.yml.<old version>` and `.env.<old
 version>` and the old images, then `docker compose up -d`. Last-seen data,
 watches and notifications recorded since the upgrade are lost.
+
+### Upgrade to leg 26 (helper progress signal)
+
+The helper now notices a log or event stream that hangs, and reports a
+follower that is stuck. There is no migration. All three images change. dhcpd
+is not restarted. Needs Dan's go at each step.
+
+1. Keep the old files: `cp -p compose.yml compose.yml.<old version>` and
+   `cp -p .env .env.<old version>`.
+2. Deliver and load the new images (section 3) and compare them.
+3. Copy the new `deploy/compose.yml` from the laptop (section 10 step 5).
+   Set the new `MOORING_VERSION` in `.env`. Two variables are new and
+   optional: `MOORING_HELPER_QUIET_CHECK` and `MOORING_HELPER_QUIET_CHECK_S`
+   (section 4).
+4. `docker compose up -d`, then `docker compose ps`: the helper is healthy.
+5. `GET /v1/dhcp-events?limit=5` shows that the API is connected.
+
+Rollback: put back `compose.yml.<old version>`, `.env.<old version>` and the
+old images, then `docker compose up -d`. To turn off only the timer, set
+`MOORING_HELPER_QUIET_CHECK=off` in `.env` and run `docker compose up -d`.
 
 Since leg 17e `/v1` answers 410; an older client can be served for one rollback by setting `MOORING_LEGACY_V1=1` in `.env` and recreating the API container.
 

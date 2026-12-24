@@ -137,3 +137,36 @@ func TestServeCreatesBothSockets(t *testing.T) {
 		t.Fatal("serve did not return after cancel")
 	}
 }
+
+func TestQuietCheckConfig(t *testing.T) {
+	load := func(on, secs string) (config, error) {
+		env := map[string]string{"MOORING_TARGET": "isc-dhcpd", "MOORING_HELPER_QUIET_CHECK": on, "MOORING_HELPER_QUIET_CHECK_S": secs}
+		return loadConfig(func(k string) string { return env[k] })
+	}
+	for _, tc := range []struct {
+		on, secs string
+		want     time.Duration
+	}{
+		{"", "", 30 * time.Minute},
+		{"on", "", 30 * time.Minute},
+		{"on", "300", 5 * time.Minute},
+		{"", "86400", 24 * time.Hour},
+		{"off", "", 0},
+		{"off", "600", 0},
+	} {
+		if c, err := load(tc.on, tc.secs); err != nil || c.quiet != tc.want {
+			t.Errorf("check %q period %q: quiet = %v, %v; want %v", tc.on, tc.secs, c.quiet, err, tc.want)
+		}
+	}
+	for _, tc := range []struct{ on, secs, want string }{
+		{"", "299", `MOORING_HELPER_QUIET_CHECK_S="299": want 300 to 86400 seconds`},
+		{"", "86401", `MOORING_HELPER_QUIET_CHECK_S="86401": want 300 to 86400 seconds`},
+		{"on", "x", `MOORING_HELPER_QUIET_CHECK_S="x": want 300 to 86400 seconds`},
+		{"off", "299", `MOORING_HELPER_QUIET_CHECK_S="299": want 300 to 86400 seconds`},
+		{"maybe", "", `MOORING_HELPER_QUIET_CHECK="maybe": want on or off`},
+	} {
+		if _, err := load(tc.on, tc.secs); err == nil || err.Error() != tc.want {
+			t.Errorf("check %q period %q: err = %v, want %s", tc.on, tc.secs, err, tc.want)
+		}
+	}
+}

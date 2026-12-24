@@ -707,3 +707,51 @@ func TestPublishEventsDamagedWhileStreaming(t *testing.T) {
 		t.Fatalf("epoch unchanged: %s", epoch)
 	}
 }
+
+// The start log names the period the follower was given.
+func TestPublishEventsQuietCheck(t *testing.T) {
+	old := newDocker
+	newDocker = func(string) dhcpevent.DockerAPI { return noDocker{} }
+	t.Cleanup(func() { newDocker = old })
+
+	for _, tc := range []struct{ on, secs, want string }{
+		{"", "", `"quiet_check":"30m0s"`},
+		{"", "600", `"quiet_check":"10m0s"`},
+		{"off", "", `"quiet_check":"off"`},
+	} {
+		dir := t.TempDir()
+		env := envOf(map[string]string{
+			"MOORING_TARGET": "x", "MOORING_HELPER_EVENTS_SOCKET": filepath.Join(dir, "ev.sock"),
+			"MOORING_HELPER_STATE_DIR":   filepath.Join(dir, "state"),
+			"MOORING_HELPER_QUIET_CHECK": tc.on, "MOORING_HELPER_QUIET_CHECK_S": tc.secs,
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		var logs bytes.Buffer
+		var mu sync.Mutex
+		go func() { done <- publishEvents(ctx, env, &lockedBuf{&mu, &logs}) }()
+		started := func() string {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, l := range strings.Split(logs.String(), "\n") {
+				if strings.Contains(l, "publisher starting") {
+					return l
+				}
+			}
+			return ""
+		}
+		waitFor(t, "start log", func() bool { return started() != "" })
+		if l := started(); !strings.Contains(l, tc.want) {
+			t.Errorf("check %q period %q: %s, want %s", tc.on, tc.secs, l, tc.want)
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("publish-events: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("publish-events did not stop")
+		}
+	}
+}

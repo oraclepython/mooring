@@ -551,3 +551,41 @@ func TestComposeAPIGetsLeasesSettings(t *testing.T) {
 		t.Errorf("mooring-api environment: debounce %q, safety net %q", env["MOORING_LEASES_DEBOUNCE_MS"], env["MOORING_LEASES_SAFETY_NET_S"])
 	}
 }
+
+// TestComposeQuietCheckOptional checks MOORING_HELPER_QUIET_CHECK and
+// MOORING_HELPER_QUIET_CHECK_S may be unset (the helper's defaults) and reach
+// the helper when set; the API never gets them.
+func TestComposeQuietCheckOptional(t *testing.T) {
+	names := []string{"MOORING_HELPER_QUIET_CHECK", "MOORING_HELPER_QUIET_CHECK_S"}
+	cfg, err := composeJSON(t, "compose.yml", names...)
+	if err != nil {
+		t.Fatalf("compose without the quiet check settings: %v", err)
+	}
+	for _, n := range names {
+		if v, ok := cfg.Services["mooring-helper"].Environment[n]; !ok || v != "" {
+			t.Errorf("mooring-helper: unset %s renders %q (present %v), want empty", n, v, ok)
+		}
+	}
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_HELPER_QUIET_CHECK=off", "MOORING_HELPER_QUIET_CHECK_S=600")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set cfgDoc
+	if err := json.Unmarshal(raw, &set); err != nil {
+		t.Fatal(err)
+	}
+	if v := set.Services["mooring-helper"].Environment["MOORING_HELPER_QUIET_CHECK"]; v != "off" {
+		t.Errorf("mooring-helper: MOORING_HELPER_QUIET_CHECK renders %q, want off", v)
+	}
+	if v := set.Services["mooring-helper"].Environment["MOORING_HELPER_QUIET_CHECK_S"]; v != "600" {
+		t.Errorf("mooring-helper: MOORING_HELPER_QUIET_CHECK_S renders %q, want 600", v)
+	}
+	for _, n := range names {
+		if _, ok := set.Services["mooring-api"].Environment[n]; ok {
+			t.Errorf("mooring-api gets %s", n)
+		}
+	}
+}

@@ -123,9 +123,14 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 		CursorPath: filepath.Join(c.stateDir, "cursor.json"),
 		Log:        log,
 		Lines:      ring,
+		QuietAfter: c.quiet,
 	}
 	srv := &dhcpevent.Server{Spool: sp, Lines: ring, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: log, Health: fol.Health}
-	log.Info("publisher starting", "events_socket", c.eventsSocket, "state_dir", c.stateDir, "target", c.target, "version", version)
+	quiet := "off"
+	if fol.QuietAfter > 0 {
+		quiet = fol.QuietAfter.String()
+	}
+	log.Info("publisher starting", "events_socket", c.eventsSocket, "state_dir", c.stateDir, "target", c.target, "quiet_check", quiet, "version", version)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
