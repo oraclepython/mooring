@@ -48,6 +48,11 @@ copy, or a file Mooring did not make.
     (24 by default). Age passes without any event, so a timer is needed.
   - On demand: right after a deployment or restore ends, and right after the
     retention settings are saved.
+  - By hand (Dan, 2026-12-24): a **Clean up now** button on the Deployments
+    page. It runs the same clean-up with the saved rules and takes no limits
+    of its own, so it can never remove more than the schedule would. It first
+    says how many deployments would go and asks; with none, it says so.
+    Afterwards it shows how many were removed and any that failed.
   - Never during a deployment, restore or restart: it is skipped, and the end
     of that operation starts it. A deployment cannot start in the middle of a
     clean-up. Each removal is logged.
