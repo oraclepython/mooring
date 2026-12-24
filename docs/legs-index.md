@@ -56,7 +56,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Empty: Dan picks from the backlog |
+| [N16](02.legs-index/N16-deployment-details.md) | Deployment details: path, file and differences (leg 28; B-201): plan awaits approval |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
