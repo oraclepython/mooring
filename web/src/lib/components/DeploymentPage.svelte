@@ -8,6 +8,8 @@
 	import { listFrom } from '../listquery';
 	import type { components } from '../api/schema';
 	import Confirm from './Confirm.svelte';
+	import DeploymentChangesTab from './DeploymentChangesTab.svelte';
+	import DeploymentFileTab from './DeploymentFileTab.svelte';
 	import DeployResult from './DeployResult.svelte';
 	import ProblemList from './ProblemList.svelte';
 	import StatusChip from './StatusChip.svelte';
@@ -40,6 +42,7 @@
 	let seq = 0;
 	$effect(() => {
 		const i = id;
+		void result; // a finished restore is a new deployment: newer changes
 		const mine = ++seq;
 		void api.GET('/v1/deployments/{id}', { params: { path: { id: i } } }).then(({ data, response, error }) => {
 			if (mine !== seq) return;
@@ -127,8 +130,10 @@
 			<dt>Rendered SHA-256</dt><dd><code>{dep.rendered_sha256}</code></dd>
 		</dl>
 		{#if dep.problems.length}<div class="problems"><pre>{dep.problems.join('\n')}</pre></div>{/if}
+	{:else if tab === 'changes'}
+		<DeploymentChangesTab {id} status={dep.status} after={result} />
 	{:else}
-		<p>…</p>
+		<DeploymentFileTab {id} status={dep.status} after={result} />
 	{/if}
 {/if}
 

@@ -315,7 +315,6 @@ it('Restore is on all three tabs, the id and list on details only', async () => 
 	for (const tab of ['changes', 'file']) {
 		await tabTo(tab);
 		expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled();
-		expect(screen.getByText('…')).toBeInTheDocument();
 		expect(screen.queryByText('bak-1')).toBeNull();
 		const name = tab === 'changes' ? 'Changes' : 'File';
 		expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
@@ -339,6 +338,7 @@ it('a lost answer survives a tab change, not another deployment', async () => {
 		const p = new URL(req.url).pathname;
 		if (p.endsWith('/restore') && lose) throw new TypeError('network');
 		if (p.endsWith('/v1/draft')) return Response.json({}, { headers: { ETag: '"h9"' } });
+		if (p.endsWith('/file') || p.endsWith('/diff')) return new Response(null, { status: 500 });
 		return Response.json({ ...dep, id: p.split('/').pop() });
 	});
 	render(Detail);
@@ -418,4 +418,201 @@ it('in the component, a slow older answer is dropped', async () => {
 	await screen.findByText('bak-of-d2');
 	await s.release();
 	expect(screen.getByText('bak-of-d2')).toBeInTheDocument();
+});
+
+type Sent = { path: string; against: string | null };
+const diffBody = {
+	against: 'before',
+	lines: [
+		...Array.from({ length: 8 }, (_, i) => ({ op: ' ', old: i + 1, new: i + 1, text: 'same' + i + ';' })),
+		{ op: '+', new: 9, text: 'option domain-name "new";' },
+		{ op: '-', old: 9, text: 'option domain-name "old";' }
+	],
+	added: 1,
+	removed: 1,
+	secret_changed: false,
+	exact: true
+};
+const fileBody = { text: 'one;\ntwo;\n', exact: true };
+
+/** stubViewer answers the deployment, its file and its difference, and records the reads of the last two. */
+function stubViewer(o: { dep?: object; file?: () => Response | Promise<Response>; diff?: (against: string, id: string) => Response | Promise<Response> } = {}) {
+	const sent: Sent[] = [];
+	const reads = { dep: 0 };
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url);
+		const [, id, sub] = /\/v1\/deployments\/([^/]+)(?:\/(\w+))?$/.exec(u.pathname) ?? [];
+		if (u.pathname.endsWith('/v1/draft')) return Response.json({}, { headers: { ETag: '"h9"' } });
+		if (sub === 'restore') return Response.json({ ...dep, id: 'd3' }, { status: 201 });
+		if (sub === 'file' || sub === 'diff') {
+			const against = u.searchParams.get('against');
+			sent.push({ path: id + '/' + sub, against });
+			if (sub === 'file') return o.file ? o.file() : Response.json(fileBody);
+			return o.diff ? o.diff(against ?? '', id) : Response.json({ ...diffBody, against });
+		}
+		if (!id) return new Response(null, { status: 500 });
+		reads.dep++;
+		return Response.json({ ...dep, id, ...o.dep });
+	});
+	return { sent, reads };
+}
+/** open shows a tab of d1 with the query q; goto moves the address as the app's would. */
+function open(tab: string, q = '') {
+	pg.params = { id: 'd1', tab };
+	pg.url = new URL(`http://x/operations/deployments/d1/${tab}${q}`);
+	vi.mocked(goto).mockImplementation(async (to) => {
+		pg.url = new URL(to as string, pg.url);
+	});
+	return render(Detail);
+}
+const region = () => screen.findByRole('region');
+const radio = (name: string) => screen.getByRole('radio', { name });
+const refusal = (status: number, code: string, message: string) => () =>
+	Response.json({ status, title: 'Refused', errors: [{ code, message }] }, { status, headers: { 'Content-Type': 'application/problem+json' } });
+const NOT_EXACT = 'Written again from the stored configuration; the layout can differ from the file installed then.';
+const NOT_APPLIED = 'This deployment was not applied: this is the file it would have installed.';
+const SECRET = "A key's secret differs; it is not shown.";
+const BEFORE = 'From the file just before this deployment to the one it installed.';
+const LIVE = 'From dhcpd.conf on the server now to the file of this deployment: green comes back, red goes.';
+
+it('the File tab shows the file with its line numbers, without the last empty line', async () => {
+	const s = stubViewer();
+	open('file');
+	const win = await region();
+	expect(win).toHaveAccessibleName('dhcpd.conf of this deployment');
+	expect([...win.querySelectorAll('.row')].map((r) => r.textContent?.trim())).toEqual(['1one;', '2two;']);
+	expect(s.sent).toEqual([{ path: 'd1/file', against: null }]);
+	for (const t of [NOT_EXACT, NOT_APPLIED]) expect(screen.queryByText(t)).toBeNull();
+});
+it.each(['file', 'changes'])('%s: says when the file is not exact and the deployment not applied', async (tab) => {
+	stubViewer({ dep: { status: 'failed' }, file: () => Response.json({ ...fileBody, exact: false }), diff: () => Response.json({ ...diffBody, exact: false }) });
+	open(tab);
+	await region();
+	expect(screen.getByText(NOT_EXACT)).toBeInTheDocument();
+	expect(screen.getByText(NOT_APPLIED)).toBeInTheDocument();
+});
+it('Changes: the counts, the removed line first, only the changes, no secret line', async () => {
+	const s = stubViewer();
+	open('changes');
+	const win = await region();
+	expect([...win.querySelectorAll('.sign')].map((e) => e.textContent).join('')).toBe('   -+');
+	expect(win).toHaveTextContent('⋯ 5 unchanged lines');
+	expect(screen.getByText('1 added, 1 removed')).toBeInTheDocument();
+	expect(screen.getByText(BEFORE)).toBeInTheDocument();
+	expect(screen.queryByText(SECRET)).toBeNull();
+	expect(radio('What this deployment changed')).toBeChecked();
+	expect(radio('Only the changes')).toBeChecked();
+	expect(s.sent).toEqual([{ path: 'd1/diff', against: 'before' }]);
+});
+it('Changes says that a secret differs', async () => {
+	stubViewer({ diff: () => Response.json({ ...diffBody, secret_changed: true }) });
+	open('changes');
+	expect(await screen.findByText(SECRET)).toBeInTheDocument();
+});
+it('no difference: said, with no window for only the changes and one for the whole file', async () => {
+	stubViewer({ diff: () => Response.json({ ...diffBody, lines: [{ op: ' ', old: 1, new: 1, text: 'a;' }], added: 0, removed: 0 }) });
+	open('changes');
+	expect(await screen.findByText('No difference.')).toBeInTheDocument();
+	expect(screen.queryByRole('region')).toBeNull();
+	await fireEvent.click(radio('Whole file, changes highlighted'));
+	expect(await region()).toHaveTextContent('a;');
+});
+it('the switches go into the address, the rest kept, and Show reads nothing', async () => {
+	const s = stubViewer();
+	open('changes', '?from=offset%3D25');
+	await region();
+	const opts = { replace: true, reset: false };
+	await fireEvent.click(radio('Whole file, changes highlighted'));
+	expect(goto).toHaveBeenLastCalledWith('/operations/deployments/d1/changes?from=offset%3D25&show=all', opts);
+	await vi.waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('same0;'));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(s.sent).toHaveLength(1);
+	await fireEvent.click(radio('What restoring it would change'));
+	expect(goto).toHaveBeenLastCalledWith('/operations/deployments/d1/changes?from=offset%3D25&show=all&against=live', opts);
+	expect(await screen.findByText(LIVE)).toBeInTheDocument();
+	expect(screen.queryByText(BEFORE)).toBeNull();
+	await vi.waitFor(() => expect(s.sent.at(-1)).toEqual({ path: 'd1/diff', against: 'live' }));
+	await fireEvent.click(radio('What this deployment changed'));
+	await fireEvent.click(radio('Only the changes'));
+	expect(goto).toHaveBeenLastCalledWith('/operations/deployments/d1/changes?from=offset%3D25', opts);
+});
+it('the address sets the switches', async () => {
+	const s = stubViewer();
+	open('changes', '?against=live&show=all');
+	await region();
+	expect(radio('What restoring it would change')).toBeChecked();
+	expect(radio('Whole file, changes highlighted')).toBeChecked();
+	expect(screen.getByRole('region')).toHaveTextContent('same0;');
+	expect(s.sent).toEqual([{ path: 'd1/diff', against: 'live' }]);
+});
+it('no_backup is plain muted text in place of the window, the switches usable', async () => {
+	stubViewer({ diff: (a) => (a === 'live' ? Response.json(diffBody) : refusal(409, 'no_backup', 'There is no backup of it.')()) });
+	open('changes');
+	expect(await screen.findByText('There is no backup of it.')).toHaveClass('muted');
+	expect(screen.queryByRole('alert')).toBeNull();
+	expect(screen.queryByRole('region')).toBeNull();
+	await fireEvent.click(radio('What restoring it would change'));
+	await region();
+	expect(screen.queryByText('There is no backup of it.')).toBeNull();
+});
+it.each(['file', 'changes'])('%s: another refusal is shown as a problem', async (tab) => {
+	const no = refusal(409, 'file_unavailable', 'It cannot be shown.');
+	stubViewer({ file: no, diff: no });
+	open(tab);
+	expect(await screen.findByRole('alert')).toHaveTextContent('It cannot be shown.');
+	expect(screen.queryByRole('region')).toBeNull();
+});
+it.each(['file', 'changes'])('%s: a 404 says the deployment is gone', async (tab) => {
+	const no = refusal(404, 'not_found', 'NOT-THERE');
+	stubViewer({ file: no, diff: no });
+	open(tab);
+	expect(await screen.findByText('Removed by retention, or never existed.')).toBeInTheDocument();
+	expect(screen.queryByText('NOT-THERE')).toBeNull();
+});
+it('a slow answer for the other comparison is dropped', async () => {
+	let release = (_: Response) => {};
+	stubViewer({
+		diff: (a) => (a === 'live' ? Response.json({ ...diffBody, added: 7 }) : new Promise<Response>((r) => (release = r)))
+	});
+	open('changes');
+	await screen.findByRole('radio', { name: 'What restoring it would change' });
+	await new Promise((r) => setTimeout(r, 20));
+	await fireEvent.click(radio('What restoring it would change'));
+	await screen.findByText('7 added, 1 removed');
+	release(Response.json(diffBody));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByText('7 added, 1 removed')).toBeInTheDocument();
+});
+it.each(['file', 'changes'])('%s: a slow answer for the previous deployment is dropped', async (tab) => {
+	let release = (_: Response) => {};
+	const slow = () => new Promise<Response>((r) => (release = r));
+	let asked = 0;
+	const s = stubViewer({
+		file: () => (asked++ ? Response.json({ ...fileBody, text: 'of-d2;' }) : slow()),
+		diff: (_, id) => (id === 'd2' ? Response.json({ ...diffBody, added: 7 }) : slow())
+	});
+	const { default: Tab } =
+		tab === 'file' ? await import('../../../lib/components/DeploymentFileTab.svelte') : await import('../../../lib/components/DeploymentChangesTab.svelte');
+	pg.url = new URL(`http://x/operations/deployments/d1/${tab}`);
+	const { rerender } = render(Tab, { id: 'd1', status: 'applied', after: null });
+	await vi.waitFor(() => expect(s.sent).toHaveLength(1));
+	await rerender({ id: 'd2', status: 'applied', after: null });
+	const shown = () => (tab === 'file' ? screen.getByText('of-d2;') : screen.getByText('7 added, 1 removed'));
+	await vi.waitFor(shown);
+	release(Response.json(tab === 'file' ? fileBody : diffBody));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(shown()).toBeInTheDocument();
+});
+it.each([
+	['file', 'd1/file'],
+	['changes', 'd1/diff']
+])('%s: read again after a restore, and so is the deployment', async (tab, path) => {
+	const s = stubViewer();
+	open(tab);
+	await region();
+	expect([s.sent.length, s.reads.dep]).toEqual([1, 1]);
+	await restoreNow();
+	await screen.findByText('Applied');
+	await vi.waitFor(() => expect([s.sent.length, s.reads.dep]).toEqual([2, 2]));
+	expect(s.sent.at(-1)?.path).toBe(path);
 });
