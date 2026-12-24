@@ -1,6 +1,6 @@
 # Leg 26: helper progress signal — notes
 
-Status: **design approved by Dan 2026-12-23**; [plan](../plans/leg-26-helper-progress-signal.md) awaiting his approval. Nothing built.
+Status: **design approved by Dan 2026-12-23**; [plan](../plans/leg-26-helper-progress-signal.md) approved 2026-12-24. In progress.
 Item: N13 (B-181). Dan, 2026-12-23: approach B, with the quiet limit of 30 minutes on by default, and this document to be written.
 
 ## 1. Goal

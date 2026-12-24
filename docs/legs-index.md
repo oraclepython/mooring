@@ -48,14 +48,15 @@ finished item.
 
 ## Now
 
-Nothing.
+| # | Item |
+| --- | --- |
+| [N13](02.legs-index/N13-helper-progress-signal.md) | Helper progress signal: notice a hung stream or a stuck follower (B-181). [Design](design/leg-26-helper-progress-signal.md), [plan](plans/leg-26-helper-progress-signal.md) approved by Dan 2026-12-24 |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
 | [N14](02.legs-index/N14-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch (bug #214) ✅ done 2026-12-23 (PR #222) |
-| [N13](02.legs-index/N13-helper-progress-signal.md) | Helper progress signal: notice a hung stream or a stuck follower (B-181). Chosen by Dan 2026-12-23; [design](design/leg-26-helper-progress-signal.md) approved, [plan](plans/leg-26-helper-progress-signal.md) awaiting his approval |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
