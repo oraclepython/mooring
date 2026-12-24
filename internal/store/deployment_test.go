@@ -282,3 +282,71 @@ func TestMigrate0006KeepsDeploymentRows(t *testing.T) {
 		t.Fatalf("row %+v, %v", got, err)
 	}
 }
+
+func TestDeploymentDelete(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	r, err := s.Import(ctx, rev("import"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	create := func(status DeploymentStatus) Deployment {
+		t.Helper()
+		d, err := s.DeploymentCreate(ctx, Deployment{RevisionID: r.ID, Status: status, RenderedSHA256: "aa", Started: t0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	gone, kept, running := create(DeploymentApplied), create(DeploymentFailed), create(DeploymentRunning)
+	e := hent("h1", hT0)
+	e.DeploymentID, e.RevisionID = gone.ID, r.ID
+	if err := s.RecordHistory(ctx, []HistoryEntry{e}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.DeploymentDelete(ctx, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeploymentGet(ctx, gone.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("get deleted: %v", err)
+	}
+	if err := s.DeploymentDelete(ctx, running.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("delete running: %v", err)
+	}
+	for _, id := range []string{gone.ID, "nope"} {
+		if err := s.DeploymentDelete(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("delete %s again or unknown: %v", id, err)
+		}
+	}
+	list, err := s.DeploymentList(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, total, err := s.DeploymentPage(ctx, "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range [][]Deployment{list, page} {
+		var ids []string
+		for _, d := range l {
+			ids = append(ids, d.ID)
+		}
+		slices.Sort(ids)
+		want := []string{kept.ID, running.ID}
+		slices.Sort(want)
+		if !slices.Equal(ids, want) {
+			t.Errorf("left %v, want %v", ids, want)
+		}
+	}
+	if total != 2 {
+		t.Errorf("total %d, want 2", total)
+	}
+	if _, err := s.GetHistory(ctx, "h1"); err != nil {
+		t.Errorf("history entry: %v", err)
+	}
+	if _, err := s.Revision(ctx, r.ID); err != nil {
+		t.Errorf("revision: %v", err)
+	}
+}

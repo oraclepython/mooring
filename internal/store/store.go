@@ -604,6 +604,9 @@ type Store interface {
 	// DeploymentLatestApplied returns the newest (by Started, then ID) applied
 	// deployment that installed a file (not record-only); false when none.
 	DeploymentLatestApplied(ctx context.Context) (Deployment, bool, error)
+	// DeploymentDelete deletes one deployment that is not running;
+	// ErrNotFound when nothing was deleted.
+	DeploymentDelete(ctx context.Context, id string) error
 	// WatchCreate stores w with a new ID and Created; ErrDuplicate on type+target_kind+target.
 	WatchCreate(ctx context.Context, w Watch) (Watch, error)
 	// WatchGet returns one watch; ErrNotFound if absent.

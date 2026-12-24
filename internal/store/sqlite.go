@@ -786,6 +786,16 @@ func (s *SQLite) DeploymentLatestApplied(ctx context.Context) (Deployment, bool,
 	return deploymentFromEnt(r), true, nil
 }
 
+// DeploymentDelete deletes one deployment that is not running.
+func (s *SQLite) DeploymentDelete(ctx context.Context, id string) error {
+	n, err := s.client.Deployment.Delete().
+		Where(deployment.ID(id), deployment.StatusNEQ(deployment.Status(DeploymentRunning))).Exec(ctx)
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
 // deploymentFromEnt converts an ent deployment to the store type.
 func deploymentFromEnt(r *ent.Deployment) Deployment {
 	d := Deployment{ID: r.ID, RevisionID: r.RevisionID, Status: DeploymentStatus(r.Status), RenderedSHA256: r.RenderedSha256,
