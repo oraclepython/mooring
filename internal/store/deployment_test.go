@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -51,6 +52,84 @@ func TestDeploymentCRUD(t *testing.T) {
 	if err := s.DeploymentUpdate(ctx, Deployment{ID: "nope", Status: DeploymentFailed}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update missing: %v", err)
 	}
+}
+
+func TestDeploymentPage(t *testing.T) {
+	ctx := context.Background()
+	t0 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	add := func(t *testing.T, s *SQLite, d Deployment) Deployment {
+		t.Helper()
+		if d.Status == "" {
+			d.Status = DeploymentApplied
+		}
+		d.RenderedSHA256 = "aa"
+		out, err := s.DeploymentCreate(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	page := func(t *testing.T, s *SQLite, q string, limit, offset int) ([]string, int) {
+		t.Helper()
+		list, total, err := s.DeploymentPage(ctx, q, limit, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, d := range list {
+			ids = append(ids, d.ID)
+		}
+		return ids, total
+	}
+	want := func(t *testing.T, s *SQLite, q string, limit, offset, total int, ids ...string) {
+		t.Helper()
+		got, n := page(t, s, q, limit, offset)
+		if !slices.Equal(got, ids) || n != total {
+			t.Errorf("q=%q limit=%d offset=%d: %v total %d, want %v total %d", q, limit, offset, got, n, ids, total)
+		}
+	}
+
+	for _, n := range []int{0, 1, 25, 26} {
+		s, _ := openTest(t)
+		var newest []string
+		for i := range n {
+			// the older the row, the later it is created: the order is by started, not by id
+			d := add(t, s, Deployment{RevisionID: "r", Started: t0.Add(-time.Duration(i) * time.Minute)})
+			newest = append(newest, d.ID)
+		}
+		cut := min(n, 25)
+		want(t, s, "", 25, 0, n, newest[:cut]...)
+		want(t, s, "", 25, 25, n, newest[cut:]...)
+		want(t, s, "", 0, 0, n, newest...)
+		want(t, s, "", 25, 100, n)
+	}
+
+	s, _ := openTest(t)
+	a := add(t, s, Deployment{RevisionID: "rev-alpha", Status: DeploymentFailed, Backup: "bak-100%", Started: t0})
+	b := add(t, s, Deployment{RevisionID: "rev-beta", Status: DeploymentRestored, Backup: "bak_b", Started: t0})
+	c := add(t, s, Deployment{RevisionID: "rev-gamma", Status: DeploymentRestoreFailed, Started: t0})
+	// equal started: the higher id comes first
+	byID := []string{a.ID, b.ID, c.ID}
+	slices.Sort(byID)
+	slices.Reverse(byID)
+	want(t, s, "", 0, 0, 3, byID...)
+	want(t, s, "", 2, 1, 3, byID[1:]...)
+	want(t, s, "", 0, 1, 3, byID[1:]...)
+	want(t, s, a.ID, 25, 0, 1, a.ID)
+	want(t, s, strings.ToUpper(a.ID), 25, 0, 1, a.ID)
+	want(t, s, "V-BET", 25, 0, 1, b.ID)
+	want(t, s, "FAILED", 25, 0, 2, filterIDs(byID, a.ID, c.ID)...)
+	want(t, s, "BAK-1", 25, 0, 1, a.ID)
+	want(t, s, "%", 25, 0, 1, a.ID)
+	want(t, s, "_", 25, 0, 2, filterIDs(byID, b.ID, c.ID)...) // c: status restore_failed
+	want(t, s, "k_", 25, 0, 1, b.ID)
+	want(t, s, "zz", 25, 0, 0)
+	want(t, s, "rev-", 1, 0, 3, byID[0])
+}
+
+// filterIDs keeps the ids of list that are in keep, in list's order.
+func filterIDs(list []string, keep ...string) []string {
+	return slices.DeleteFunc(slices.Clone(list), func(id string) bool { return !slices.Contains(keep, id) })
 }
 
 func TestDeploymentLatestApplied(t *testing.T) {

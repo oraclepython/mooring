@@ -1,18 +1,65 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { params: { id: 'd1' }, url: new URL('http://x/deployments/d1') } }));
+vi.mock('$app/state', async () => await import('../../../lib/testing-page.svelte'));
+import { goto } from '$app/navigation';
+import { page as pg } from '../../../lib/testing-page.svelte';
 import List from './+page.svelte';
 import Detail from './[id]/+page.svelte';
+import { fmtTime } from '../../../lib/time';
 
 const dep = { id: 'd1', revision_id: 'r1', status: 'applied', rendered_sha256: 'x', backup: 'bak-1', problems: [], started: '2026-12-03T10:00:00Z' };
 
+beforeEach(() => {
+	pg.params = { id: 'd1' };
+	pg.url = new URL('http://x/operations/deployments');
+	vi.mocked(goto).mockClear();
+});
+
+/** stubList answers GET /v1/deployments and returns the query strings asked. */
+function stubList(deployments: unknown[], total = deployments.length) {
+	const asked: string[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname !== '/v1/deployments') return new Response(null, { status: 500 });
+		asked.push(u.search);
+		return Response.json({ deployments, page: { total, offset: Number(u.searchParams.get('offset')), limit: Number(u.searchParams.get('limit')) } });
+	});
+	return asked;
+}
+
 it('list renders rows', async () => {
-	vi.stubGlobal('fetch', async () => Response.json({ deployments: [dep, { ...dep, id: 'd2', status: 'failed', backup: undefined }] }));
+	stubList([dep, { ...dep, id: 'd2', status: 'failed', backup: undefined }]);
 	render(List);
 	expect(await screen.findByText('bak-1')).toBeInTheDocument();
 	expect(screen.getByText('failed')).toBeInTheDocument();
 	expect(screen.getAllByRole('row')).toHaveLength(3);
+});
+it('a row links to its deployment, with its time formatted and record-only marked', async () => {
+	stubList([{ ...dep, record_only: true }]);
+	render(List);
+	expect(await screen.findByText('applied (record only)')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: fmtTime(dep.started, null) })).toHaveAttribute('href', '/operations/deployments/d1');
+});
+it('asks for the first page of 25', async () => {
+	const asked = stubList([dep]);
+	render(List);
+	await screen.findByText('bak-1');
+	expect(asked).toEqual(['?limit=25&offset=0']);
+});
+it('asks for the window the URL names', async () => {
+	pg.url = new URL('http://x/operations/deployments?offset=25&limit=25');
+	const asked = stubList([dep], 40);
+	render(List);
+	await screen.findByText('bak-1');
+	expect(asked).toEqual(['?limit=25&offset=25']);
+	expect(goto).not.toHaveBeenCalled();
+});
+it('goes to the last page when the offset is past the total', async () => {
+	pg.url = new URL('http://x/operations/deployments?offset=100');
+	stubList([], 30);
+	render(List);
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/deployments?offset=25', { reset: false }));
 });
 
 it('Restore sends the POST only after confirming', async () => {

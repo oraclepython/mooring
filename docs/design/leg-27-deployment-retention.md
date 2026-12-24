@@ -1,6 +1,6 @@
 # Leg 27: deployments pages, preserved copies, retention — notes
 
-Status: design approved by Dan 2026-12-24; [plan](../plans/leg-27-deployment-retention.md) waiting for his approval.
+Status: design approved by Dan 2026-12-24; [plan](../plans/leg-27-deployment-retention.md) approved 2026-12-24.
 Item: N15 (B-198). Design: [`2026-12-24-deployment-retention-design.md`](2026-12-24-deployment-retention-design.md).
 
 ## 1. Findings (main 4acbbcd and ns10, read-only, 2026-12-24)

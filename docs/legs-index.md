@@ -50,13 +50,13 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Nothing in progress |
+| [N15](02.legs-index/N15-deployment-retention.md) | Deployments pages, preserved copies, retention (leg 27; B-198): approved 2026-12-24 |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N15](02.legs-index/N15-deployment-retention.md) | Deployments pages, preserved copies, retention (leg 27; B-198): plan waiting for Dan |
+| — | Empty: Dan picks from the backlog |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 

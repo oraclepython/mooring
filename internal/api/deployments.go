@@ -399,20 +399,16 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := s.store.DeploymentList(r.Context())
+	list, total, err := s.store.DeploymentPage(r.Context(), r.URL.Query().Get("q"), pg.limit, pg.offset)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
 	}
-	out := make([]deploymentView, 0, len(list))
-	q := r.URL.Query().Get("q")
-	for _, d := range list {
-		if matchQ(q, d.ID, d.RevisionID, string(d.Status), d.Backup) {
-			out = append(out, viewOfDeployment(d))
-		}
+	out := make([]deploymentView, len(list))
+	for i, d := range list {
+		out[i] = viewOfDeployment(d)
 	}
-	out, page := applyPage(out, pg)
-	writeJSON(w, http.StatusOK, map[string]any{"deployments": out, "page": page})
+	writeJSON(w, http.StatusOK, map[string]any{"deployments": out, "page": pageObject(total, pg)})
 }
 
 // handleDeployment is GET /v1/deployments/{id}. With ?ddns=1 it adds the

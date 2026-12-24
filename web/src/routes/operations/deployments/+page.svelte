@@ -1,35 +1,25 @@
 <script lang="ts">
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import type { components } from '../../../lib/api/schema';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
+	import { api, problemOf } from '../../../lib/api/client';
+	import ListPage from '../../../lib/components/ListPage.svelte';
 
-	let rows = $state<components['schemas']['Deployment'][]>([]);
-	let problem = $state<Problem | null>(null);
-	$effect(() => {
-		void api.GET('/v1/deployments').then(({ data, response, error }) => {
-			if (data) rows = data.deployments ?? [];
-			else problem = problemOf(response, error);
-		});
-	});
+	const fields = [{ name: 'q', label: 'Id, status, revision or backup', kind: 'text' as const }];
+	const columns = [
+		{ key: 'started', label: 'Started' },
+		{ key: 'status', label: 'Status' },
+		{ key: 'revision', label: 'Revision', mono: true },
+		{ key: 'backup', label: 'Backup', mono: true },
+		{ key: 'id', label: 'Id', mono: true }
+	];
+	async function load(q: { filters: Record<string, string>; offset: number; limit: number }) {
+		const { data, response, error } = await api.GET('/v1/deployments', { params: { query: { ...q.filters, limit: q.limit, offset: q.offset } } });
+		return {
+			problem: problemOf(response, error),
+			total: data?.page?.total ?? 0,
+			rows: (data?.deployments ?? []).map((d) => ({ id: d.id, started: d.started, status: d.status + (d.record_only ? ' (record only)' : ''), revision: d.revision_id, backup: d.backup ?? '' }))
+		};
+	}
 </script>
 
-<h1>Deployments</h1>
-<ProblemList {problem} />
-<table>
-	<thead><tr><th>Id</th><th>Started</th><th>Status</th><th>Revision</th><th>Backup</th></tr></thead>
-	<tbody>
-		{#each rows as d}
-			<tr>
-				<td><a href={`/operations/deployments/${d.id}`}><code>{d.id}</code></a></td>
-				<td>{d.started}</td>
-				<td>{d.status}{#if d.record_only} (record only){/if}</td>
-				<td><code>{d.revision_id}</code></td>
-				<td><code>{d.backup ?? ''}</code></td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
-
-<style>
-	table { width: 100%; }
-</style>
+<ListPage title="Deployments" noun="deployments" {fields} {columns} {load} rowHref={(r) => `/operations/deployments/${r.id}`} format={(k, v) => (k === 'started' ? fmtTime(String(v), $mooring) : String(v))} />
