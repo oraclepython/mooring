@@ -1,6 +1,6 @@
 # Leg 27: deployments pages, preserved copies, retention — notes
 
-Status: design approved by Dan 2026-12-24; [plan](../plans/leg-27-deployment-retention.md) approved 2026-12-24.
+Status: ✅ done 2026-12-24, on ns10 249f19e. Design approved by Dan 2026-12-24; [plan](../plans/leg-27-deployment-retention.md) approved 2026-12-24.
 Item: N15 (B-198). Design: [`2026-12-24-deployment-retention-design.md`](2026-12-24-deployment-retention-design.md).
 
 ## 1. Findings (main 4acbbcd and ns10, read-only, 2026-12-24)
@@ -31,3 +31,17 @@ Item: N15 (B-198). Design: [`2026-12-24-deployment-retention-design.md`](2026-12
 
 - The end of a hold right after a reconcile can record the drift as put back by an edit (the label only; preserved copies have it too).
 - A clock that is years ahead at boot makes every deployment older than the hard limit, and all go; the live file and the preserved copies stay. Sparing the newest 11 on unattended runs would prevent it, against Dan's "no minimum": his decision.
+
+Both are in the backlog: [B-199](../01.legs-backlog/B-199-leg-27-review-minors.md), [B-200](../01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md).
+
+## 4. Results
+
+| Slice | PR | ns10 | Checks |
+| --- | --- | --- | --- |
+| 27a pages | #232 | 2f36dc7 | gate |
+| 27b preserved copies | #233 | c433759 | gate, 45 of 45 end to end |
+| 27c retention | #238 | 249f19e | gate (890 API tests), 45 of 45 end to end |
+
+- ns10, 2026-12-24 20:19Z: the clean-up at the first start removed nothing; its preview and a count made by hand agree (0 at 30 days, 35 at 20 days). dhcpd was not restarted, no drift.
+- Preserved on ns10: `01a2a96c-284d-7cff-84bb-7d83529aa78c`, "before retention (leg 27c)".
+- In between, two bugs Dan saw: the time format (#234) and the date format (#236). The end-to-end run was skipped for #236 on a wrong search; the next run found one test with the old text.
