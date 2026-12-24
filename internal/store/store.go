@@ -365,6 +365,10 @@ type Deployment struct {
 
 // Store is the persistent store used by the API.
 type Store interface {
+	// SnapshotTo writes a consistent copy of the database to the new file
+	// path (mode 0600). An existing file is an error and stays untouched; on
+	// any later failure the file is removed.
+	SnapshotTo(ctx context.Context, path string) error
 	// Empty reports whether the store has no revisions.
 	Empty(ctx context.Context) (bool, error)
 	// Import stores rev as the first revision and makes it the draft's base

@@ -119,6 +119,34 @@ func enableWAL(ctx context.Context, path string) error {
 	}
 }
 
+// SnapshotTo implements Store.
+func (s *SQLite) SnapshotTo(ctx context.Context, path string) (err error) {
+	// VACUUM INTO accepts an empty file, so creating it here both sets the
+	// mode and refuses an existing one.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("store: snapshot: %w", err)
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil && cerr != nil {
+			err = fmt.Errorf("store: snapshot: %w", cerr)
+		}
+		if err != nil {
+			os.Remove(path)
+		}
+	}()
+	if err := f.Chmod(0o600); err != nil {
+		return fmt.Errorf("store: snapshot: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		return fmt.Errorf("store: snapshot: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("store: snapshot: %w", err)
+	}
+	return nil
+}
+
 // Close closes the database.
 func (s *SQLite) Close() error {
 	return s.client.Close()
