@@ -357,6 +357,69 @@ func (_u *MooringSettingUpdate) AddLeasesSafetyNetSeconds(v int) *MooringSetting
 	return _u
 }
 
+// SetDeploymentDays sets the "deployment_days" field.
+func (_u *MooringSettingUpdate) SetDeploymentDays(v int) *MooringSettingUpdate {
+	_u.mutation.ResetDeploymentDays()
+	_u.mutation.SetDeploymentDays(v)
+	return _u
+}
+
+// SetNillableDeploymentDays sets the "deployment_days" field if the given value is not nil.
+func (_u *MooringSettingUpdate) SetNillableDeploymentDays(v *int) *MooringSettingUpdate {
+	if v != nil {
+		_u.SetDeploymentDays(*v)
+	}
+	return _u
+}
+
+// AddDeploymentDays adds value to the "deployment_days" field.
+func (_u *MooringSettingUpdate) AddDeploymentDays(v int) *MooringSettingUpdate {
+	_u.mutation.AddDeploymentDays(v)
+	return _u
+}
+
+// SetDeploymentKeep sets the "deployment_keep" field.
+func (_u *MooringSettingUpdate) SetDeploymentKeep(v int) *MooringSettingUpdate {
+	_u.mutation.ResetDeploymentKeep()
+	_u.mutation.SetDeploymentKeep(v)
+	return _u
+}
+
+// SetNillableDeploymentKeep sets the "deployment_keep" field if the given value is not nil.
+func (_u *MooringSettingUpdate) SetNillableDeploymentKeep(v *int) *MooringSettingUpdate {
+	if v != nil {
+		_u.SetDeploymentKeep(*v)
+	}
+	return _u
+}
+
+// AddDeploymentKeep adds value to the "deployment_keep" field.
+func (_u *MooringSettingUpdate) AddDeploymentKeep(v int) *MooringSettingUpdate {
+	_u.mutation.AddDeploymentKeep(v)
+	return _u
+}
+
+// SetDeploymentMaxMonths sets the "deployment_max_months" field.
+func (_u *MooringSettingUpdate) SetDeploymentMaxMonths(v int) *MooringSettingUpdate {
+	_u.mutation.ResetDeploymentMaxMonths()
+	_u.mutation.SetDeploymentMaxMonths(v)
+	return _u
+}
+
+// SetNillableDeploymentMaxMonths sets the "deployment_max_months" field if the given value is not nil.
+func (_u *MooringSettingUpdate) SetNillableDeploymentMaxMonths(v *int) *MooringSettingUpdate {
+	if v != nil {
+		_u.SetDeploymentMaxMonths(*v)
+	}
+	return _u
+}
+
+// AddDeploymentMaxMonths adds value to the "deployment_max_months" field.
+func (_u *MooringSettingUpdate) AddDeploymentMaxMonths(v int) *MooringSettingUpdate {
+	_u.mutation.AddDeploymentMaxMonths(v)
+	return _u
+}
+
 // SetVersion sets the "version" field.
 func (_u *MooringSettingUpdate) SetVersion(v int64) *MooringSettingUpdate {
 	_u.mutation.ResetVersion()
@@ -522,6 +585,24 @@ func (_u *MooringSettingUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.AddedLeasesSafetyNetSeconds(); ok {
 		_spec.AddField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DeploymentDays(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentDays, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDeploymentDays(); ok {
+		_spec.AddField(mooringsetting.FieldDeploymentDays, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DeploymentKeep(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentKeep, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDeploymentKeep(); ok {
+		_spec.AddField(mooringsetting.FieldDeploymentKeep, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DeploymentMaxMonths(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentMaxMonths, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDeploymentMaxMonths(); ok {
+		_spec.AddField(mooringsetting.FieldDeploymentMaxMonths, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(mooringsetting.FieldVersion, field.TypeInt64, value)
@@ -881,6 +962,69 @@ func (_u *MooringSettingUpdateOne) AddLeasesSafetyNetSeconds(v int) *MooringSett
 	return _u
 }
 
+// SetDeploymentDays sets the "deployment_days" field.
+func (_u *MooringSettingUpdateOne) SetDeploymentDays(v int) *MooringSettingUpdateOne {
+	_u.mutation.ResetDeploymentDays()
+	_u.mutation.SetDeploymentDays(v)
+	return _u
+}
+
+// SetNillableDeploymentDays sets the "deployment_days" field if the given value is not nil.
+func (_u *MooringSettingUpdateOne) SetNillableDeploymentDays(v *int) *MooringSettingUpdateOne {
+	if v != nil {
+		_u.SetDeploymentDays(*v)
+	}
+	return _u
+}
+
+// AddDeploymentDays adds value to the "deployment_days" field.
+func (_u *MooringSettingUpdateOne) AddDeploymentDays(v int) *MooringSettingUpdateOne {
+	_u.mutation.AddDeploymentDays(v)
+	return _u
+}
+
+// SetDeploymentKeep sets the "deployment_keep" field.
+func (_u *MooringSettingUpdateOne) SetDeploymentKeep(v int) *MooringSettingUpdateOne {
+	_u.mutation.ResetDeploymentKeep()
+	_u.mutation.SetDeploymentKeep(v)
+	return _u
+}
+
+// SetNillableDeploymentKeep sets the "deployment_keep" field if the given value is not nil.
+func (_u *MooringSettingUpdateOne) SetNillableDeploymentKeep(v *int) *MooringSettingUpdateOne {
+	if v != nil {
+		_u.SetDeploymentKeep(*v)
+	}
+	return _u
+}
+
+// AddDeploymentKeep adds value to the "deployment_keep" field.
+func (_u *MooringSettingUpdateOne) AddDeploymentKeep(v int) *MooringSettingUpdateOne {
+	_u.mutation.AddDeploymentKeep(v)
+	return _u
+}
+
+// SetDeploymentMaxMonths sets the "deployment_max_months" field.
+func (_u *MooringSettingUpdateOne) SetDeploymentMaxMonths(v int) *MooringSettingUpdateOne {
+	_u.mutation.ResetDeploymentMaxMonths()
+	_u.mutation.SetDeploymentMaxMonths(v)
+	return _u
+}
+
+// SetNillableDeploymentMaxMonths sets the "deployment_max_months" field if the given value is not nil.
+func (_u *MooringSettingUpdateOne) SetNillableDeploymentMaxMonths(v *int) *MooringSettingUpdateOne {
+	if v != nil {
+		_u.SetDeploymentMaxMonths(*v)
+	}
+	return _u
+}
+
+// AddDeploymentMaxMonths adds value to the "deployment_max_months" field.
+func (_u *MooringSettingUpdateOne) AddDeploymentMaxMonths(v int) *MooringSettingUpdateOne {
+	_u.mutation.AddDeploymentMaxMonths(v)
+	return _u
+}
+
 // SetVersion sets the "version" field.
 func (_u *MooringSettingUpdateOne) SetVersion(v int64) *MooringSettingUpdateOne {
 	_u.mutation.ResetVersion()
@@ -1076,6 +1220,24 @@ func (_u *MooringSettingUpdateOne) sqlSave(ctx context.Context) (_node *MooringS
 	}
 	if value, ok := _u.mutation.AddedLeasesSafetyNetSeconds(); ok {
 		_spec.AddField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DeploymentDays(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentDays, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDeploymentDays(); ok {
+		_spec.AddField(mooringsetting.FieldDeploymentDays, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DeploymentKeep(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentKeep, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDeploymentKeep(); ok {
+		_spec.AddField(mooringsetting.FieldDeploymentKeep, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DeploymentMaxMonths(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentMaxMonths, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDeploymentMaxMonths(); ok {
+		_spec.AddField(mooringsetting.FieldDeploymentMaxMonths, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(mooringsetting.FieldVersion, field.TypeInt64, value)

@@ -17936,6 +17936,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/deployments/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a clean-up of the deployments would remove now, under the saved retention rules; a given parameter replaces its saved value. Removes nothing */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Instead of the saved deployment_days; 0: no normal rule */
+                    days?: number;
+                    /** @description Instead of the saved deployment_keep */
+                    keep?: number;
+                    /** @description Instead of the saved deployment_max_months; 0: no hard limit */
+                    max_months?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeploymentRetention"];
+                    };
+                };
+                /** @description invalid_range: days, keep or max_months */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deployments/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the expired deployments and their backups now, under the saved retention rules (Mooring also does it on its own). It takes no parameters and no body. History, revisions, preserved copies and the live file stay. A deployment that cannot be removed is listed in failed and stays */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What was done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeploymentCleanup"];
+                    };
+                };
+                /** @description invalid_body: the clean-up takes no parameters; it uses the saved rules */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description deployment_running: a deployment, restore, restart or another preserved copy is running */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+                /** @description Body too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/preserved": {
         parameters: {
             query?: never;
@@ -19814,6 +19970,24 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        DeploymentRetention: {
+            would_remove: number;
+            /**
+             * Format: date-time
+             * @description When the oldest deployment that would go started; absent when none would
+             */
+            oldest?: string;
+            days: number;
+            keep: number;
+            max_months: number;
+        };
+        DeploymentCleanup: {
+            removed: number;
+            failed: {
+                id: string;
+                reason: string;
+            }[];
+        };
         MooringSettings: {
             impact_notes: boolean;
             /** @enum {integer} */
@@ -19835,6 +20009,12 @@ export interface components {
             audit_prune_hours: number;
             leases_debounce_ms: number;
             leases_safety_net_seconds: number;
+            /** @description Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule. */
+            deployment_days: number;
+            /** @description Applied deployments kept besides the current one, whatever their age. */
+            deployment_keep: number;
+            /** @description Months after which a deployment goes whatever it is; 0: no hard limit. */
+            deployment_max_months: number;
         };
         MooringSettingsOrigin: {
             /** @enum {string} */
@@ -19871,6 +20051,12 @@ export interface components {
             leases_debounce_ms: "default" | "environment" | "saved";
             /** @enum {string} */
             leases_safety_net_seconds: "default" | "environment" | "saved";
+            /** @enum {string} */
+            deployment_days: "default" | "environment" | "saved";
+            /** @enum {string} */
+            deployment_keep: "default" | "environment" | "saved";
+            /** @enum {string} */
+            deployment_max_months: "default" | "environment" | "saved";
         };
         MooringSettingsPatch: {
             impact_notes?: boolean;
@@ -19893,6 +20079,12 @@ export interface components {
             audit_prune_hours?: number;
             leases_debounce_ms?: number;
             leases_safety_net_seconds?: number;
+            /** @description Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule. */
+            deployment_days?: number;
+            /** @description Applied deployments kept besides the current one, whatever their age. */
+            deployment_keep?: number;
+            /** @description Months after which a deployment goes whatever it is; 0: no hard limit. */
+            deployment_max_months?: number;
         };
         MooringSettingsResponse: {
             settings: components["schemas"]["MooringSettings"];

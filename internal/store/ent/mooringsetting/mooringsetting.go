@@ -45,6 +45,12 @@ const (
 	FieldLeasesDebounceMs = "leases_debounce_ms"
 	// FieldLeasesSafetyNetSeconds holds the string denoting the leases_safety_net_seconds field in the database.
 	FieldLeasesSafetyNetSeconds = "leases_safety_net_seconds"
+	// FieldDeploymentDays holds the string denoting the deployment_days field in the database.
+	FieldDeploymentDays = "deployment_days"
+	// FieldDeploymentKeep holds the string denoting the deployment_keep field in the database.
+	FieldDeploymentKeep = "deployment_keep"
+	// FieldDeploymentMaxMonths holds the string denoting the deployment_max_months field in the database.
+	FieldDeploymentMaxMonths = "deployment_max_months"
 	// FieldVersion holds the string denoting the version field in the database.
 	FieldVersion = "version"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
@@ -73,6 +79,9 @@ var Columns = []string{
 	FieldAuditPruneHours,
 	FieldLeasesDebounceMs,
 	FieldLeasesSafetyNetSeconds,
+	FieldDeploymentDays,
+	FieldDeploymentKeep,
+	FieldDeploymentMaxMonths,
 	FieldVersion,
 	FieldUpdatedAt,
 }
@@ -122,6 +131,12 @@ var (
 	DefaultLeasesDebounceMs int
 	// DefaultLeasesSafetyNetSeconds holds the default value on creation for the "leases_safety_net_seconds" field.
 	DefaultLeasesSafetyNetSeconds int
+	// DefaultDeploymentDays holds the default value on creation for the "deployment_days" field.
+	DefaultDeploymentDays int
+	// DefaultDeploymentKeep holds the default value on creation for the "deployment_keep" field.
+	DefaultDeploymentKeep int
+	// DefaultDeploymentMaxMonths holds the default value on creation for the "deployment_max_months" field.
+	DefaultDeploymentMaxMonths int
 	// DefaultVersion holds the default value on creation for the "version" field.
 	DefaultVersion int64
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
@@ -219,6 +234,21 @@ func ByLeasesDebounceMs(opts ...sql.OrderTermOption) OrderOption {
 // ByLeasesSafetyNetSeconds orders the results by the leases_safety_net_seconds field.
 func ByLeasesSafetyNetSeconds(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLeasesSafetyNetSeconds, opts...).ToFunc()
+}
+
+// ByDeploymentDays orders the results by the deployment_days field.
+func ByDeploymentDays(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeploymentDays, opts...).ToFunc()
+}
+
+// ByDeploymentKeep orders the results by the deployment_keep field.
+func ByDeploymentKeep(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeploymentKeep, opts...).ToFunc()
+}
+
+// ByDeploymentMaxMonths orders the results by the deployment_max_months field.
+func ByDeploymentMaxMonths(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeploymentMaxMonths, opts...).ToFunc()
 }
 
 // ByVersion orders the results by the version field.

@@ -22140,6 +22140,167 @@
     ]
    }
   },
+  "/v1/deployments/retention": {
+   "get": {
+    "summary": "What a clean-up of the deployments would remove now, under the saved retention rules; a given parameter replaces its saved value. Removes nothing",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeploymentRetention"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_range: days, keep or max_months",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "Instead of the saved deployment_days; 0: no normal rule",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 3650
+      }
+     },
+     {
+      "name": "keep",
+      "in": "query",
+      "required": false,
+      "description": "Instead of the saved deployment_keep",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 1000
+      }
+     },
+     {
+      "name": "max_months",
+      "in": "query",
+      "required": false,
+      "description": "Instead of the saved deployment_max_months; 0: no hard limit",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 120
+      }
+     }
+    ]
+   }
+  },
+  "/v1/deployments/cleanup": {
+   "post": {
+    "summary": "Remove the expired deployments and their backups now, under the saved retention rules (Mooring also does it on its own). It takes no parameters and no body. History, revisions, preserved copies and the live file stay. A deployment that cannot be removed is listed in failed and stays",
+    "responses": {
+     "200": {
+      "description": "What was done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeploymentCleanup"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_body: the clean-up takes no parameters; it uses the saved rules",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "deployment_running: a deployment, restore, restart or another preserved copy is running",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body too large",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/preserved": {
    "get": {
     "summary": "List the preserved copies, newest first. Each answer checks every listed copy against its manifest",
@@ -27609,6 +27770,64 @@
      }
     }
    },
+   "DeploymentRetention": {
+    "type": "object",
+    "required": [
+     "would_remove",
+     "days",
+     "keep",
+     "max_months"
+    ],
+    "properties": {
+     "would_remove": {
+      "type": "integer"
+     },
+     "oldest": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the oldest deployment that would go started; absent when none would"
+     },
+     "days": {
+      "type": "integer"
+     },
+     "keep": {
+      "type": "integer"
+     },
+     "max_months": {
+      "type": "integer"
+     }
+    }
+   },
+   "DeploymentCleanup": {
+    "type": "object",
+    "required": [
+     "removed",
+     "failed"
+    ],
+    "properties": {
+     "removed": {
+      "type": "integer"
+     },
+     "failed": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "reason"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
    "MooringSettings": {
     "type": "object",
     "required": [
@@ -27628,7 +27847,10 @@
      "audit_retention_days",
      "audit_prune_hours",
      "leases_debounce_ms",
-     "leases_safety_net_seconds"
+     "leases_safety_net_seconds",
+     "deployment_days",
+     "deployment_keep",
+     "deployment_max_months"
     ],
     "properties": {
      "impact_notes": {
@@ -27717,6 +27939,24 @@
       "type": "integer",
       "minimum": 30,
       "maximum": 3600
+     },
+     "deployment_days": {
+      "description": "Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     },
+     "deployment_keep": {
+      "description": "Applied deployments kept besides the current one, whatever their age.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "deployment_max_months": {
+      "description": "Months after which a deployment goes whatever it is; 0: no hard limit.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120
      }
     }
    },
@@ -27739,7 +27979,10 @@
      "audit_retention_days",
      "audit_prune_hours",
      "leases_debounce_ms",
-     "leases_safety_net_seconds"
+     "leases_safety_net_seconds",
+     "deployment_days",
+     "deployment_keep",
+     "deployment_max_months"
     ],
     "properties": {
      "impact_notes": {
@@ -27871,6 +28114,30 @@
       ]
      },
      "leases_safety_net_seconds": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "deployment_days": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "deployment_keep": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "deployment_max_months": {
       "type": "string",
       "enum": [
        "default",
@@ -27970,6 +28237,24 @@
       "type": "integer",
       "minimum": 30,
       "maximum": 3600
+     },
+     "deployment_days": {
+      "description": "Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     },
+     "deployment_keep": {
+      "description": "Applied deployments kept besides the current one, whatever their age.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "deployment_max_months": {
+      "description": "Months after which a deployment goes whatever it is; 0: no hard limit.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120
      }
     }
    },

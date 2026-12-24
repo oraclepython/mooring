@@ -51,6 +51,12 @@ type MooringSetting struct {
 	LeasesDebounceMs int `json:"leases_debounce_ms,omitempty"`
 	// LeasesSafetyNetSeconds holds the value of the "leases_safety_net_seconds" field.
 	LeasesSafetyNetSeconds int `json:"leases_safety_net_seconds,omitempty"`
+	// DeploymentDays holds the value of the "deployment_days" field.
+	DeploymentDays int `json:"deployment_days,omitempty"`
+	// DeploymentKeep holds the value of the "deployment_keep" field.
+	DeploymentKeep int `json:"deployment_keep,omitempty"`
+	// DeploymentMaxMonths holds the value of the "deployment_max_months" field.
+	DeploymentMaxMonths int `json:"deployment_max_months,omitempty"`
 	// Version holds the value of the "version" field.
 	Version int64 `json:"version,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
@@ -65,7 +71,7 @@ func (*MooringSetting) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case mooringsetting.FieldImpactNotes, mooringsetting.FieldDriftSafetyPoll, mooringsetting.FieldDNSWrites:
 			values[i] = new(sql.NullBool)
-		case mooringsetting.FieldPageSize, mooringsetting.FieldSessionIdleMinutes, mooringsetting.FieldSessionMaxHours, mooringsetting.FieldDriftSafetyPollSeconds, mooringsetting.FieldRestartWaitSeconds, mooringsetting.FieldLeasesStaleMinutes, mooringsetting.FieldDNSSweepHours, mooringsetting.FieldHistoryDays, mooringsetting.FieldLeaseHistoryDays, mooringsetting.FieldAuditRetentionDays, mooringsetting.FieldAuditPruneHours, mooringsetting.FieldLeasesDebounceMs, mooringsetting.FieldLeasesSafetyNetSeconds, mooringsetting.FieldVersion:
+		case mooringsetting.FieldPageSize, mooringsetting.FieldSessionIdleMinutes, mooringsetting.FieldSessionMaxHours, mooringsetting.FieldDriftSafetyPollSeconds, mooringsetting.FieldRestartWaitSeconds, mooringsetting.FieldLeasesStaleMinutes, mooringsetting.FieldDNSSweepHours, mooringsetting.FieldHistoryDays, mooringsetting.FieldLeaseHistoryDays, mooringsetting.FieldAuditRetentionDays, mooringsetting.FieldAuditPruneHours, mooringsetting.FieldLeasesDebounceMs, mooringsetting.FieldLeasesSafetyNetSeconds, mooringsetting.FieldDeploymentDays, mooringsetting.FieldDeploymentKeep, mooringsetting.FieldDeploymentMaxMonths, mooringsetting.FieldVersion:
 			values[i] = new(sql.NullInt64)
 		case mooringsetting.FieldID, mooringsetting.FieldTimeDisplay:
 			values[i] = new(sql.NullString)
@@ -194,6 +200,24 @@ func (_m *MooringSetting) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.LeasesSafetyNetSeconds = int(value.Int64)
 			}
+		case mooringsetting.FieldDeploymentDays:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field deployment_days", values[i])
+			} else if value.Valid {
+				_m.DeploymentDays = int(value.Int64)
+			}
+		case mooringsetting.FieldDeploymentKeep:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field deployment_keep", values[i])
+			} else if value.Valid {
+				_m.DeploymentKeep = int(value.Int64)
+			}
+		case mooringsetting.FieldDeploymentMaxMonths:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field deployment_max_months", values[i])
+			} else if value.Valid {
+				_m.DeploymentMaxMonths = int(value.Int64)
+			}
 		case mooringsetting.FieldVersion:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field version", values[i])
@@ -292,6 +316,15 @@ func (_m *MooringSetting) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("leases_safety_net_seconds=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LeasesSafetyNetSeconds))
+	builder.WriteString(", ")
+	builder.WriteString("deployment_days=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DeploymentDays))
+	builder.WriteString(", ")
+	builder.WriteString("deployment_keep=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DeploymentKeep))
+	builder.WriteString(", ")
+	builder.WriteString("deployment_max_months=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DeploymentMaxMonths))
 	builder.WriteString(", ")
 	builder.WriteString("version=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Version))

@@ -149,6 +149,21 @@ func LeasesSafetyNetSeconds(v int) predicate.MooringSetting {
 	return predicate.MooringSetting(sql.FieldEQ(FieldLeasesSafetyNetSeconds, v))
 }
 
+// DeploymentDays applies equality check predicate on the "deployment_days" field. It's identical to DeploymentDaysEQ.
+func DeploymentDays(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldDeploymentDays, v))
+}
+
+// DeploymentKeep applies equality check predicate on the "deployment_keep" field. It's identical to DeploymentKeepEQ.
+func DeploymentKeep(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldDeploymentKeep, v))
+}
+
+// DeploymentMaxMonths applies equality check predicate on the "deployment_max_months" field. It's identical to DeploymentMaxMonthsEQ.
+func DeploymentMaxMonths(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldDeploymentMaxMonths, v))
+}
+
 // Version applies equality check predicate on the "version" field. It's identical to VersionEQ.
 func Version(v int64) predicate.MooringSetting {
 	return predicate.MooringSetting(sql.FieldEQ(FieldVersion, v))
@@ -772,6 +787,126 @@ func LeasesSafetyNetSecondsLT(v int) predicate.MooringSetting {
 // LeasesSafetyNetSecondsLTE applies the LTE predicate on the "leases_safety_net_seconds" field.
 func LeasesSafetyNetSecondsLTE(v int) predicate.MooringSetting {
 	return predicate.MooringSetting(sql.FieldLTE(FieldLeasesSafetyNetSeconds, v))
+}
+
+// DeploymentDaysEQ applies the EQ predicate on the "deployment_days" field.
+func DeploymentDaysEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldDeploymentDays, v))
+}
+
+// DeploymentDaysNEQ applies the NEQ predicate on the "deployment_days" field.
+func DeploymentDaysNEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNEQ(FieldDeploymentDays, v))
+}
+
+// DeploymentDaysIn applies the In predicate on the "deployment_days" field.
+func DeploymentDaysIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldIn(FieldDeploymentDays, vs...))
+}
+
+// DeploymentDaysNotIn applies the NotIn predicate on the "deployment_days" field.
+func DeploymentDaysNotIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNotIn(FieldDeploymentDays, vs...))
+}
+
+// DeploymentDaysGT applies the GT predicate on the "deployment_days" field.
+func DeploymentDaysGT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGT(FieldDeploymentDays, v))
+}
+
+// DeploymentDaysGTE applies the GTE predicate on the "deployment_days" field.
+func DeploymentDaysGTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGTE(FieldDeploymentDays, v))
+}
+
+// DeploymentDaysLT applies the LT predicate on the "deployment_days" field.
+func DeploymentDaysLT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLT(FieldDeploymentDays, v))
+}
+
+// DeploymentDaysLTE applies the LTE predicate on the "deployment_days" field.
+func DeploymentDaysLTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLTE(FieldDeploymentDays, v))
+}
+
+// DeploymentKeepEQ applies the EQ predicate on the "deployment_keep" field.
+func DeploymentKeepEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldDeploymentKeep, v))
+}
+
+// DeploymentKeepNEQ applies the NEQ predicate on the "deployment_keep" field.
+func DeploymentKeepNEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNEQ(FieldDeploymentKeep, v))
+}
+
+// DeploymentKeepIn applies the In predicate on the "deployment_keep" field.
+func DeploymentKeepIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldIn(FieldDeploymentKeep, vs...))
+}
+
+// DeploymentKeepNotIn applies the NotIn predicate on the "deployment_keep" field.
+func DeploymentKeepNotIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNotIn(FieldDeploymentKeep, vs...))
+}
+
+// DeploymentKeepGT applies the GT predicate on the "deployment_keep" field.
+func DeploymentKeepGT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGT(FieldDeploymentKeep, v))
+}
+
+// DeploymentKeepGTE applies the GTE predicate on the "deployment_keep" field.
+func DeploymentKeepGTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGTE(FieldDeploymentKeep, v))
+}
+
+// DeploymentKeepLT applies the LT predicate on the "deployment_keep" field.
+func DeploymentKeepLT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLT(FieldDeploymentKeep, v))
+}
+
+// DeploymentKeepLTE applies the LTE predicate on the "deployment_keep" field.
+func DeploymentKeepLTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLTE(FieldDeploymentKeep, v))
+}
+
+// DeploymentMaxMonthsEQ applies the EQ predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldDeploymentMaxMonths, v))
+}
+
+// DeploymentMaxMonthsNEQ applies the NEQ predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsNEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNEQ(FieldDeploymentMaxMonths, v))
+}
+
+// DeploymentMaxMonthsIn applies the In predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldIn(FieldDeploymentMaxMonths, vs...))
+}
+
+// DeploymentMaxMonthsNotIn applies the NotIn predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsNotIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNotIn(FieldDeploymentMaxMonths, vs...))
+}
+
+// DeploymentMaxMonthsGT applies the GT predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsGT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGT(FieldDeploymentMaxMonths, v))
+}
+
+// DeploymentMaxMonthsGTE applies the GTE predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsGTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGTE(FieldDeploymentMaxMonths, v))
+}
+
+// DeploymentMaxMonthsLT applies the LT predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsLT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLT(FieldDeploymentMaxMonths, v))
+}
+
+// DeploymentMaxMonthsLTE applies the LTE predicate on the "deployment_max_months" field.
+func DeploymentMaxMonthsLTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLTE(FieldDeploymentMaxMonths, v))
 }
 
 // VersionEQ applies the EQ predicate on the "version" field.

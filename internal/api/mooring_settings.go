@@ -66,6 +66,12 @@ var moptFields = []moptField{
 		min: 100, max: 60000, msg: "leases_debounce_ms must be between 100 and 60000"},
 	{name: "leases_safety_net_seconds", env: "MOORING_LEASES_SAFETY_NET_S", ptr: func(v *store.MooringSettings) any { return &v.LeasesSafetyNetSeconds },
 		min: 30, max: 3600, msg: "leases_safety_net_seconds must be between 30 and 3600"},
+	{name: "deployment_days", ptr: func(v *store.MooringSettings) any { return &v.DeploymentDays }, min: 0, max: 3650,
+		msg: "deployment_days must be between 0 (no normal rule) and 3650"},
+	{name: "deployment_keep", ptr: func(v *store.MooringSettings) any { return &v.DeploymentKeep }, min: 0, max: 1000,
+		msg: "deployment_keep must be between 0 and 1000"},
+	{name: "deployment_max_months", ptr: func(v *store.MooringSettings) any { return &v.DeploymentMaxMonths }, min: 0, max: 120,
+		msg: "deployment_max_months must be between 0 (no hard limit) and 120"},
 }
 
 // envMooring is the defaults overlaid with the variables of cfg.EnvSet, and

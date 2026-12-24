@@ -258,6 +258,48 @@ func (_c *MooringSettingCreate) SetNillableLeasesSafetyNetSeconds(v *int) *Moori
 	return _c
 }
 
+// SetDeploymentDays sets the "deployment_days" field.
+func (_c *MooringSettingCreate) SetDeploymentDays(v int) *MooringSettingCreate {
+	_c.mutation.SetDeploymentDays(v)
+	return _c
+}
+
+// SetNillableDeploymentDays sets the "deployment_days" field if the given value is not nil.
+func (_c *MooringSettingCreate) SetNillableDeploymentDays(v *int) *MooringSettingCreate {
+	if v != nil {
+		_c.SetDeploymentDays(*v)
+	}
+	return _c
+}
+
+// SetDeploymentKeep sets the "deployment_keep" field.
+func (_c *MooringSettingCreate) SetDeploymentKeep(v int) *MooringSettingCreate {
+	_c.mutation.SetDeploymentKeep(v)
+	return _c
+}
+
+// SetNillableDeploymentKeep sets the "deployment_keep" field if the given value is not nil.
+func (_c *MooringSettingCreate) SetNillableDeploymentKeep(v *int) *MooringSettingCreate {
+	if v != nil {
+		_c.SetDeploymentKeep(*v)
+	}
+	return _c
+}
+
+// SetDeploymentMaxMonths sets the "deployment_max_months" field.
+func (_c *MooringSettingCreate) SetDeploymentMaxMonths(v int) *MooringSettingCreate {
+	_c.mutation.SetDeploymentMaxMonths(v)
+	return _c
+}
+
+// SetNillableDeploymentMaxMonths sets the "deployment_max_months" field if the given value is not nil.
+func (_c *MooringSettingCreate) SetNillableDeploymentMaxMonths(v *int) *MooringSettingCreate {
+	if v != nil {
+		_c.SetDeploymentMaxMonths(*v)
+	}
+	return _c
+}
+
 // SetVersion sets the "version" field.
 func (_c *MooringSettingCreate) SetVersion(v int64) *MooringSettingCreate {
 	_c.mutation.SetVersion(v)
@@ -387,6 +429,18 @@ func (_c *MooringSettingCreate) defaults() {
 		v := mooringsetting.DefaultLeasesSafetyNetSeconds
 		_c.mutation.SetLeasesSafetyNetSeconds(v)
 	}
+	if _, ok := _c.mutation.DeploymentDays(); !ok {
+		v := mooringsetting.DefaultDeploymentDays
+		_c.mutation.SetDeploymentDays(v)
+	}
+	if _, ok := _c.mutation.DeploymentKeep(); !ok {
+		v := mooringsetting.DefaultDeploymentKeep
+		_c.mutation.SetDeploymentKeep(v)
+	}
+	if _, ok := _c.mutation.DeploymentMaxMonths(); !ok {
+		v := mooringsetting.DefaultDeploymentMaxMonths
+		_c.mutation.SetDeploymentMaxMonths(v)
+	}
 	if _, ok := _c.mutation.Version(); !ok {
 		v := mooringsetting.DefaultVersion
 		_c.mutation.SetVersion(v)
@@ -445,6 +499,15 @@ func (_c *MooringSettingCreate) check() error {
 	}
 	if _, ok := _c.mutation.LeasesSafetyNetSeconds(); !ok {
 		return &ValidationError{Name: "leases_safety_net_seconds", err: errors.New(`ent: missing required field "MooringSetting.leases_safety_net_seconds"`)}
+	}
+	if _, ok := _c.mutation.DeploymentDays(); !ok {
+		return &ValidationError{Name: "deployment_days", err: errors.New(`ent: missing required field "MooringSetting.deployment_days"`)}
+	}
+	if _, ok := _c.mutation.DeploymentKeep(); !ok {
+		return &ValidationError{Name: "deployment_keep", err: errors.New(`ent: missing required field "MooringSetting.deployment_keep"`)}
+	}
+	if _, ok := _c.mutation.DeploymentMaxMonths(); !ok {
+		return &ValidationError{Name: "deployment_max_months", err: errors.New(`ent: missing required field "MooringSetting.deployment_max_months"`)}
 	}
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "MooringSetting.version"`)}
@@ -559,6 +622,18 @@ func (_c *MooringSettingCreate) createSpec() (*MooringSetting, *sqlgraph.CreateS
 	if value, ok := _c.mutation.LeasesSafetyNetSeconds(); ok {
 		_spec.SetField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
 		_node.LeasesSafetyNetSeconds = value
+	}
+	if value, ok := _c.mutation.DeploymentDays(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentDays, field.TypeInt, value)
+		_node.DeploymentDays = value
+	}
+	if value, ok := _c.mutation.DeploymentKeep(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentKeep, field.TypeInt, value)
+		_node.DeploymentKeep = value
+	}
+	if value, ok := _c.mutation.DeploymentMaxMonths(); ok {
+		_spec.SetField(mooringsetting.FieldDeploymentMaxMonths, field.TypeInt, value)
+		_node.DeploymentMaxMonths = value
 	}
 	if value, ok := _c.mutation.Version(); ok {
 		_spec.SetField(mooringsetting.FieldVersion, field.TypeInt64, value)

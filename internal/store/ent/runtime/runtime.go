@@ -402,8 +402,20 @@ func init() {
 	mooringsettingDescLeasesSafetyNetSeconds := mooringsettingFields[17].Descriptor()
 	// mooringsetting.DefaultLeasesSafetyNetSeconds holds the default value on creation for the leases_safety_net_seconds field.
 	mooringsetting.DefaultLeasesSafetyNetSeconds = mooringsettingDescLeasesSafetyNetSeconds.Default.(int)
+	// mooringsettingDescDeploymentDays is the schema descriptor for deployment_days field.
+	mooringsettingDescDeploymentDays := mooringsettingFields[18].Descriptor()
+	// mooringsetting.DefaultDeploymentDays holds the default value on creation for the deployment_days field.
+	mooringsetting.DefaultDeploymentDays = mooringsettingDescDeploymentDays.Default.(int)
+	// mooringsettingDescDeploymentKeep is the schema descriptor for deployment_keep field.
+	mooringsettingDescDeploymentKeep := mooringsettingFields[19].Descriptor()
+	// mooringsetting.DefaultDeploymentKeep holds the default value on creation for the deployment_keep field.
+	mooringsetting.DefaultDeploymentKeep = mooringsettingDescDeploymentKeep.Default.(int)
+	// mooringsettingDescDeploymentMaxMonths is the schema descriptor for deployment_max_months field.
+	mooringsettingDescDeploymentMaxMonths := mooringsettingFields[20].Descriptor()
+	// mooringsetting.DefaultDeploymentMaxMonths holds the default value on creation for the deployment_max_months field.
+	mooringsetting.DefaultDeploymentMaxMonths = mooringsettingDescDeploymentMaxMonths.Default.(int)
 	// mooringsettingDescVersion is the schema descriptor for version field.
-	mooringsettingDescVersion := mooringsettingFields[18].Descriptor()
+	mooringsettingDescVersion := mooringsettingFields[21].Descriptor()
 	// mooringsetting.DefaultVersion holds the default value on creation for the version field.
 	mooringsetting.DefaultVersion = mooringsettingDescVersion.Default.(int64)
 	// mooringsettingDescID is the schema descriptor for id field.

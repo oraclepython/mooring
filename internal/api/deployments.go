@@ -32,6 +32,8 @@ import (
 func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.helper = h
 	s.HandleFunc("POST /v1/deployments", s.handleDeploy)
+	s.HandleFunc("GET /v1/deployments/retention", s.handleRetention)
+	s.HandleFunc("POST /v1/deployments/cleanup", s.handleCleanup)
 	s.HandleFunc("GET /v1/deployments", s.handleDeployments)
 	s.HandleFunc("GET /v1/deployments/{id}", s.handleDeployment)
 	s.HandleFunc("POST /v1/deployments/{id}/restore", s.handleRestore)
