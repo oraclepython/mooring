@@ -1,6 +1,6 @@
 # Deployments: pages, retention and preserved copies
 
-Status: draft, waiting for Dan's approval. Asked for by Dan, 2026-12-24.
+Status: **approved by Dan 2026-12-24**. Leg 27: [notes](leg-27-deployment-retention.md), [plan](../plans/leg-27-deployment-retention.md).
 
 ## 1. Why
 
@@ -42,8 +42,15 @@ copy, or a file Mooring did not make.
   the next clean-up tries again.
 - Stored revisions and change history stay, each under its present rules.
   Revisions contain the TSIG secret, so it remains in the database.
-- Clean-up runs at start, daily, after a deployment and after a settings
-  change, never during a deployment. Each removal is logged.
+- **What runs it:** the `mooring-api` container itself, in the housekeeping
+  loop that already prunes the audit log. No cron job, no new service.
+  - On a schedule: when the API starts, then every `audit_prune_hours`
+    (24 by default). Age passes without any event, so a timer is needed.
+  - On demand: right after a deployment or restore ends, and right after the
+    retention settings are saved.
+  - Never during a deployment, restore or restart: it is skipped, and the end
+    of that operation starts it. A deployment cannot start in the middle of a
+    clean-up. Each removal is logged.
 - A history entry whose deployment is gone says "removed by retention"
   instead of linking to an error.
 
@@ -74,6 +81,19 @@ such as "before the VLAN change") makes a complete copy of what is live now.
   makes dhcpd forget current leases, so it can hand out addresses in use.
   `deploy/README.md` gets the by-hand steps for the leases file, and for a
   full recovery from the folder when Mooring's database is lost.
+- **Restore reminder** (Dan): the table below is shown in the Restore dialog,
+  in `deploy/README.md`, and as `RESTORE.txt` inside every copy.
+
+  | Item | Restore button | By hand |
+  | --- | --- | --- |
+  | `dhcpd.conf`, with its TSIG keys | yes | |
+  | Mooring's configuration data (becomes the current state) | yes | |
+  | Backup of the file being replaced | yes | |
+  | dhcpd test and restart | yes | |
+  | `dhcpd.leases` | | only if the current file is lost or damaged; stop dhcpd first |
+  | Mooring's database (history, settings, tokens) | | only if the database is lost; stop Mooring first |
+  | `.env`, `.env.leases`, TLS key | | not in the copy; from your own backup |
+
 - **Left out:** `.env`, `.env.leases` and the TLS key, which belong to the
   installation, not to a deployment.
 - The copy sits on ns10's disk, so it does not survive losing that disk.
