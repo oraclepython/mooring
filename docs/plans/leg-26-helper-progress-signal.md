@@ -36,7 +36,7 @@ Cases the design implies and that are easy to miss; each has a test in the task 
 
 ## Tasks
 
-- [ ] **Task 1: quiet limit and stuck log** (points 2, 3, 4, 6; new `internal/dhcpevent/quiet.go`, `follow.go` `logsLoop` and `Health`, `event.go`)
+- [x] **Task 1: quiet limit and stuck log** (points 2, 3, 4, 6; new `internal/dhcpevent/quiet.go`, `follow.go` `logsLoop` and `Health`, `event.go`)
   - Interfaces: `DockerAPI` gains `LogLines(ctx, container, since, fn) error` (`helperproto.Docker` has it). New `StreamHung = "stream-hung"` and
     `StreamHungEvent(now time.Time, stream string, last time.Time) Event`: source `publisher`, detail `{"stream":"log"|"docker","last":<time or null>,"found":<time>}`,
     line `the <dhcpd log|Docker event> stream had stopped delivering; last delivery <time>; reopened`.
@@ -48,7 +48,7 @@ Cases the design implies and that are easy to miss; each has a test in the task 
   - Tests: hung stream, limit runs out: missed lines stored in order after one `stream-hung`; ordinary quiet: reopened, no event, no gap; limit 0: never
     reopened; line at the limit stored once; saved line rotated out: `stream-hung` and the `log-rotated` gap; silent and empty: healthy, still open; silent
     with lines, with an error, with a timeout: stuck, then clear when a line comes; the first run with an empty log is healthy; stop during each wait.
-- [ ] **Task 2: the streams check each other** (points 1, 2, 3, 6; `follow.go` `logsLoop`, `eventsLoop`, `streamEvents`; `quiet.go`)
+- [x] **Task 2: the streams check each other** (points 1, 2, 3, 6; `follow.go` `logsLoop`, `eventsLoop`, `streamEvents`; `quiet.go`)
   - The log ends and inspect shows a start or stop newer than the cursor's `EventTime`: the events loop is told, and reopens its stream if that is still so
     after `witnessWait`.
   - A stop is delivered, dated after the open log stream was opened, and that same stream is still open after `witnessWait`: the log is reopened.
@@ -59,23 +59,23 @@ Cases the design implies and that are easy to miss; each has a test in the task 
   - Tests: event stream hung across a stop and start: `dhcpd-died` stored, log followed again, one `stream-hung`; the same with an empty replay (from inspect); start
     missed while stopped: found at the limit; stop delivered, log hung: reopened, missed lines stored; replayed old stop: log not reopened; ten normal
     restarts: no `stream-hung`, no gap; container recreated while the event stream hangs: one `container-recreated` gap; stop during each wait.
-- [ ] **Task 3: blocked follower** (point 5; `follow.go`, `quiet.go`)
+- [x] **Task 3: blocked follower** (point 5; `follow.go`, `quiet.go`)
   - Each loop stamps the start of handling a line or event and clears it after. `Health()` problem: `the follower is blocked on a <log line|Docker event> since <RFC 3339>`.
     Order in `Health()`: inspect failure, stuck log, blocked follower.
   - Tests: a handler blocked past `stuckAfter` is reported, shorter is not, cleared when it goes on; an idle stream is never reported; a held spool lock makes
     `Probe` fail within its own limit (pins finding 7 of the design).
-- [ ] **Task 4: settings** (point 8; `cmd/mooring-helper/main.go`, `modes.go`, `deploy/compose.yml`, `.env.example`, `README.md` §1, §4, §11, `deploy/e2e/compose_test.go`)
+- [x] **Task 4: settings** (point 8; `cmd/mooring-helper/main.go`, `modes.go`, `deploy/compose.yml`, `.env.example`, `README.md` §1, §4, §11, `deploy/e2e/compose_test.go`)
   - `MOORING_HELPER_QUIET_CHECK` `on`|`off`, `MOORING_HELPER_QUIET_CHECK_S` 300 to 86400; blank = default (`on`, 1800). Errors:
     `MOORING_HELPER_QUIET_CHECK=%q: want on or off`, `MOORING_HELPER_QUIET_CHECK_S=%q: want 300 to 86400 seconds`. The seconds are checked also when it is off.
   - README: what an unhealthy helper with these problems means and what to do (restart the helper; its position is saved), and "Upgrade to leg 26".
   - Tests: defaults, off, bounds 299, 300, 86400, 86401, not a number; the follower gets the value; compose starts with both unset and passes both.
-- [ ] **Task 5: API and web** (point 6; `internal/api/dhcpevents.go`, `cmd/mooring-api/main.go` `OnEvent`, `openapi.json`, `schema.d.ts`, `web/src/lib/stores/events.ts`)
+- [x] **Task 5: API and web** (point 6; `internal/api/dhcpevents.go`, `cmd/mooring-api/main.go` `OnEvent`, `openapi.json`, `schema.d.ts`, `web/src/lib/stores/events.ts`)
   - `stream-hung` in the type filter, the `DhcpEventType` enum and the web's filter list; the page shows its `line`.
   - `(*Server).StreamHungEvent(dhcpevent.Event)`: `notifyDaily` with type `dhcp-stream-hung`, severity `warning`, title
     `the helper had stopped receiving the <dhcpd log|Docker events>; it reopened the stream`, one fixed key.
   - Tests: stored, listed and filtered; two events in a day, one per stream: one notification; the next after 24 hours: a second; the gate and the lifecycle
     do not move on it; the web lists it.
-- [ ] **Task 6: real Docker** (design section 6; `internal/dhcpevent/follow_docker_test.go`, new `freezeproxy_test.go`)
+- [x] **Task 6: real Docker** (design section 6; `internal/dhcpevent/follow_docker_test.go`, new `freezeproxy_test.go`)
   - A Unix socket proxy before Docker's socket that can freeze one open connection, chosen by request path (`/logs` or `/events`), while new ones pass.
   - Tests, with the pinned dhcpd and short limits: log frozen, dhcpd restarted: died and started stored, one `stream-hung`; event stream frozen, dhcpd
     restarted: the same, and the log is followed; nothing frozen, three restarts: no `stream-hung`, no gap beyond `no-cursor`.
@@ -83,10 +83,10 @@ Cases the design implies and that are easy to miss; each has a test in the task 
 
 ## Close-out
 
-- [ ] One sonnet review over the whole branch, one fix round, full e2e, PR.
-- [ ] Deploy to ns10 (new `compose.yml`, no migration, dhcpd not restarted). Before and after: helper healthy, drift false, gate open, newest event advancing.
+- [x] One sonnet review over the whole branch, one fix round, full e2e, PR.
+- [x] Deploy to ns10 (new `compose.yml`, no migration, dhcpd not restarted). Before and after: helper healthy, drift false, gate open, newest event advancing.
 - [ ] After the first day on ns10: no `stream-hung` without cause, and the helper stayed healthy across the quiet periods.
-- [ ] Tracking and checkpoint; B-181 done, N13 to `legs-done`.
+- [x] Tracking and checkpoint; B-181 done, N13 to `legs-done`.
 
 ## Order and risks
 

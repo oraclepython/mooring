@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-23: ns10 d3abab9 = main (documents only since).
+Last swept 2026-12-24: ns10 c06e5d7 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,13 +50,13 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N13](02.legs-index/N13-helper-progress-signal.md) | Helper progress signal: notice a hung stream or a stuck follower (B-181). [Design](design/leg-26-helper-progress-signal.md), [plan](plans/leg-26-helper-progress-signal.md) approved by Dan 2026-12-24 |
+| — | Nothing in progress |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N14](02.legs-index/N14-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch (bug #214) ✅ done 2026-12-23 (PR #222) |
+| — | Empty: Dan picks from the backlog |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
@@ -64,6 +64,7 @@ What else is left in the [backlog timeline](backlog.md#timeline) is distant or p
 
 | # | Item |
 | --- | --- |
+| [HK leg 26](02.legs-index/HK-leg-26-first-day-check.md) | check the first day on ns10 |
 | [HK B-053](02.legs-index/HK-B-053-remove-test-host.md) | remove the test host `mooring-test-imaginary` from ns10 |
 
 ## How a leg runs

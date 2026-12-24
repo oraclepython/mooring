@@ -1,6 +1,6 @@
 # B-181: Wedged follower/stream detection
 
-- **Status:** open
+- **Status:** done in leg-26 (PR #228, 2026-12-24)
 - **Area:** Deploy and ops
 - **Timeline group:** N13
 - **Source:** leg-20 plan review (2026-12-18)
