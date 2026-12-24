@@ -569,6 +569,14 @@ it.each(['file', 'changes'])('%s: a 404 says the deployment is gone', async (tab
 	expect(await screen.findByText('Removed by retention, or never existed.')).toBeInTheDocument();
 	expect(screen.queryByText('NOT-THERE')).toBeNull();
 });
+
+it.each(['file', 'changes'])('%s: no live file configured is not a removed deployment', async (tab) => {
+	const no = refusal(404, 'no_live_file', 'no live file is configured');
+	stubViewer({ file: no, diff: no });
+	open(tab);
+	expect(await screen.findByText(/no live file is configured/)).toBeTruthy();
+	expect(screen.queryByText('Removed by retention, or never existed.')).toBeNull();
+});
 it('a slow answer for the other comparison is dropped', async () => {
 	let release = (_: Response) => {};
 	stubViewer({
