@@ -18077,7 +18077,7 @@ export interface components {
             job_id: string;
         };
         /** @enum {string} */
-        DhcpEventType: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure" | "dhcpd-started" | "dhcpd-config-error" | "dhcpd-died" | "gap";
+        DhcpEventType: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure" | "dhcpd-started" | "dhcpd-config-error" | "dhcpd-died" | "gap" | "stream-hung";
         /** @description One event from the helper's stream. seq is 0 for a gap the server synthesised; type may be a value not listed (forward compatible). */
         DhcpEvent: {
             seq: number;

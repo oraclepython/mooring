@@ -798,6 +798,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 		handler.LeasesEvent(e)
 		handler.DhcpdEvent(e)
 		handler.FirstAckEvent(e)
+		handler.StreamHungEvent(e)
 	}}
 	handler.SetEventSources(g, sub)
 	return g, sub
