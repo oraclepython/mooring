@@ -71,12 +71,12 @@ Three slices, each its own branch, PR and ns10 deployment, in this order: 27a pa
 
 ## Slice 27c: retention
 
-- [ ] **Task 6: selection and removal** (new `internal/deploy/retention.go`; `internal/store` `DeploymentDelete(ctx, id string) error`)
+- [x] **Task 6: selection and removal** (new `internal/deploy/retention.go`; `internal/store` `DeploymentDelete(ctx, id string) error`)
   - Produces: `Policy{Days, Keep, MaxMonths int}`; `Expired(list []store.Deployment, p Policy, now time.Time) []store.Deployment` (pure);
     `RemoveBackups(d *Deployer, dep store.Deployment) error`: both files, name checked (ruling 4), regular files only, missing is fine, folders fsynced.
   - Tests: 30 days exactly stays, one second more goes; 11 applied stay at 31 days, the 12th goes; failed rows between them are not counted; 6 months takes
     all 11; `running` never; 0 switches each rule off; both clock cases; a foreign name, a path with `/`, a link and a directory are refused.
-- [ ] **Task 7: settings, sweep, preview** (migration 0021; `internal/api/mooring_settings.go`, `audit_agg.go`, new `deployment_retention.go`; `internal/draft` `Exclusive`)
+- [x] **Task 7: settings, sweep, preview** (migration 0021; `internal/api/mooring_settings.go`, `audit_agg.go`, new `deployment_retention.go`; `internal/draft` `Exclusive`)
   - Settings `deployment_days` 30 (0 to 3650), `deployment_keep` 10 (0 to 1000), `deployment_max_months` 6 (0 to 120). No environment variables.
   - Produces: `(*Pipeline).Exclusive(f func()) bool`: false when an operation runs; otherwise holds the deploying flag without firing the deploy hooks.
   - Sweep at start, on the `audit_prune_hours` tick, on `OnDeployEnd`, on a settings change. Files first, then the row. One Info line per removal. A failure
@@ -87,7 +87,7 @@ Three slices, each its own branch, PR and ns10 deployment, in this order: 27a pa
     `{"removed": n, "failed": [{"id", "reason"}]}`, or 409 `deployment_running`. Audited like every write; `moor.sh` gates it behind `--go`.
   - Tests: each trigger, the route included; the route and the schedule remove the same rows; two clean-ups at once: one 409; skipped while deploying, then run at its end; undeletable file keeps the row and notifies once a day; neighbours in the config
     folder and `preserved/` unchanged; history entries stay, and no history gap is reported for a removed deployment.
-- [ ] **Task 8: web and close 27c** (settings Retention section; `HistoryList.svelte`; `operations/deployments/[id]/+page.svelte`)
+- [x] **Task 8: web and close 27c** (settings Retention section; `HistoryList.svelte`; `operations/deployments/[id]/+page.svelte`)
   - The three fields; saving a change that removes something asks first, with the count.
   - **Clean up now** on the Deployments page: reads the preview, confirms with the count ("Nothing to clean up" at 0), runs it, shows removed and failed, and
     reloads the list and its page. Disabled while a deployment runs.
