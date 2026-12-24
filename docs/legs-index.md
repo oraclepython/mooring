@@ -56,7 +56,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Empty: Dan picks from the backlog |
+| [N15](02.legs-index/N15-deployment-retention.md) | Deployments pages, preserved copies, retention (leg 27; B-198): plan waiting for Dan |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
