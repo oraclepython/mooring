@@ -22683,7 +22683,8 @@
      "dhcpd-started",
      "dhcpd-config-error",
      "dhcpd-died",
-     "gap"
+     "gap",
+     "stream-hung"
     ]
    },
    "DhcpEvent": {

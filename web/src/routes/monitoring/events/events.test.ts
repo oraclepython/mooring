@@ -91,3 +91,11 @@ it('Reload of the gap notice reads the applied filter, not what is typed', async
 	await vi.waitFor(() => expect(urls).toHaveLength(2));
 	expect(urls[1].searchParams.has('ip')).toBe(false);
 });
+
+it('offers the stream-hung type and shows the line of such a row', async () => {
+	const line = 'the dhcpd log stream had stopped delivering; last delivery unknown; reopened';
+	stub({ '': { items: [ev(1, { type: 'stream-hung', ip: '', mac: '', name: '', line })], next: '' } });
+	render(Page);
+	expect(await screen.findByText(line)).toBeInTheDocument();
+	expect(screen.getByLabelText('stream-hung')).toBeInTheDocument();
+});

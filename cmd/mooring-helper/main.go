@@ -30,6 +30,8 @@
 //	MOORING_HELPER_STATUS_SOCKET  status-only socket (default /run/mooring-status/status.sock)
 //	MOORING_HELPER_EVENTS_SOCKET  events socket of publish-events (default /run/mooring/events.sock; differs from the other two)
 //	MOORING_HELPER_STATE_DIR      publish-events' spool and cursor (default /var/lib/mooring-helper)
+//	MOORING_HELPER_QUIET_CHECK    on or off: publish-events reopens a log stream that stays quiet (default on)
+//	MOORING_HELPER_QUIET_CHECK_S  that quiet period, 300 to 86400 (default 1800); checked also when off
 //
 // The helper refuses to start when the stop timeout (10 s when unset) plus
 // 10 s for the start is not below MOORING_HELPER_TIMEOUT_S. On SIGTERM it
@@ -125,6 +127,7 @@ type config struct {
 	target, confDir, marker                      string
 	timeout, settle                              time.Duration
 	stopS                                        int
+	quiet                                        time.Duration // 0 = quiet check off
 }
 
 // containerName is Docker's container name syntax.
@@ -142,6 +145,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 		marker:       "Server starting service.",
 		timeout:      60 * time.Second,
 		settle:       2 * time.Second,
+		quiet:        30 * time.Minute,
 	}
 	if v := getenv("MOORING_HELPER_SOCKET"); v != "" {
 		c.socket = v
@@ -181,6 +185,20 @@ func loadConfig(getenv func(string) string) (config, error) {
 			return config{}, fmt.Errorf("MOORING_TARGET_STOP_S=%q: want 1 to 300 seconds", v)
 		}
 		c.stopS = n
+	}
+	if v := getenv("MOORING_HELPER_QUIET_CHECK_S"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 300 || n > 86400 {
+			return config{}, fmt.Errorf("MOORING_HELPER_QUIET_CHECK_S=%q: want 300 to 86400 seconds", v)
+		}
+		c.quiet = time.Duration(n) * time.Second
+	}
+	switch v := getenv("MOORING_HELPER_QUIET_CHECK"); v {
+	case "", "on":
+	case "off":
+		c.quiet = 0
+	default:
+		return config{}, fmt.Errorf("MOORING_HELPER_QUIET_CHECK=%q: want on or off", v)
 	}
 	// A restart runs under a fresh Timeout: the stop and the start must fit.
 	stop := 10 // Docker's own stop timeout when unset

@@ -26,7 +26,7 @@ import (
 var dhcpEventTypes = map[string]bool{
 	"dhcpack": true, "dhcprelease": true, "decline": true, "abandoned": true, "no-free-leases": true,
 	"ddns-update": true, "ddns-failure": true, "dhcpd-started": true, "dhcpd-config-error": true,
-	"dhcpd-died": true, "gap": true,
+	"dhcpd-died": true, "gap": true, "stream-hung": true,
 }
 
 // RegisterDhcpEvents registers the DHCP event routes.
@@ -60,6 +60,29 @@ func (s *Server) DhcpdEvent(e dhcpevent.Event) {
 		s.NoteLoadedFile(ctx)
 		s.publishDhcpd()
 	}
+}
+
+// StreamHungEvent is the events subscriber's OnEvent for a hung helper stream:
+// the helper repaired it, but the hang must still be seen, so it is notified,
+// once a day. Same goroutine and time limit as DhcpdEvent.
+func (s *Server) StreamHungEvent(e dhcpevent.Event) {
+	if e.Type != dhcpevent.StreamHung {
+		return
+	}
+	var d struct {
+		Stream string `json:"stream"`
+		Last   any    `json:"last"`
+		Found  any    `json:"found"`
+	}
+	_ = json.Unmarshal(e.Detail, &d) // unreadable: the log title
+	what := "the dhcpd log"
+	if d.Stream == dhcpevent.SourceDocker {
+		what = "the Docker events"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s.notifyDaily(ctx, s.clock(), "dhcp-stream-hung", "warning", "the helper had stopped receiving "+what+"; it reopened the stream",
+		"stream-hung", map[string]any{"stream": d.Stream, "last": d.Last, "found": d.Found})
 }
 
 // GateChanged is the gate's OnChange: it publishes the gate state to the GUI

@@ -51,12 +51,13 @@ that can be switched off and has a configurable period.
 4. **Silent after reopening.** The saved line normally comes back at once, which proves the new stream works. If nothing comes within 30 s,
    the helper reads the same period once without following, with a 30 s bound:
    - it ends empty: there is nothing to deliver. Healthy; the stream stays open;
-   - it returns lines, fails or does not end: the log stream is stuck. `Health()` says so, and the reopening is repeated with the existing
+   - it returns lines, fails or does not end: the log stream is stuck only if the stream still delivers nothing 2 s after that read.
+     `Health()` says so, and the reopening is repeated with the existing
      back-off (1 s to 30 s) until a line arrives or the bounded read ends empty.
 5. **Blocked follower.** Each loop notes when it starts to handle a line or event and clears the note when done. `Health()` reports stuck when
    one has taken 2 minutes or more. Computed when asked, no timer, like the inspect failures.
 6. **A hang is reported only on proof:** the reopened stream (or inspect, for the event stream) brings something more than 2 s older than the
-   reopening that the old stream never delivered. Then:
+   moment the old stream was closed, which it never delivered. Then:
    - a Warn in the helper's log;
    - a new event type `stream-hung` (source `publisher`; detail: which stream, the last time it delivered, when the hang was found), shown
      with the other events;
@@ -76,7 +77,8 @@ gate is closed.
 
 - A hang on a running dhcpd is noticed 30 minutes after the last delivered line, not sooner.
 - The event stream alone hanging on a busy network is noticed when dhcpd stops. It carries nothing else, so nothing is late before that.
-- With the quiet check off, two hangs stay unnoticed: a log that hangs while dhcpd runs, and both streams hanging together.
+- With the quiet check off, three hangs stay unnoticed: a log that hangs while dhcpd runs, both streams hanging together, and the event
+  stream hanging while dhcpd is stopped, which hides the next start.
 
 ## 6. Tests
 

@@ -5,7 +5,7 @@ import type { components } from '../api/schema';
 export type DhcpEvent = components['schemas']['DhcpEvent'];
 export type EventFilter = { types: string[]; ip: string; mac: string };
 
-export const eventTypes = ['dhcpack', 'dhcprelease', 'decline', 'abandoned', 'no-free-leases', 'ddns-update', 'ddns-failure', 'dhcpd-started', 'dhcpd-config-error', 'dhcpd-died', 'gap'] as const;
+export const eventTypes = ['dhcpack', 'dhcprelease', 'decline', 'abandoned', 'no-free-leases', 'ddns-update', 'ddns-failure', 'dhcpd-started', 'dhcpd-config-error', 'dhcpd-died', 'gap', 'stream-hung'] as const;
 
 const LIMIT = 100;
 const noFilter: EventFilter = { types: [], ip: '', mac: '' };

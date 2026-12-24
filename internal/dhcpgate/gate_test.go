@@ -343,3 +343,13 @@ func TestCheckBounded(t *testing.T) {
 	}
 	f.want(t, false, dhcpgate.Unknown)
 }
+
+func TestStreamHungMovesNothing(t *testing.T) {
+	f := newFx()
+	f.g.Connected(ctx, t0)
+	f.mu.Lock()
+	f.status.Running = false // a check would close the gate
+	f.mu.Unlock()
+	f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.StreamHung, Time: t0.Add(time.Second)})
+	f.want(t, true, "")
+}

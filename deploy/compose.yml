@@ -2,8 +2,9 @@
 # with a .env beside it (see .env.example). Every variable except
 # MOORING_TARGET_STOP_S, MOORING_AUDIT_RETENTION_DAYS, MOORING_PROFILE,
 # MOORING_LEASE_HISTORY_DAYS, MOORING_HISTORY_DAYS, MOORING_DNS_WRITES,
-# MOORING_DNS_SWEEP_HOURS, MOORING_DNS_PORT, MOORING_ALLOWED_ORIGINS and
-# MOORING_TRUSTED_PROXIES is required: compose
+# MOORING_DNS_SWEEP_HOURS, MOORING_DNS_PORT, MOORING_ALLOWED_ORIGINS,
+# MOORING_TRUSTED_PROXIES, MOORING_HELPER_QUIET_CHECK and
+# MOORING_HELPER_QUIET_CHECK_S is required: compose
 # refuses to start with one unset, so the certificate always carries the host
 # address. The leases token is not a variable here: it lives in .env.leases
 # beside this file (optional; without it mooring-leases idles).
@@ -44,6 +45,8 @@ services:
       MOORING_HELPER_TIMEOUT_S: "60"
       MOORING_READY_SETTLE_S: "2"
       MOORING_TARGET_STOP_S: ${MOORING_TARGET_STOP_S:-}
+      MOORING_HELPER_QUIET_CHECK: ${MOORING_HELPER_QUIET_CHECK:-}
+      MOORING_HELPER_QUIET_CHECK_S: ${MOORING_HELPER_QUIET_CHECK_S:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - helper-run:/run/mooring

@@ -19,12 +19,24 @@ import (
 type logScript struct {
 	lines []string
 	hold  chan struct{} // when set, the stream stays open until closed
+	gate  chan struct{} // when set, lines are delivered only after it is closed
+	pace  time.Duration // pause before each line
+	do    func()        // when set, called at the opening
+	err   error         // what the stream ends with
+}
+
+// readScript is what LogLines does: its lines, then err; block waits for ctx.
+type readScript struct {
+	lines []string
+	err   error
+	block bool
 }
 
 type evScript struct {
 	events []helperproto.DockerEvent
 	hold   chan struct{}
-	wait   chan struct{} // when set, events are delivered only after it is closed
+	wait   chan struct{}                // when set, events are delivered only after it is closed
+	feed   chan helperproto.DockerEvent // live events while the stream is held
 }
 
 type fakeDocker struct {
@@ -38,6 +50,39 @@ type fakeDocker struct {
 	evSince      []time.Time
 	inspects     int
 	inspectBlock bool // Inspect blocks until its ctx ends
+	logCtxs      []context.Context
+	refused      []string   // lines the callback answered with false
+	read         readScript // every LogLines call does this
+	readSince    []time.Time
+	readsDone    int
+}
+
+func (f *fakeDocker) reads() (started, done int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.readSince), f.readsDone
+}
+
+func (f *fakeDocker) LogLines(ctx context.Context, c string, since time.Time, fn func(string) bool) error {
+	f.mu.Lock()
+	f.readSince = append(f.readSince, since)
+	sc := f.read
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		f.readsDone++
+		f.mu.Unlock()
+	}()
+	for _, l := range sc.lines {
+		if !fn(l) {
+			return nil
+		}
+	}
+	if sc.block {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return sc.err
 }
 
 type callCounts struct{ inspects, logs int }
@@ -69,6 +114,7 @@ func (f *fakeDocker) Inspect(ctx context.Context, c string) (helperproto.State, 
 func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, fn func(string) bool) error {
 	f.mu.Lock()
 	f.logSince = append(f.logSince, since)
+	f.logCtxs = append(f.logCtxs, ctx)
 	var sc logScript
 	switch {
 	case len(f.logScripts) > 0:
@@ -82,8 +128,28 @@ func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, 
 		return ctx.Err()
 	}
 	f.mu.Unlock()
+	if sc.do != nil {
+		sc.do()
+	}
+	if sc.gate != nil {
+		select {
+		case <-sc.gate:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	for _, l := range sc.lines {
+		if sc.pace > 0 {
+			select {
+			case <-time.After(sc.pace):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 		if !fn(l) {
+			f.mu.Lock()
+			f.refused = append(f.refused, l)
+			f.mu.Unlock()
 			return nil
 		}
 	}
@@ -94,7 +160,7 @@ func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, 
 			return ctx.Err()
 		}
 	}
-	return nil
+	return sc.err
 }
 
 func (f *fakeDocker) Events(ctx context.Context, c string, since time.Time, fn func(helperproto.DockerEvent) bool) error {
@@ -120,9 +186,14 @@ func (f *fakeDocker) Events(ctx context.Context, c string, since time.Time, fn f
 			return nil
 		}
 	}
-	if sc.hold != nil {
+	for sc.hold != nil {
 		select {
+		case e := <-sc.feed: // nil: never
+			if !fn(e) {
+				return nil
+			}
 		case <-sc.hold:
+			return nil
 		case <-ctx.Done():
 			return ctx.Err()
 		}
