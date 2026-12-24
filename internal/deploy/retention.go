@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/oraclepython/mooring/internal/live"
-
 	"github.com/oraclepython/mooring/internal/store"
 )
 
