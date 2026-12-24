@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/oraclepython/mooring/internal/dhcpgate"
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -267,6 +268,9 @@ func TestCleanDeploymentsRecordNotDeleted(t *testing.T) {
 	if res.Removed != 0 || !slices.Equal(res.Failed, []cleanFailure{{row.ID, "the record could not be deleted"}}) {
 		t.Errorf("result %+v", res)
 	}
+	if ns := d.notes(t); len(ns) != 1 || ns[0].Title != "1 old deployment could not be removed" {
+		t.Errorf("notifications %+v", ns)
+	}
 }
 
 func TestCleanDeploymentsClockBehind(t *testing.T) {
@@ -378,9 +382,34 @@ func TestRetentionNoLoop(t *testing.T) {
 	d.srv.store = listCount{d.srv.store, n}
 	d.started(t)
 	time.Sleep(200 * time.Millisecond)
-	if got := n.Load(); got != 1 {
-		t.Errorf("%d passes, want 1: a pass must not start the next", got)
+	if got := n.Load(); got != 2 {
+		t.Errorf("%d reads of the list, want 2 (one pass): a pass must not start the next", got)
 	}
+}
+
+// A hold refuses edits and deployments, and a pass follows every deployment:
+// one with nothing to remove must not hold.
+func TestRetentionNothingDueTakesNoHold(t *testing.T) {
+	d := newDepFixture(t)
+	d.oldRow(t, 10*retDay, store.DeploymentFailed)
+	n, holds := new(atomic.Int32), new(atomic.Int32)
+	d.srv.store = listCount{d.srv.store, n}
+	d.srv.pipeline.OnDeployEnd(func(reason string) {
+		if reason == draft.KindExclusive {
+			holds.Add(1)
+		}
+	})
+	d.runAudit(t)
+	retWait(t, "the pass at start", func() bool { return n.Load() >= 1 })
+	d.srv.retentionSignal()
+	retWait(t, "the signalled pass", func() bool { return n.Load() >= 2 })
+	time.Sleep(100 * time.Millisecond)
+	if got := holds.Load(); got != 0 {
+		t.Errorf("%d holds with nothing to remove", got)
+	}
+	row := d.oldRow(t, 40*retDay, store.DeploymentFailed)
+	d.srv.retentionSignal()
+	retWait(t, "the pass with one due", func() bool { return !d.hasRow(row.ID) && holds.Load() == 1 })
 }
 
 func TestRetentionSkippedByDeployment(t *testing.T) {

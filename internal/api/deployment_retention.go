@@ -60,8 +60,12 @@ func (s *Server) cleanDeployments(ctx context.Context) (res cleanResult, ok bool
 			ids[i] = f.ID
 		}
 		slices.Sort(ids)
+		title := "1 old deployment could not be removed"
+		if n > 1 {
+			title = fmt.Sprintf("%d old deployments could not be removed", n)
+		}
 		s.notifyDaily(context.WithoutCancel(ctx), s.clock(), "deployment-retention-failed", "warning",
-			fmt.Sprintf("%d old deployments could not be removed", n), idsKey(ids), map[string]any{"ids": ids})
+			title, idsKey(ids), map[string]any{"ids": ids})
 	}
 	return res, ok, err
 }
@@ -148,10 +152,29 @@ func (s *Server) retentionOnSettings() {
 	})
 }
 
+// retentionWork reports whether a pass has anything to do. It takes no hold,
+// which would refuse the edits and deployments of that moment; the pass itself
+// reads the list again. A clock that is behind counts, for its warning.
+func (s *Server) retentionWork(ctx context.Context) (bool, error) {
+	if s.store == nil || s.cfg.LiveFile == "" {
+		return false, nil
+	}
+	list, err := s.store.DeploymentList(ctx)
+	if err != nil {
+		return false, err
+	}
+	now := s.clock()
+	return deploy.ClockBehind(list, now) || len(deploy.Expired(list, retentionPolicy(s.Mooring()), now)) > 0, nil
+}
+
 // retentionPass is the loop's clean-up. One skipped because an operation runs
 // stays owed: that operation's end signals the loop.
 func (s *Server) retentionPass(ctx context.Context) {
 	if ctx.Err() != nil {
+		return
+	}
+	if due, err := s.retentionWork(ctx); err == nil && !due {
+		s.retentionPending.Store(false)
 		return
 	}
 	// set before the attempt: the holder may end before the attempt returns
