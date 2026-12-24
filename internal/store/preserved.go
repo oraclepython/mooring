@@ -10,8 +10,8 @@ import (
 // PreservedAdd stores p under the caller's ID.
 func (s *SQLite) PreservedAdd(ctx context.Context, p Preserved) error {
 	return s.client.Preserved.Create().SetID(p.ID).SetNote(p.Note).SetRevisionID(p.RevisionID).
-		SetDeploymentID(p.DeploymentID).SetRenderedSha256(p.RenderedSHA256).SetCreated(p.Created.UTC()).
-		SetSize(p.Size).Exec(ctx)
+		SetDeploymentID(p.DeploymentID).SetRenderedSha256(p.RenderedSHA256).SetManifestSha256(p.ManifestSHA256).
+		SetCreated(p.Created.UTC()).SetSize(p.Size).Exec(ctx)
 }
 
 // PreservedGet returns one preserved record.
@@ -60,5 +60,6 @@ func (s *SQLite) PreservedDelete(ctx context.Context, id string) error {
 
 func preservedFromEnt(r *ent.Preserved) Preserved {
 	return Preserved{ID: r.ID, Note: r.Note, RevisionID: r.RevisionID, DeploymentID: r.DeploymentID,
-		RenderedSHA256: r.RenderedSha256, Created: r.Created.UTC(), Size: r.Size}
+		RenderedSHA256: r.RenderedSha256, ManifestSHA256: r.ManifestSha256,
+		Created: r.Created.UTC(), Size: r.Size}
 }

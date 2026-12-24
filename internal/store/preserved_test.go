@@ -38,7 +38,7 @@ func TestPreservedRoundTrip(t *testing.T) {
 	s, _ := openTest(t)
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.FixedZone("x", 3600))
 	for _, want := range []Preserved{
-		{ID: "p1", Note: "before the move", RevisionID: "r1", DeploymentID: "d1", RenderedSHA256: "aa", Created: at, Size: 1234},
+		{ID: "p1", Note: "before the move", RevisionID: "r1", DeploymentID: "d1", RenderedSHA256: "aa", ManifestSHA256: "cc", Created: at, Size: 1234},
 		{ID: "p2", RevisionID: "r2", RenderedSHA256: "bb", Created: at},
 	} {
 		if err := s.PreservedAdd(ctx, want); err != nil {

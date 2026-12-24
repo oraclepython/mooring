@@ -19,6 +19,8 @@ const (
 	FieldDeploymentID = "deployment_id"
 	// FieldRenderedSha256 holds the string denoting the rendered_sha256 field in the database.
 	FieldRenderedSha256 = "rendered_sha256"
+	// FieldManifestSha256 holds the string denoting the manifest_sha256 field in the database.
+	FieldManifestSha256 = "manifest_sha256"
 	// FieldCreated holds the string denoting the created field in the database.
 	FieldCreated = "created"
 	// FieldSize holds the string denoting the size field in the database.
@@ -34,6 +36,7 @@ var Columns = []string{
 	FieldRevisionID,
 	FieldDeploymentID,
 	FieldRenderedSha256,
+	FieldManifestSha256,
 	FieldCreated,
 	FieldSize,
 }
@@ -85,6 +88,11 @@ func ByDeploymentID(opts ...sql.OrderTermOption) OrderOption {
 // ByRenderedSha256 orders the results by the rendered_sha256 field.
 func ByRenderedSha256(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRenderedSha256, opts...).ToFunc()
+}
+
+// ByManifestSha256 orders the results by the manifest_sha256 field.
+func ByManifestSha256(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldManifestSha256, opts...).ToFunc()
 }
 
 // ByCreated orders the results by the created field.

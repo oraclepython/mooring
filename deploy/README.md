@@ -489,8 +489,8 @@ Each copy is a folder, `/dockerdata/mooring/data/preserved/<id>/`, mode 0700:
 - `dhcpd.conf` (the live file, with the TSIG keys), `dhcpd.leases` (unless
   there was none), `model.json`, `mooring.db` (the database at that moment)
   and `deployment.json` (when a deployment installed this state);
-- `RESTORE.txt` (the steps below) and `manifest.json` (every file with its
-  size and SHA-256).
+- `RESTORE.txt` (the steps below), `SHA256SUMS` (for `sha256sum -c`) and
+  `manifest.json` (every file with its size and SHA-256).
 
 It holds secrets: do not copy it off the host without Dan's go. **It does not
 survive losing the disk**: it is on the same disk as what it copies.
@@ -509,37 +509,63 @@ damaged still restores; do not use its damaged file by hand.
 | Mooring's database (history, settings, tokens) | no | only if the database is lost; stop Mooring first (B) |
 | .env, .env.leases, TLS key | no | not in the copy; use your own backup |
 
-The steps by hand, on ns10, each needing Dan's go. In all three,
+The steps by hand, on ns10, each needing Dan's go. Each block stops at the
+first command that fails. Set the copy first:
 `C=/dockerdata/mooring/data/preserved/<id>`.
 
 **A. Leases**, only if the current `dhcpd.leases` is lost or damaged. An old
 file makes dhcpd forget newer leases, and it can then hand out addresses that
 are in use.
 
-    cd /dockerdata/data/isc-dhcp/config
-    docker stop isc-dhcpd
-    cp -p dhcpd.leases "dhcpd.leases.bak-$(date +%Y%m%dT%H%M%S)"   # skip if it is gone
-    R=dhcpd.leases; [ -f "$R" ] || R=dhcpd.conf   # whose owner and mode to copy
-    install -o "$(stat -c %u "$R")" -g "$(stat -c %g "$R")" -m "$(stat -c %a "$R")" "$C/dhcpd.leases" dhcpd.leases
-    T="$(date -u +%FT%TZ)"
-    docker start isc-dhcpd
-    docker logs --since "$T" isc-dhcpd 2>&1
+    ( set -eu
+      cd "$C"
+      sha256sum -c SHA256SUMS
+      test -f dhcpd.leases
+      cd /dockerdata/data/isc-dhcp/config
+      R=dhcpd.leases; [ -f "$R" ] || R=dhcpd.conf   # whose owner and mode to copy
+      docker stop isc-dhcpd
+      [ ! -f dhcpd.leases ] || cp -p dhcpd.leases "dhcpd.leases.bak-$(date +%Y%m%dT%H%M%S)"
+      install -o "$(stat -c %u "$R")" -g "$(stat -c %g "$R")" -m "$(stat -c %a "$R")" "$C/dhcpd.leases" dhcpd.leases
+      T="$(date -u +%FT%TZ)"
+      docker start isc-dhcpd
+      sleep 10
+      docker logs --since "$T" isc-dhcpd 2>&1 )
+
+If it stopped after `docker stop`, dhcpd is down: `docker start isc-dhcpd`.
 
 **B. Database**, only if Mooring's database is lost or damaged.
 
-    cd /dockerdata/mooring
-    docker compose stop
-    D="data/db.old-$(date +%Y%m%dT%H%M%S)"; mkdir -m 700 "$D"
-    mv data/mooring.db* "$D"/        # mooring.db, -wal and -shm
-    install -o "$(stat -c %u data)" -g "$(stat -c %g data)" -m 600 "$C/mooring.db" data/mooring.db
-    docker compose up -d
+    ( set -eu
+      cd "$C"
+      sha256sum -c SHA256SUMS
+      cd /dockerdata/mooring
+      docker compose stop
+      D="data/db.old-$(date +%Y%m%dT%H%M%S)"; mkdir -m 700 "$D"
+      for f in data/mooring.db data/mooring.db-wal data/mooring.db-shm; do [ ! -e "$f" ] || mv "$f" "$D"/; done
+      install -o "$(stat -c %u data)" -g "$(stat -c %g data)" -m 600 "$C/mooring.db" data/mooring.db
+      docker compose up -d )
 
 Then log in and look at **Operations > Drift**: it compares the live
-`dhcpd.conf` with the restored data.
+`dhcpd.conf` with the restored data. Copies made after this one are listed again:
+Mooring finds them on disk at its start. Restore needs the copy's revision in
+the database; when it is not there, use C.
 
-**C. No Mooring at all.** Put the copy's `dhcpd.conf` in place as in §9 steps
-4 to 6, with `$C/dhcpd.conf` instead of the staged file: test it with
-`dhcpd -t`, copy it over the live file keeping a backup, restart, check.
+**C. No Mooring at all.**
+
+    ( set -eu
+      cd "$C"
+      sha256sum -c SHA256SUMS
+      IMG="$(docker inspect -f '{{.Image}}' isc-dhcpd)"
+      docker run --rm --network none --read-only --user 1000:1000 \
+        -v /dockerdata/data/isc-dhcp/config:/config:ro \
+        -v "$C/dhcpd.conf:/config/dhcpd.conf:ro" \
+        --entrypoint dhcpd "$IMG" -t -4 -cf /config/dhcpd.conf
+      cd /dockerdata/data/isc-dhcp/config
+      cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S)"
+      install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" "$C/dhcpd.conf" dhcpd.conf.new
+      mv dhcpd.conf.new dhcpd.conf )
+
+Then restart and check as in §9 step 6.
 
 ## 8b. Drift and reconcile (each reconcile needs Dan's go)
 

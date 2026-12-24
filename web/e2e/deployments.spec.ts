@@ -71,8 +71,8 @@ test('a preserved copy brings back the state it was taken of', async ({ page }) 
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
 	await page.goto('/config/global/other');
-	await page.getByRole('button', { name: 'Edit domain-name', exact: true }).click();
-	await page.getByLabel('Value of domain-name', { exact: true }).fill('"second.example.test"');
+	await page.getByRole('button', { name: 'Edit dhcp.domain-name', exact: true }).click();
+	await page.getByLabel('Value of dhcp.domain-name', { exact: true }).fill('"second.example.test"');
 	await page.getByRole('button', { name: 'Apply to draft' }).click();
 	await expect(page.getByText('Draft: 1 change')).toBeVisible();
 	await deploy(page);
@@ -95,7 +95,7 @@ test('a preserved copy brings back the state it was taken of', async ({ page }) 
 
 	// Leave the stack as found: the other specs expect no domain-name.
 	await page.goto('/config/global/other');
-	await page.getByRole('button', { name: 'Delete domain-name', exact: true }).click();
+	await page.getByRole('button', { name: 'Delete dhcp.domain-name', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByText('Draft: 1 change')).toBeVisible();
 	await deploy(page);

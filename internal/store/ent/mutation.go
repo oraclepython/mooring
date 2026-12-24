@@ -17270,6 +17270,7 @@ type PreservedMutation struct {
 	revision_id     *string
 	deployment_id   *string
 	rendered_sha256 *string
+	manifest_sha256 *string
 	created         *time.Time
 	size            *int64
 	addsize         *int64
@@ -17527,6 +17528,42 @@ func (m *PreservedMutation) ResetRenderedSha256() {
 	m.rendered_sha256 = nil
 }
 
+// SetManifestSha256 sets the "manifest_sha256" field.
+func (m *PreservedMutation) SetManifestSha256(s string) {
+	m.manifest_sha256 = &s
+}
+
+// ManifestSha256 returns the value of the "manifest_sha256" field in the mutation.
+func (m *PreservedMutation) ManifestSha256() (r string, exists bool) {
+	v := m.manifest_sha256
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldManifestSha256 returns the old "manifest_sha256" field's value of the Preserved entity.
+// If the Preserved object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PreservedMutation) OldManifestSha256(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldManifestSha256 is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldManifestSha256 requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldManifestSha256: %w", err)
+	}
+	return oldValue.ManifestSha256, nil
+}
+
+// ResetManifestSha256 resets all changes to the "manifest_sha256" field.
+func (m *PreservedMutation) ResetManifestSha256() {
+	m.manifest_sha256 = nil
+}
+
 // SetCreated sets the "created" field.
 func (m *PreservedMutation) SetCreated(t time.Time) {
 	m.created = &t
@@ -17653,7 +17690,7 @@ func (m *PreservedMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PreservedMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.note != nil {
 		fields = append(fields, preserved.FieldNote)
 	}
@@ -17665,6 +17702,9 @@ func (m *PreservedMutation) Fields() []string {
 	}
 	if m.rendered_sha256 != nil {
 		fields = append(fields, preserved.FieldRenderedSha256)
+	}
+	if m.manifest_sha256 != nil {
+		fields = append(fields, preserved.FieldManifestSha256)
 	}
 	if m.created != nil {
 		fields = append(fields, preserved.FieldCreated)
@@ -17688,6 +17728,8 @@ func (m *PreservedMutation) Field(name string) (ent.Value, bool) {
 		return m.DeploymentID()
 	case preserved.FieldRenderedSha256:
 		return m.RenderedSha256()
+	case preserved.FieldManifestSha256:
+		return m.ManifestSha256()
 	case preserved.FieldCreated:
 		return m.Created()
 	case preserved.FieldSize:
@@ -17709,6 +17751,8 @@ func (m *PreservedMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldDeploymentID(ctx)
 	case preserved.FieldRenderedSha256:
 		return m.OldRenderedSha256(ctx)
+	case preserved.FieldManifestSha256:
+		return m.OldManifestSha256(ctx)
 	case preserved.FieldCreated:
 		return m.OldCreated(ctx)
 	case preserved.FieldSize:
@@ -17749,6 +17793,13 @@ func (m *PreservedMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetRenderedSha256(v)
+		return nil
+	case preserved.FieldManifestSha256:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetManifestSha256(v)
 		return nil
 	case preserved.FieldCreated:
 		v, ok := value.(time.Time)
@@ -17839,6 +17890,9 @@ func (m *PreservedMutation) ResetField(name string) error {
 		return nil
 	case preserved.FieldRenderedSha256:
 		m.ResetRenderedSha256()
+		return nil
+	case preserved.FieldManifestSha256:
+		m.ResetManifestSha256()
 		return nil
 	case preserved.FieldCreated:
 		m.ResetCreated()

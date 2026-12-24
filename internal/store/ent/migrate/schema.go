@@ -591,6 +591,7 @@ var (
 		{Name: "revision_id", Type: field.TypeString},
 		{Name: "deployment_id", Type: field.TypeString, Default: ""},
 		{Name: "rendered_sha256", Type: field.TypeString},
+		{Name: "manifest_sha256", Type: field.TypeString},
 		{Name: "created", Type: field.TypeTime},
 		{Name: "size", Type: field.TypeInt64, Default: 0},
 	}
@@ -603,7 +604,7 @@ var (
 			{
 				Name:    "preserved_created_id",
 				Unique:  false,
-				Columns: []*schema.Column{PreservedColumns[5], PreservedColumns[0]},
+				Columns: []*schema.Column{PreservedColumns[6], PreservedColumns[0]},
 			},
 		},
 	}

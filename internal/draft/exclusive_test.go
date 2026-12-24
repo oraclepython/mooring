@@ -250,3 +250,30 @@ func writeLive(t *testing.T, f *deployFixture, b []byte) {
 		t.Fatal(err)
 	}
 }
+
+// TestExclusiveWaitsForAWrite: a write that passed the flag check before it
+// was set holds p.mu until it has committed; f must not run before that.
+func TestExclusiveWaitsForAWrite(t *testing.T) {
+	f := setupDeploy(t)
+	f.p.mu.Lock()
+	ran, done := make(chan struct{}), make(chan bool, 1)
+	go func() { done <- f.p.Exclusive(func() { close(ran) }) }()
+	select {
+	case <-ran:
+		f.p.mu.Unlock()
+		t.Fatal("f ran while a write was under way")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if !f.p.Deploying() {
+		t.Error("the flag is not held while waiting")
+	}
+	f.p.mu.Unlock()
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("f did not run after the write ended")
+	}
+	if !<-done {
+		t.Error("refused")
+	}
+}

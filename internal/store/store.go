@@ -289,6 +289,7 @@ type HistoryGap struct {
 // reads it, and it outlives the deployment it was taken from.
 type Preserved struct {
 	ID, Note, RevisionID, DeploymentID, RenderedSHA256 string // DeploymentID "" when the state had none
+	ManifestSHA256                                     string // of the copy's manifest.json
 	Created                                            time.Time
 	Size                                               int64
 }

@@ -468,6 +468,11 @@ func (p *Pipeline) Exclusive(f func()) bool {
 		return false
 	}
 	defer p.endDeploy(KindExclusive)
+	// A write that passed the flag check before it was set still commits;
+	// wait for it.
+	p.mu.Lock()
+	//lint:ignore SA2001 the lock is taken only to wait for its holder
+	p.mu.Unlock()
 	f()
 	return true
 }

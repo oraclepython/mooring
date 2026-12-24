@@ -445,7 +445,7 @@ func init() {
 	// preserved.DefaultDeploymentID holds the default value on creation for the deployment_id field.
 	preserved.DefaultDeploymentID = preservedDescDeploymentID.Default.(string)
 	// preservedDescSize is the schema descriptor for size field.
-	preservedDescSize := preservedFields[6].Descriptor()
+	preservedDescSize := preservedFields[7].Descriptor()
 	// preserved.DefaultSize holds the default value on creation for the size field.
 	preserved.DefaultSize = preservedDescSize.Default.(int64)
 	// preservedDescID is the schema descriptor for id field.

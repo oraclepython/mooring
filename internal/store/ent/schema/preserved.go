@@ -27,6 +27,7 @@ func (Preserved) Fields() []ent.Field {
 		field.String("revision_id").Immutable(),
 		field.String("deployment_id").Default("").Immutable(),
 		field.String("rendered_sha256").Immutable(),
+		field.String("manifest_sha256").Immutable(),
 		field.Time("created").Immutable(),
 		field.Int64("size").Default(0).Immutable(),
 	}

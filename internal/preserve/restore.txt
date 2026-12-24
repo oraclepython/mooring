@@ -3,6 +3,9 @@ MOORING PRESERVED COPY
 This folder is a complete copy of one deployment. It holds secrets (the TSIG
 keys). No retention rule removes it.
 
+BEFORE ANY STEP BY HAND: in this folder, run: sha256sum -c SHA256SUMS
+Every line must say OK. If one does not, do not use that file.
+
 NORMAL WAY: Mooring > Operations > Deployments > Preserved > Restore.
 
   Item                                        Restore button   By hand
@@ -32,7 +35,11 @@ B. DATABASE, only if Mooring's database is lost or damaged.
    4. Start Mooring, log in, and look at Operations > Drift: it compares the
       live dhcpd.conf with the restored data.
 
-C. NO MOORING AT ALL. Put dhcpd.conf from this folder in dhcpd's config folder,
-   test it with dhcpd -t, and restart dhcpd.
+C. NO MOORING AT ALL. Everything happens in dhcpd's config folder.
+   1. Test dhcpd.conf from this folder with dhcpd -t, before touching the live
+      file. If the test fails, stop.
+   2. Keep the live dhcpd.conf under another name.
+   3. Copy dhcpd.conf from this folder over it, with the same owner and mode.
+   4. Restart the dhcpd container and read its log.
 
-manifest.json lists every file with its size and SHA-256.
+manifest.json lists every file with its size and SHA-256; SHA256SUMS is the same for sha256sum.

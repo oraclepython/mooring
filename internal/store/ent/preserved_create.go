@@ -60,6 +60,12 @@ func (_c *PreservedCreate) SetRenderedSha256(v string) *PreservedCreate {
 	return _c
 }
 
+// SetManifestSha256 sets the "manifest_sha256" field.
+func (_c *PreservedCreate) SetManifestSha256(v string) *PreservedCreate {
+	_c.mutation.SetManifestSha256(v)
+	return _c
+}
+
 // SetCreated sets the "created" field.
 func (_c *PreservedCreate) SetCreated(v time.Time) *PreservedCreate {
 	_c.mutation.SetCreated(v)
@@ -149,6 +155,9 @@ func (_c *PreservedCreate) check() error {
 	if _, ok := _c.mutation.RenderedSha256(); !ok {
 		return &ValidationError{Name: "rendered_sha256", err: errors.New(`ent: missing required field "Preserved.rendered_sha256"`)}
 	}
+	if _, ok := _c.mutation.ManifestSha256(); !ok {
+		return &ValidationError{Name: "manifest_sha256", err: errors.New(`ent: missing required field "Preserved.manifest_sha256"`)}
+	}
 	if _, ok := _c.mutation.Created(); !ok {
 		return &ValidationError{Name: "created", err: errors.New(`ent: missing required field "Preserved.created"`)}
 	}
@@ -210,6 +219,10 @@ func (_c *PreservedCreate) createSpec() (*Preserved, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.RenderedSha256(); ok {
 		_spec.SetField(preserved.FieldRenderedSha256, field.TypeString, value)
 		_node.RenderedSha256 = value
+	}
+	if value, ok := _c.mutation.ManifestSha256(); ok {
+		_spec.SetField(preserved.FieldManifestSha256, field.TypeString, value)
+		_node.ManifestSha256 = value
 	}
 	if value, ok := _c.mutation.Created(); ok {
 		_spec.SetField(preserved.FieldCreated, field.TypeTime, value)

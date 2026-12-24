@@ -18273,7 +18273,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); already_current: the copy's revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported */
+                /** @description draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: this copy's revision is not in Mooring's database (nothing changed; use step C of its RESTORE.txt); already_current: the copy's revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported */
                 409: {
                     headers: {
                         [name: string]: unknown;

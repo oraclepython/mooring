@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -32,13 +31,15 @@ const (
 )
 
 // RegisterPreserved registers the routes of the preserved copies (none is
-// batchable) and removes what an interrupted copy or removal left; call it
-// before serving, after RegisterDeployments.
+// batchable), removes what an interrupted copy or removal left and records the
+// copies on disk that have no record; call it before serving, after
+// RegisterDeployments.
 func (s *Server) RegisterPreserved() {
 	if s.cfg.DataDir != "" {
 		if err := preserve.Clean(s.preservedDir()); err != nil {
 			s.log.Error("preserved copies not cleaned", "err_type", errType(err), "err", err)
 		}
+		s.adoptPreserved(context.Background())
 	}
 	s.HandleFunc("GET /v1/preserved", s.handlePreservedList)
 	s.HandleFunc("GET /v1/preserved/{id}", s.handlePreserved)
@@ -48,6 +49,41 @@ func (s *Server) RegisterPreserved() {
 }
 
 func (s *Server) preservedDir() string { return filepath.Join(s.cfg.DataDir, "preserved") }
+
+// adoptPreserved records every copy on disk that has no record: the database
+// was put back from before the copy (a copy's own mooring.db never lists it),
+// or a crash came between the copy and the record. No folder is removed.
+func (s *Server) adoptPreserved(ctx context.Context) {
+	ids, err := preserve.List(s.preservedDir())
+	if err != nil {
+		s.log.Warn("preserved copies on disk not listed", "err_type", errType(err), "err", err)
+		return
+	}
+	for _, id := range ids {
+		added, err := s.adoptCopy(ctx, id)
+		switch {
+		case err != nil:
+			s.log.Warn("preserved copy on disk not read", "preserved", id, "err_type", errType(err), "err", err)
+		case added:
+			s.log.Info("preserved copy found on disk, record added", "preserved", id)
+		}
+	}
+}
+
+// adoptCopy adds the record of the copy id from its manifest, unless there is
+// one already.
+func (s *Server) adoptCopy(ctx context.Context, id string) (bool, error) {
+	if _, err := s.store.PreservedGet(ctx, id); !errors.Is(err, store.ErrNotFound) {
+		return false, err
+	}
+	m, err := preserve.Read(s.preservedDir(), id)
+	if err != nil {
+		return false, err
+	}
+	err = s.store.PreservedAdd(ctx, store.Preserved{ID: id, Note: m.Note, RevisionID: m.RevisionID, DeploymentID: m.DeploymentID,
+		RenderedSHA256: m.RenderedSHA256, ManifestSHA256: m.SHA256, Created: m.Created, Size: m.Size()})
+	return err == nil, err
+}
 
 // preservedView is a preserved copy as shown.
 type preservedView struct {
@@ -69,21 +105,13 @@ type preservedView struct {
 func (s *Server) viewOfPreserved(p store.Preserved, baseSHA string) preservedView {
 	v := preservedView{ID: p.ID, Created: p.Created, Note: p.Note, RevisionID: p.RevisionID, DeploymentID: p.DeploymentID,
 		RenderedSHA256: p.RenderedSHA256, Size: p.Size, Intact: true, Current: p.RenderedSHA256 == baseSHA}
-	if err := preserve.Verify(s.preservedDir(), p.ID); err != nil {
+	if err := preserve.Verify(s.preservedDir(), p.ID, p.ManifestSHA256); err != nil {
 		v.Intact, v.Damage = false, strings.TrimPrefix(err.Error(), "preserve: ")
 	}
-	v.LeasesAbsent = leasesAbsent(filepath.Join(s.preservedDir(), p.ID, "manifest.json"))
+	// False when the manifest cannot be read.
+	m, err := preserve.Read(s.preservedDir(), p.ID)
+	v.LeasesAbsent = err == nil && m.LeasesAbsent
 	return v
-}
-
-// leasesAbsent reads the manifest's leases_absent; false when it cannot.
-func leasesAbsent(path string) bool {
-	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
-		return false
-	}
-	b, err := os.ReadFile(path)
-	var m preserve.Manifest
-	return err == nil && json.Unmarshal(b, &m) == nil && m.LeasesAbsent
 }
 
 // deployedSHA is the rendered hash of the draft's base; "" before an import.
@@ -182,7 +210,8 @@ func (s *Server) handlePreserved(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.viewOfPreserved(p, sha))
 }
 
-// noteOfBody is the note of a POST /v1/preserved body, trimmed.
+// noteOfBody is the note of a POST /v1/preserved body, every run of white
+// space one space, so it can be typed again to confirm a delete.
 func noteOfBody(raw []byte) (string, error) {
 	var in struct {
 		Note string `json:"note"`
@@ -190,8 +219,9 @@ func noteOfBody(raw []byte) (string, error) {
 	if err := decodeStrict(raw, &in); err != nil {
 		return "", err
 	}
-	note := strings.TrimSpace(in.Note)
-	if n := utf8.RuneCountInString(note); n < 1 || n > maxNoteRunes || strings.ContainsFunc(note, unicode.IsControl) {
+	note := strings.Join(strings.Fields(in.Note), " ")
+	// Control characters are looked for in the note as sent: Fields drops some.
+	if n := utf8.RuneCountInString(note); n < 1 || n > maxNoteRunes || strings.ContainsFunc(in.Note, unicode.IsControl) {
 		return "", validate.Errors{{Path: "note", Code: "invalid_value", Message: "a note of 1 to 200 characters without control characters is required"}}
 	}
 	return note, nil
@@ -259,7 +289,8 @@ func (s *Server) preserveDeployed(ctx context.Context, note string) (store.Prese
 		return none, err
 	}
 	p := store.Preserved{ID: id.String(), Note: note, RevisionID: rev.ID, RenderedSHA256: rev.RenderedSHA256, Created: s.clock().UTC()}
-	in := preserve.Input{ID: p.ID, Created: p.Created, Note: note, RevisionID: rev.ID, Conf: conf, Model: rev.Model,
+	in := preserve.Input{ID: p.ID, Created: p.Created, Note: note, RevisionID: rev.ID, RenderedSHA256: rev.RenderedSHA256,
+		Conf: conf, Model: rev.Model,
 		LeasesPath: filepath.Join(filepath.Dir(s.cfg.LiveFile), "dhcpd.leases"), Snapshot: s.store.SnapshotTo}
 	deployments, err := s.store.DeploymentList(ctx) // newest first
 	if err != nil {
@@ -270,7 +301,7 @@ func (s *Server) preserveDeployed(ctx context.Context, note string) (store.Prese
 			if in.Deployment, err = json.Marshal(viewOfDeployment(d)); err != nil {
 				return none, err
 			}
-			p.DeploymentID = d.ID
+			p.DeploymentID, in.DeploymentID = d.ID, d.ID
 			break
 		}
 	}
@@ -278,7 +309,7 @@ func (s *Server) preserveDeployed(ctx context.Context, note string) (store.Prese
 	if err != nil {
 		return none, s.preserveFailed("the copy could not be made; nothing was kept", err)
 	}
-	p.Size = m.Size()
+	p.Size, p.ManifestSHA256 = m.Size(), m.SHA256
 	if err := s.store.PreservedAdd(ctx, p); err != nil {
 		if rerr := preserve.Remove(s.preservedDir(), p.ID); rerr != nil {
 			s.log.Error("preserved copy without a record not removed", "preserved", p.ID, "err_type", errType(rerr), "err", rerr)
@@ -323,6 +354,15 @@ func (s *Server) handlePreservedRestore(w http.ResponseWriter, r *http.Request) 
 	p, err := s.store.PreservedGet(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.failPreserved(w, r, err)
+		return
+	}
+	// A copy found on disk may be of a revision this database never had.
+	if _, err := s.store.Revision(r.Context(), p.RevisionID); errors.Is(err, store.ErrNotFound) {
+		s.writeDeployProblem(w, r, newDeployProblem(http.StatusConflict, "not_restorable",
+			"this copy's revision is not in Mooring's database; use step C of its RESTORE.txt"))
+		return
+	} else if err != nil {
+		s.failStore(w, r, err)
 		return
 	}
 	what := "preserved copy " + p.ID + " (" + p.Note + ")"

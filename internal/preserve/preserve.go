@@ -30,7 +30,10 @@ var restoreText string
 
 const (
 	manifestFile = "manifest.json"
-	version      = 1
+	// sumsFile lets sha256sum check a copy by hand.
+	sumsFile    = "SHA256SUMS"
+	restoreFile = "RESTORE.txt"
+	version     = 1
 	// tmpPrefix marks a folder being written or removed.
 	tmpPrefix = ".tmp-"
 )
@@ -45,6 +48,10 @@ type Input struct {
 	Conf       []byte // the live dhcpd.conf, byte for byte
 	LeasesPath string // read at copy time
 	Model      []byte // the revision's model JSON
+	// RenderedSHA256 and DeploymentID ("" when none) go into the manifest,
+	// so a record can be made again from the folder.
+	RenderedSHA256 string
+	DeploymentID   string
 	// Snapshot writes mooring.db.
 	Snapshot func(ctx context.Context, path string) error
 }
@@ -58,13 +65,17 @@ type File struct {
 
 // Manifest describes a copy; it is stored in it as manifest.json.
 type Manifest struct {
-	Version      int       `json:"version"`
-	ID           string    `json:"id"`
-	Created      time.Time `json:"created"`
-	Note         string    `json:"note"`
-	RevisionID   string    `json:"revision_id"`
-	LeasesAbsent bool      `json:"leases_absent"`
-	Files        []File    `json:"files"` // sorted by name, without manifest.json
+	Version        int       `json:"version"`
+	ID             string    `json:"id"`
+	Created        time.Time `json:"created"`
+	Note           string    `json:"note"`
+	RevisionID     string    `json:"revision_id"`
+	RenderedSHA256 string    `json:"rendered_sha256"`
+	DeploymentID   string    `json:"deployment_id,omitempty"`
+	LeasesAbsent   bool      `json:"leases_absent"`
+	Files          []File    `json:"files"` // sorted by name, without manifest.json
+	// SHA256 is the hash of manifest.json, set by Create and Read.
+	SHA256 string `json:"-"`
 }
 
 // Size is the sum of the file sizes.
@@ -132,7 +143,8 @@ func Create(ctx context.Context, dir string, in Input) (_ Manifest, err error) {
 
 // fill writes the files of a copy into work, the manifest last.
 func fill(ctx context.Context, work string, in Input) (Manifest, error) {
-	m := Manifest{Version: version, ID: in.ID, Created: in.Created, Note: in.Note, RevisionID: in.RevisionID}
+	m := Manifest{Version: version, ID: in.ID, Created: in.Created, Note: in.Note, RevisionID: in.RevisionID,
+		RenderedSHA256: in.RenderedSHA256, DeploymentID: in.DeploymentID}
 	add := func(name string, write func(path string) (File, error)) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -179,11 +191,20 @@ func fill(ctx context.Context, work string, in Input) (Manifest, error) {
 	}); err != nil {
 		return Manifest{}, err
 	}
-	if err := add("RESTORE.txt", data([]byte(restoreText))); err != nil {
+	if err := add(restoreFile, data([]byte(restoreText))); err != nil {
 		return Manifest{}, err
 	}
 
-	slices.SortFunc(m.Files, func(a, b File) int { return strings.Compare(a.Name, b.Name) })
+	byName := func(a, b File) int { return strings.Compare(a.Name, b.Name) }
+	slices.SortFunc(m.Files, byName)
+	var sums bytes.Buffer
+	for _, f := range m.Files {
+		fmt.Fprintf(&sums, "%s  %s\n", f.SHA256, f.Name)
+	}
+	if err := add(sumsFile, data(sums.Bytes())); err != nil {
+		return Manifest{}, err
+	}
+	slices.SortFunc(m.Files, byName)
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return Manifest{}, err
@@ -191,43 +212,97 @@ func fill(ctx context.Context, work string, in Input) (Manifest, error) {
 	if err := ctx.Err(); err != nil {
 		return Manifest{}, err
 	}
-	if _, err := writeNew(filepath.Join(work, manifestFile), bytes.NewReader(b)); err != nil {
+	written, err := writeNew(filepath.Join(work, manifestFile), bytes.NewReader(b))
+	if err != nil {
 		return Manifest{}, err
+	}
+	m.SHA256 = written.SHA256
+	return m, nil
+}
+
+// Read returns the manifest of the copy dir/<id> without looking at its other
+// files.
+func Read(dir, id string) (Manifest, error) {
+	if err := checkID(id); err != nil {
+		return Manifest{}, err
+	}
+	m, err := readManifest(filepath.Join(dir, id), id)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("preserve: %w", err)
 	}
 	return m, nil
 }
 
-// Verify checks that the copy holds exactly the files its manifest lists,
-// each with the listed size and hash. The error names the first wrong file.
-func Verify(dir, id string) error {
+// List returns the ids of the folders in dir that are named like a copy,
+// sorted; a missing dir holds none.
+func List(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir) // sorted by name
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("preserve: %w", err)
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.IsDir() && checkID(e.Name()) == nil {
+			ids = append(ids, e.Name())
+		}
+	}
+	return ids, nil
+}
+
+// Verify checks that manifest.json has the hash manifestSHA and that the copy
+// holds exactly the files it lists, each with the listed size and hash. The
+// error names the first wrong file.
+func Verify(dir, id, manifestSHA string) error {
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if err := verify(filepath.Join(dir, id), id); err != nil {
+	if err := verify(filepath.Join(dir, id), id, manifestSHA); err != nil {
 		return fmt.Errorf("preserve: %w", err)
 	}
 	return nil
 }
 
-func verify(folder, id string) error {
+func readManifest(folder, id string) (Manifest, error) {
+	var m Manifest
 	if err := checkFolder(folder); err != nil {
-		return err
+		return m, err
 	}
 	path := filepath.Join(folder, manifestFile)
 	if err := checkRegular(path); err != nil {
-		return fmt.Errorf("%s: %w", manifestFile, err)
+		return m, fmt.Errorf("%s: %w", manifestFile, err)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return m, err
 	}
-	var m Manifest
 	// The decoder's error is dropped: it can quote the file.
 	if json.Unmarshal(b, &m) != nil || m.Version != version {
-		return errors.New(manifestFile + ": not a manifest")
+		return Manifest{}, errors.New(manifestFile + ": not a manifest")
 	}
 	if m.ID != id {
-		return errors.New(manifestFile + ": of another copy")
+		return Manifest{}, errors.New(manifestFile + ": of another copy")
+	}
+	sum := sha256.Sum256(b)
+	m.SHA256 = hex.EncodeToString(sum[:])
+	return m, nil
+}
+
+func verify(folder, id, manifestSHA string) error {
+	m, err := readManifest(folder, id)
+	if err != nil {
+		return err
+	}
+	if m.SHA256 != manifestSHA {
+		return errors.New(manifestFile + ": content changed")
+	}
+	// Every copy has these, whatever else it holds.
+	for _, name := range []string{"dhcpd.conf", "model.json", "mooring.db", restoreFile} {
+		if !slices.ContainsFunc(m.Files, func(f File) bool { return f.Name == name }) {
+			return errors.New(manifestFile + ": not a manifest")
+		}
 	}
 	listed := map[string]bool{manifestFile: true}
 	for _, f := range m.Files {
@@ -312,12 +387,13 @@ func Remove(dir, id string) error {
 
 func remove(dir, id string) error {
 	folder := filepath.Join(dir, id)
+	work := filepath.Join(dir, tmpPrefix+id)
 	if err := checkFolder(folder); errors.Is(err, fs.ErrNotExist) {
-		return nil
+		// A removal that failed after the rename left work behind.
+		return os.RemoveAll(work)
 	} else if err != nil {
 		return err
 	}
-	work := filepath.Join(dir, tmpPrefix+id)
 	if err := os.RemoveAll(work); err != nil {
 		return err
 	}

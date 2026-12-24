@@ -84,6 +84,11 @@ func RenderedSha256(v string) predicate.Preserved {
 	return predicate.Preserved(sql.FieldEQ(FieldRenderedSha256, v))
 }
 
+// ManifestSha256 applies equality check predicate on the "manifest_sha256" field. It's identical to ManifestSha256EQ.
+func ManifestSha256(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldEQ(FieldManifestSha256, v))
+}
+
 // Created applies equality check predicate on the "created" field. It's identical to CreatedEQ.
 func Created(v time.Time) predicate.Preserved {
 	return predicate.Preserved(sql.FieldEQ(FieldCreated, v))
@@ -352,6 +357,71 @@ func RenderedSha256EqualFold(v string) predicate.Preserved {
 // RenderedSha256ContainsFold applies the ContainsFold predicate on the "rendered_sha256" field.
 func RenderedSha256ContainsFold(v string) predicate.Preserved {
 	return predicate.Preserved(sql.FieldContainsFold(FieldRenderedSha256, v))
+}
+
+// ManifestSha256EQ applies the EQ predicate on the "manifest_sha256" field.
+func ManifestSha256EQ(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldEQ(FieldManifestSha256, v))
+}
+
+// ManifestSha256NEQ applies the NEQ predicate on the "manifest_sha256" field.
+func ManifestSha256NEQ(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldNEQ(FieldManifestSha256, v))
+}
+
+// ManifestSha256In applies the In predicate on the "manifest_sha256" field.
+func ManifestSha256In(vs ...string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldIn(FieldManifestSha256, vs...))
+}
+
+// ManifestSha256NotIn applies the NotIn predicate on the "manifest_sha256" field.
+func ManifestSha256NotIn(vs ...string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldNotIn(FieldManifestSha256, vs...))
+}
+
+// ManifestSha256GT applies the GT predicate on the "manifest_sha256" field.
+func ManifestSha256GT(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldGT(FieldManifestSha256, v))
+}
+
+// ManifestSha256GTE applies the GTE predicate on the "manifest_sha256" field.
+func ManifestSha256GTE(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldGTE(FieldManifestSha256, v))
+}
+
+// ManifestSha256LT applies the LT predicate on the "manifest_sha256" field.
+func ManifestSha256LT(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldLT(FieldManifestSha256, v))
+}
+
+// ManifestSha256LTE applies the LTE predicate on the "manifest_sha256" field.
+func ManifestSha256LTE(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldLTE(FieldManifestSha256, v))
+}
+
+// ManifestSha256Contains applies the Contains predicate on the "manifest_sha256" field.
+func ManifestSha256Contains(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldContains(FieldManifestSha256, v))
+}
+
+// ManifestSha256HasPrefix applies the HasPrefix predicate on the "manifest_sha256" field.
+func ManifestSha256HasPrefix(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldHasPrefix(FieldManifestSha256, v))
+}
+
+// ManifestSha256HasSuffix applies the HasSuffix predicate on the "manifest_sha256" field.
+func ManifestSha256HasSuffix(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldHasSuffix(FieldManifestSha256, v))
+}
+
+// ManifestSha256EqualFold applies the EqualFold predicate on the "manifest_sha256" field.
+func ManifestSha256EqualFold(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldEqualFold(FieldManifestSha256, v))
+}
+
+// ManifestSha256ContainsFold applies the ContainsFold predicate on the "manifest_sha256" field.
+func ManifestSha256ContainsFold(v string) predicate.Preserved {
+	return predicate.Preserved(sql.FieldContainsFold(FieldManifestSha256, v))
 }
 
 // CreatedEQ applies the EQ predicate on the "created" field.

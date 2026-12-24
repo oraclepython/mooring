@@ -170,6 +170,8 @@ func TestPreservedCreateRefusals(t *testing.T) {
 		{"blank", `{"note":"   "}`, "invalid_value"},
 		{"long", `{"note":"` + strings.Repeat("é", 201) + `"}`, "invalid_value"},
 		{"control", `{"note":"a\nb"}`, "invalid_value"},
+		{"tab", `{"note":"a\tb"}`, "invalid_value"},
+		{"newline at the end", `{"note":"a\n"}`, "invalid_value"},
 		{"unknown field", `{"note":"a","x":1}`, "invalid_body"},
 		{"not JSON", `note`, "invalid_body"},
 	} {
@@ -514,5 +516,137 @@ func TestPreservedStartCleans(t *testing.T) {
 	}
 	if w := d.do("GET", "/v1/preserved", d.authHdr(), ""); w.Code != 200 {
 		t.Errorf("list: %d", w.Code)
+	}
+}
+
+// TestPreservedNoteSpaces: every run of white space is one space, so the note
+// can be typed again to confirm a delete.
+func TestPreservedNoteSpaces(t *testing.T) {
+	d := newPreservedFixture(t)
+	if got := body(t, d.keep(" before  the\u00a0 VLAN "), 201)["note"]; got != "before the VLAN" {
+		t.Errorf("note %q", got)
+	}
+}
+
+func TestPreservedChangedManifest(t *testing.T) {
+	d := newPreservedFixture(t)
+	id := body(t, d.keep("as written"), 201)["id"].(string)
+	path := d.preservedDir(id, "manifest.json")
+	if err := os.WriteFile(path, []byte(strings.Replace(readFile(t, path), "as written", "as changed", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := body(t, d.do("GET", "/v1/preserved/"+id, d.authHdr(), ""), 200)
+	if m["intact"] != false || m["damage"] != "manifest.json: content changed" {
+		t.Errorf("view: %v", m)
+	}
+}
+
+// logged counts the log lines of level with msg.
+func (d *depFixture) logged(level, msg string) int {
+	n := 0
+	for line := range strings.Lines(d.logs.String()) {
+		if strings.Contains(line, `"level":"`+level+`"`) && strings.Contains(line, `"msg":"`+msg+`"`) {
+			n++
+		}
+	}
+	return n
+}
+
+// TestPreservedFoundOnDisk: a copy on disk without a record (the database was
+// put back from before it, or a crash came between the two) gets one at start.
+func TestPreservedFoundOnDisk(t *testing.T) {
+	const added, unread = "preserved copy found on disk, record added", "preserved copy on disk not read"
+	d := newDepFixture(t)
+	keep := func(note string) store.Preserved {
+		t.Helper()
+		p, err := d.srv.preserveDeployed(t.Context(), note)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	_, tag1 := d.deployChange(t, d.tag, "first.example")
+	first := d.liveNow(t)
+	lost, damaged, unreadable, known := keep("lost"), keep("damaged"), keep("unreadable"), keep("known")
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	for _, p := range []store.Preserved{lost, damaged, unreadable} {
+		if err := d.srv.store.PreservedDelete(t.Context(), p.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(d.preservedDir(damaged.ID, "dhcpd.conf"), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d.preservedDir(unreadable.ID, "manifest.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.srv.RegisterPreserved()
+
+	if n := d.logged("INFO", added); n != 2 {
+		t.Errorf("%d info lines: %s", n, d.logs.String())
+	}
+	if n := d.logged("WARN", unread); n != 1 {
+		t.Errorf("%d warn lines: %s", n, d.logs.String())
+	}
+	if _, err := os.Stat(d.preservedDir(unreadable.ID, "dhcpd.conf")); err != nil {
+		t.Errorf("the unreadable copy: %v", err)
+	}
+	m := body(t, d.do("GET", "/v1/preserved", d.authHdr(), ""), 200)
+	if m["page"].(map[string]any)["total"] != 3.0 {
+		t.Fatalf("list: %v", m)
+	}
+	refused(t, d.do("GET", "/v1/preserved/"+unreadable.ID, d.authHdr(), ""), 404, "not_found")
+	got, err := d.srv.store.PreservedGet(t.Context(), lost.ID)
+	if err != nil || got != lost {
+		t.Errorf("record %+v, want %+v (%v)", got, lost, err)
+	}
+	if got, err := d.srv.store.PreservedGet(t.Context(), known.ID); err != nil || got != known {
+		t.Errorf("the existing record %+v, want %+v (%v)", got, known, err)
+	}
+	v := body(t, d.do("GET", "/v1/preserved/"+damaged.ID, d.authHdr(), ""), 200)
+	if damage, _ := v["damage"].(string); v["intact"] != false || !strings.HasPrefix(damage, "dhcpd.conf: ") {
+		t.Errorf("damaged: %v", v)
+	}
+	v = body(t, d.do("GET", "/v1/preserved/"+lost.ID, d.authHdr(), ""), 200)
+	if v["intact"] != true || v["current"] != false || v["note"] != "lost" || v["deployment_id"] != lost.DeploymentID || lost.DeploymentID == "" {
+		t.Errorf("found: %v", v)
+	}
+	if w := d.restoreKept(lost.ID, tag2); w.Code != 201 || d.liveNow(t) != first {
+		t.Fatalf("restore: %d %s", w.Code, w.Body.String())
+	}
+	v = body(t, d.do("GET", "/v1/preserved/"+lost.ID, d.authHdr(), ""), 200)
+	if v["current"] != true {
+		t.Errorf("after the restore: %v", v)
+	}
+	if w := d.do("DELETE", "/v1/preserved/"+lost.ID, d.authHdr(), ""); w.Code != 204 {
+		t.Errorf("delete: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestPreservedRestoreWithoutRevision: an older database does not hold the
+// revision of a copy found on disk.
+func TestPreservedRestoreWithoutRevision(t *testing.T) {
+	d := newPreservedFixture(t)
+	_, tag := d.deployChange(t, d.tag, "first.example")
+	id := body(t, d.keep("a"), 201)["id"].(string)
+	p, err := d.srv.store.PreservedGet(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.srv.store.PreservedDelete(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	p.RevisionID = "gone"
+	if err := d.srv.store.PreservedAdd(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	live, before := d.liveNow(t), d.draftNow(t)
+	w := d.restoreKept(id, tag)
+	refused(t, w, 409, "not_restorable")
+	if !strings.Contains(w.Body.String(), "this copy's revision is not in Mooring's database; use step C of its RESTORE.txt") {
+		t.Errorf("message: %s", w.Body.String())
+	}
+	if d.liveNow(t) != live || d.draftNow(t).HeadID != before.HeadID {
+		t.Error("something changed")
 	}
 }

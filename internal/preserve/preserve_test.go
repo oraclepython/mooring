@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,18 +31,27 @@ func input(t *testing.T, id string) Input {
 		t.Fatal(err)
 	}
 	return Input{
-		ID:         id,
-		Created:    time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC),
-		Note:       "before the move",
-		RevisionID: "rev-1",
-		Deployment: []byte(`{"id":"d1"}`),
-		Conf:       []byte("key k { secret " + marker + "; };\r\n\x00"),
-		LeasesPath: lp,
-		Model:      []byte(`{"hosts":[]}`),
+		ID:             id,
+		Created:        time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC),
+		Note:           "before the move",
+		RevisionID:     "rev-1",
+		RenderedSHA256: "abc123",
+		DeploymentID:   "d1",
+		Deployment:     []byte(`{"id":"d1"}`),
+		Conf:           []byte("key k { secret " + marker + "; };\r\n\x00"),
+		LeasesPath:     lp,
+		Model:          []byte(`{"hosts":[]}`),
 		Snapshot: func(_ context.Context, path string) error {
 			return os.WriteFile(path, []byte("database"), 0o600)
 		},
 	}
+}
+
+// verified is Verify with the hash of manifest.json as it is now.
+func verified(dir, id string) error {
+	b, _ := os.ReadFile(filepath.Join(dir, id, "manifest.json"))
+	sum := sha256.Sum256(b)
+	return Verify(dir, id, hex.EncodeToString(sum[:]))
 }
 
 func create(t *testing.T, dir, id string) Manifest {
@@ -118,11 +128,18 @@ func TestCreate(t *testing.T) {
 		"model.json":      string(in.Model),
 		"mooring.db":      "database",
 	}
-	wantNames := []string{"RESTORE.txt", "deployment.json", "dhcpd.conf", "dhcpd.leases", "model.json", "mooring.db"}
+	// SHA256SUMS lists every other file but the manifest, sorted by name.
+	var sums strings.Builder
+	for _, name := range []string{"RESTORE.txt", "deployment.json", "dhcpd.conf", "dhcpd.leases", "model.json", "mooring.db"} {
+		sum := sha256.Sum256([]byte(want[name]))
+		sums.WriteString(hex.EncodeToString(sum[:]) + "  " + name + "\n")
+	}
+	want["SHA256SUMS"] = sums.String()
+	wantNames := []string{"RESTORE.txt", "SHA256SUMS", "deployment.json", "dhcpd.conf", "dhcpd.leases", "model.json", "mooring.db"}
 	if got := names(t, dir); !slices.Equal(got, []string{id1}) {
 		t.Errorf("dir holds %v", got)
 	}
-	if got := names(t, folder); !slices.Equal(got, []string{"RESTORE.txt", "deployment.json", "dhcpd.conf", "dhcpd.leases", "manifest.json", "model.json", "mooring.db"}) {
+	if got := names(t, folder); !slices.Equal(got, []string{"RESTORE.txt", "SHA256SUMS", "deployment.json", "dhcpd.conf", "dhcpd.leases", "manifest.json", "model.json", "mooring.db"}) {
 		t.Errorf("copy holds %v", got)
 	}
 	wantMode(t, dir, 0o700)
@@ -157,6 +174,14 @@ func TestCreate(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(t, filepath.Join(folder, "manifest.json"))), &onDisk); err != nil {
 		t.Fatal(err)
 	}
+	sum := sha256.Sum256([]byte(read(t, filepath.Join(folder, "manifest.json"))))
+	onDisk.SHA256 = hex.EncodeToString(sum[:])
+	if m.RenderedSHA256 != "abc123" || m.DeploymentID != "d1" {
+		t.Errorf("manifest = %+v", m)
+	}
+	if got, err := Read(dir, id1); err != nil || !reflect.DeepEqual(got, m) {
+		t.Errorf("Read = %+v, %v", got, err)
+	}
 	if !reflect.DeepEqual(onDisk, m) {
 		t.Errorf("manifest.json = %+v, returned %+v", onDisk, m)
 	}
@@ -182,10 +207,10 @@ func TestCreateLeftOut(t *testing.T) {
 			if slices.Contains(names(t, filepath.Join(dir, id1)), tc.file) {
 				t.Errorf("%s was written", tc.file)
 			}
-			if m.LeasesAbsent != tc.absent || len(m.Files) != 5 {
+			if m.LeasesAbsent != tc.absent || len(m.Files) != 6 {
 				t.Errorf("manifest = %+v", m)
 			}
-			if err := Verify(dir, id1); err != nil {
+			if err := verified(dir, id1); err != nil {
 				t.Error(err)
 			}
 		})
@@ -259,7 +284,7 @@ func TestCreateExisting(t *testing.T) {
 				t.Errorf("copy changed: %v", got)
 			}
 			if len(before) != 0 {
-				if err := Verify(dir, id1); err != nil {
+				if err := verified(dir, id1); err != nil {
 					t.Error(err)
 				}
 			}
@@ -274,7 +299,9 @@ func TestBadID(t *testing.T) {
 		in := input(t, id)
 		_, err := Create(context.Background(), dir, in)
 		wantErr(t, err, "not a copy id")
-		wantErr(t, Verify(dir, id), "not a copy id")
+		wantErr(t, Verify(dir, id, ""), "not a copy id")
+		_, err = Read(dir, id)
+		wantErr(t, err, "not a copy id")
 		wantErr(t, Remove(dir, id), "not a copy id")
 		if got := names(t, root); len(got) != 0 {
 			t.Errorf("%q: created %v", id, got)
@@ -323,6 +350,11 @@ func TestVerify(t *testing.T) {
 				return []byte(strings.ReplaceAll(string(b), id1, id2))
 			})
 		}, "manifest.json: of another copy"},
+		"changed note": {func(t *testing.T, f string) {
+			change(t, filepath.Join(f, "manifest.json"), func(b []byte) []byte {
+				return []byte(strings.ReplaceAll(string(b), "before the move", "after the move"))
+			})
+		}, "manifest.json: content changed"},
 		"folder is a symlink": {func(t *testing.T, f string) {
 			moved := f + "-moved"
 			os.Rename(f, moved)
@@ -331,9 +363,9 @@ func TestVerify(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			create(t, dir, id1)
+			m := create(t, dir, id1)
 			tc.damage(t, filepath.Join(dir, id1))
-			err := Verify(dir, id1)
+			err := Verify(dir, id1, m.SHA256)
 			if tc.want == "" {
 				if err != nil {
 					t.Error(err)
@@ -342,6 +374,91 @@ func TestVerify(t *testing.T) {
 			}
 			wantErr(t, err, tc.want)
 		})
+	}
+}
+
+// TestSHA256SUMS: the check the guide asks for passes on a fresh copy and
+// fails on a damaged one.
+func TestSHA256SUMS(t *testing.T) {
+	bin, err := exec.LookPath("sha256sum")
+	if err != nil {
+		t.Skip("sha256sum not installed")
+	}
+	dir := t.TempDir()
+	create(t, dir, id1)
+	check := func() ([]byte, error) {
+		cmd := exec.Command(bin, "-c", "SHA256SUMS")
+		cmd.Dir = filepath.Join(dir, id1)
+		return cmd.CombinedOutput()
+	}
+	if out, err := check(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, id1, "dhcpd.conf"), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := check(); err == nil {
+		t.Errorf("a damaged file passed: %s", out)
+	}
+}
+
+// TestRemoveLeftover: a delete that renamed the folder away and then failed is
+// finished by the next one.
+func TestRemoveLeftover(t *testing.T) {
+	dir := t.TempDir()
+	left := filepath.Join(dir, ".tmp-"+id1)
+	if err := os.Mkdir(left, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(left, "dhcpd.conf"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(dir, id1); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); len(got) != 0 {
+		t.Errorf("dir holds %v", got)
+	}
+}
+
+// TestVerifyNeedsFiles: a manifest that agrees with its hash but does not
+// list a file every copy has is not a manifest.
+func TestVerifyNeedsFiles(t *testing.T) {
+	for _, name := range []string{"dhcpd.conf", "model.json", "mooring.db", "RESTORE.txt"} {
+		dir := t.TempDir()
+		m := create(t, dir, id1)
+		m.Files = slices.DeleteFunc(m.Files, func(f File) bool { return f.Name == name })
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id1, "manifest.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(dir, id1, name)); err != nil {
+			t.Fatal(err)
+		}
+		wantErr(t, verified(dir, id1), "manifest.json: not a manifest")
+	}
+}
+
+func TestList(t *testing.T) {
+	dir := t.TempDir()
+	create(t, dir, id2)
+	create(t, dir, id1)
+	for _, name := range []string{"other", ".tmp-" + id1, strings.ToUpper(id1)} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "00000000-0000-7000-8000-000000000000"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := List(dir); err != nil || !slices.Equal(got, []string{id1, id2}) {
+		t.Errorf("List = %v, %v", got, err)
+	}
+	if got, err := List(filepath.Join(dir, "none")); err != nil || len(got) != 0 {
+		t.Errorf("missing dir: %v, %v", got, err)
 	}
 }
 

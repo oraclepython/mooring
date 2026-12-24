@@ -25,6 +25,8 @@ type Preserved struct {
 	DeploymentID string `json:"deployment_id,omitempty"`
 	// RenderedSha256 holds the value of the "rendered_sha256" field.
 	RenderedSha256 string `json:"rendered_sha256,omitempty"`
+	// ManifestSha256 holds the value of the "manifest_sha256" field.
+	ManifestSha256 string `json:"manifest_sha256,omitempty"`
 	// Created holds the value of the "created" field.
 	Created time.Time `json:"created,omitempty"`
 	// Size holds the value of the "size" field.
@@ -39,7 +41,7 @@ func (*Preserved) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case preserved.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case preserved.FieldID, preserved.FieldNote, preserved.FieldRevisionID, preserved.FieldDeploymentID, preserved.FieldRenderedSha256:
+		case preserved.FieldID, preserved.FieldNote, preserved.FieldRevisionID, preserved.FieldDeploymentID, preserved.FieldRenderedSha256, preserved.FieldManifestSha256:
 			values[i] = new(sql.NullString)
 		case preserved.FieldCreated:
 			values[i] = new(sql.NullTime)
@@ -87,6 +89,12 @@ func (_m *Preserved) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field rendered_sha256", values[i])
 			} else if value.Valid {
 				_m.RenderedSha256 = value.String
+			}
+		case preserved.FieldManifestSha256:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field manifest_sha256", values[i])
+			} else if value.Valid {
+				_m.ManifestSha256 = value.String
 			}
 		case preserved.FieldCreated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -147,6 +155,9 @@ func (_m *Preserved) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("rendered_sha256=")
 	builder.WriteString(_m.RenderedSha256)
+	builder.WriteString(", ")
+	builder.WriteString("manifest_sha256=")
+	builder.WriteString(_m.ManifestSha256)
 	builder.WriteString(", ")
 	builder.WriteString("created=")
 	builder.WriteString(_m.Created.Format(time.ANSIC))
