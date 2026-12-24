@@ -45,15 +45,18 @@
 		});
 	}
 
-	/** reveal scrolls the window, not the page, to what selector names. */
+	/** reveal brings what selector names into the part of the window that is on the screen; the page moves only for the rest. */
 	async function reveal(selector: string) {
 		await tick();
 		const el = win?.querySelector(selector);
 		if (!win || !el) return;
 		const e = el.getBoundingClientRect();
 		const w = win.getBoundingClientRect();
-		if (e.top < w.top || e.bottom > w.bottom) win.scrollTop += e.top - w.top - w.height / 3;
+		const top = Math.max(w.top, 0);
+		const bottom = Math.min(w.bottom, innerHeight);
+		if (e.top < top || e.bottom > bottom) win.scrollTop += e.top - top - Math.max(bottom - top, 0) / 3;
 		if (e.left < w.left || e.right > w.right) win.scrollLeft += e.left - w.left - w.width / 3;
+		el.scrollIntoView?.({ block: 'nearest' }); // the last lines cannot come higher
 	}
 	function step(by: number) {
 		if (!hits.length) return;

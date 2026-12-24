@@ -74,6 +74,8 @@ test('a deployment shows its changes and file, and its path leads back to the pa
 	await page.getByLabel('Whole file, changes highlighted').check();
 	await expect(page).toHaveURL(/show=all/);
 	await expect(win.locator('.row')).toHaveCount(42);
+	await page.getByRole('button', { name: 'Next change' }).click();
+	await expect(win.locator('.row.remove')).toBeInViewport({ ratio: 1 });
 	await noSideways();
 
 	await nav.getByRole('link', { name: 'File', exact: true }).click();
