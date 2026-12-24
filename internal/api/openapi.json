@@ -27776,7 +27776,8 @@
      "would_remove",
      "days",
      "keep",
-     "max_months"
+     "max_months",
+     "clock_behind"
     ],
     "properties": {
      "would_remove": {
@@ -27795,6 +27796,10 @@
      },
      "max_months": {
       "type": "integer"
+     },
+     "clock_behind": {
+      "type": "boolean",
+      "description": "A deployment is recorded later than the server's clock, so nothing can be counted: would_remove is 0 and oldest absent"
      }
     }
    },
@@ -27802,7 +27807,8 @@
     "type": "object",
     "required": [
      "removed",
-     "failed"
+     "failed",
+     "clock_behind"
     ],
     "properties": {
      "removed": {
@@ -27825,6 +27831,10 @@
         }
        }
       }
+     },
+     "clock_behind": {
+      "type": "boolean",
+      "description": "A deployment is recorded later than the server's clock, so nothing is removed"
      }
     }
    },
@@ -27947,7 +27957,7 @@
       "maximum": 3650
      },
      "deployment_keep": {
-      "description": "Applied deployments kept besides the current one, whatever their age.",
+      "description": "Applied deployments kept besides the current one, however old, until the hard limit.",
       "type": "integer",
       "minimum": 0,
       "maximum": 1000
@@ -28245,7 +28255,7 @@
       "maximum": 3650
      },
      "deployment_keep": {
-      "description": "Applied deployments kept besides the current one, whatever their age.",
+      "description": "Applied deployments kept besides the current one, however old, until the hard limit.",
       "type": "integer",
       "minimum": 0,
       "maximum": 1000

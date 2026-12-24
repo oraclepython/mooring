@@ -65,37 +65,61 @@ func monthsBefore(t time.Time, n int) time.Time {
 
 // RemoveBackups removes dep's backup from ConfigDir and DataDir/backups; a
 // missing file is fine. It removes nothing when the name is not the one
-// backup gives dep, or when either copy is not a regular file.
+// backup gives dep, or when a copy is not a regular file. A deployment that
+// was interrupted has no name in its row: every file named as backup would
+// name dep's goes.
 func (d *Deployer) RemoveBackups(dep store.Deployment) error {
-	if dep.Backup == "" {
+	if dep.Backup == "" && len(dep.ID) < 8 {
 		return nil
 	}
 	name := regexp.MustCompile("^" + regexp.QuoteMeta(d.LiveName) + `\.mooring-[0-9]{8}T[0-9]{6}Z-` + regexp.QuoteMeta(idTail(dep.ID)) + "$")
-	if !name.MatchString(dep.Backup) {
+	if dep.Backup != "" && !name.MatchString(dep.Backup) {
 		return errors.New("remove backup: backup name is not one of Mooring's")
 	}
-	type copyIn struct{ role, dir string }
-	var found []copyIn
-	for _, c := range []copyIn{{"config folder", d.ConfigDir}, {"data folder", filepath.Join(d.DataDir, "backups")}} {
-		fi, err := os.Lstat(filepath.Join(c.dir, dep.Backup))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return fmt.Errorf("remove backup: %s: %w", c.role, err)
-		case !fi.Mode().IsRegular():
-			return fmt.Errorf("remove backup: %s: not a regular file", c.role)
-		default:
-			found = append(found, c)
+	folders := []struct{ role, dir string }{{"config folder", d.ConfigDir}, {"data folder", filepath.Join(d.DataDir, "backups")}}
+	var names []string
+	if dep.Backup != "" {
+		names = []string{dep.Backup}
+	} else {
+		for _, c := range folders {
+			entries, err := os.ReadDir(c.dir)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("remove backup: %s: %w", c.role, err)
+			}
+			for _, e := range entries {
+				if name.MatchString(e.Name()) {
+					names = append(names, e.Name())
+				}
+			}
+		}
+		slices.Sort(names)
+		names = slices.Compact(names)
+	}
+	type file struct{ role, dir, path string }
+	var found []file
+	for _, c := range folders {
+		for _, n := range names {
+			path := filepath.Join(c.dir, n)
+			fi, err := os.Lstat(path)
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+			case err != nil:
+				return fmt.Errorf("remove backup: %s: %w", c.role, err)
+			case !fi.Mode().IsRegular():
+				return fmt.Errorf("remove backup: %s: not a regular file", c.role)
+			default:
+				found = append(found, file{c.role, c.dir, path})
+			}
 		}
 	}
 	var errs []error
-	for _, c := range found {
-		if err := osRemove(filepath.Join(c.dir, dep.Backup)); err != nil {
-			errs = append(errs, fmt.Errorf("remove backup: %s: %w", c.role, err))
+	for _, f := range found {
+		if err := osRemove(f.path); err != nil {
+			errs = append(errs, fmt.Errorf("remove backup: %s: %w", f.role, err))
 			continue
 		}
-		if err := syncDir(c.dir); err != nil {
-			errs = append(errs, fmt.Errorf("remove backup: %s: %w", c.role, err))
+		if err := syncDir(f.dir); err != nil {
+			errs = append(errs, fmt.Errorf("remove backup: %s: %w", f.role, err))
 		}
 	}
 	return errors.Join(errs...)

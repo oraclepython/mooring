@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
+import { operation } from '../stores/operations';
 import CleanUp from './CleanUp.svelte';
 import { fmtTime } from '../time';
 
 const oldest = '2026-01-03T10:00:00Z';
-const rules = { would_remove: 0, days: 90, keep: 10, max_months: 12 };
+const rules = { would_remove: 0, days: 90, keep: 10, max_months: 12, clock_behind: false };
 const due = (n: number) => ({ ...rules, would_remove: n, oldest });
 const problem = (status: number, title: string) => () => Response.json({ status, title }, { status, headers: { 'Content-Type': 'application/problem+json' } });
 const lost = () => {
@@ -21,7 +22,7 @@ function stub(o: Opts = {}) {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, query: u.search, body: req.method === 'POST' ? await req.text() : '' });
 		if (u.pathname === '/v1/deployments/retention') return o.read ? o.read() : Response.json(o.preview ?? rules);
-		if (u.pathname === '/v1/deployments/cleanup') return o.post ? o.post() : Response.json({ removed: 2, failed: [] });
+		if (u.pathname === '/v1/deployments/cleanup') return o.post ? o.post() : Response.json({ removed: 2, failed: [], clock_behind: false });
 		return new Response(null, { status: 500 });
 	});
 	return calls;
@@ -29,6 +30,7 @@ function stub(o: Opts = {}) {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	operation.set(null);
 });
 const posts = (calls: Call[]) => calls.filter((c) => c.method === 'POST');
 const button = () => screen.getByRole('button', { name: 'Clean up now' });
@@ -159,4 +161,33 @@ it('a lost answer says the clean-up may have run and has the list read again', a
 	expect(await screen.findByText('No answer from the API. The clean-up may have run; the list shows what is left.')).toBeInTheDocument();
 	expect(oncleaned).toHaveBeenCalledTimes(1);
 	expect(button()).toBeEnabled();
+});
+
+const behind = "Nothing is removed for now: a deployment is recorded later than the server's clock.";
+
+it('a preview with the clock behind says why nothing goes, and sends no POST', async () => {
+	const calls = stub({ preview: { ...rules, clock_behind: true } });
+	render(CleanUp);
+	await fireEvent.click(button());
+	expect(await screen.findByText(behind)).toBeInTheDocument();
+	expect(screen.queryByText('Nothing to clean up.')).toBeNull();
+	expect(screen.queryByRole('dialog')).toBeNull();
+	expect(posts(calls)).toEqual([]);
+	expect(button()).toBeEnabled();
+});
+
+it('a clean-up answered with the clock behind says why, not how many', async () => {
+	const { oncleaned } = await run({ post: () => Response.json({ removed: 0, failed: [], clock_behind: true }) });
+	expect(await screen.findByText(behind)).toBeInTheDocument();
+	expect(screen.queryByText(/^Removed/)).toBeNull();
+	expect(oncleaned).toHaveBeenCalledTimes(1);
+});
+
+it('is disabled while an operation runs, and enabled after', async () => {
+	stub();
+	operation.set({ id: 'o1', kind: 'deployment', steps: [] });
+	render(CleanUp);
+	expect(button()).toBeDisabled();
+	operation.set({ id: 'o1', kind: 'deployment', steps: [], result: { http_status: 201, body: {} } });
+	await waitFor(() => expect(button()).toBeEnabled());
 });

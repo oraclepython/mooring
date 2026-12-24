@@ -195,6 +195,8 @@ func TestRemoveBackups(t *testing.T) {
 	}
 }
 
+// A row without a backup name whose deployment left no file: nothing goes,
+// also when the folders are not there.
 func TestRemoveBackupsNone(t *testing.T) {
 	d, _, _ := setup(t)
 	calls := 0
@@ -204,6 +206,81 @@ func TestRemoveBackupsNone(t *testing.T) {
 	if err := d.RemoveBackups(store.Deployment{ID: retID}); err != nil || calls != 0 {
 		t.Errorf("err %v, %d removals, want neither", err, calls)
 	}
+	d.ConfigDir = filepath.Join(d.ConfigDir, "gone")
+	if err := d.RemoveBackups(store.Deployment{ID: retID}); err != nil || calls != 0 {
+		t.Errorf("no folders: err %v, %d removals, want neither", err, calls)
+	}
+}
+
+// An interrupted deployment left its copies but not their name in the row.
+func TestRemoveBackupsUnrecorded(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		inConfig, inData bool
+	}{{"both", true, true}, {"config only", true, false}, {"data only", false, true}, {"record only", false, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, c, dd := retSetup(t, retBackup)
+			if tc.inConfig {
+				retWrite(t, c)
+			}
+			if tc.inData {
+				retWrite(t, dd)
+			}
+			other := "dhcpd.conf.mooring-20261101T101112Z-99999999"
+			foreign := "other.conf.mooring-20261101T101112Z-abcd1234"
+			neighbours := []string{d.LivePath()}
+			for _, dir := range []string{d.ConfigDir, filepath.Join(d.DataDir, "backups")} {
+				for _, n := range []string{other, foreign, retBackup + ".bak", "x" + retBackup} {
+					neighbours = append(neighbours, filepath.Join(dir, n))
+				}
+			}
+			retWrite(t, neighbours[1:]...)
+			if err := d.RemoveBackups(store.Deployment{ID: retID}); err != nil {
+				t.Fatal(err)
+			}
+			retExists(t, false, c, dd)
+			retExists(t, true, neighbours...)
+		})
+	}
+}
+
+func TestRemoveBackupsUnrecordedShortID(t *testing.T) {
+	d, c, dd := retSetup(t, "dhcpd.conf.mooring-20261101T101112Z-abc")
+	retWrite(t, c, dd)
+	if err := d.RemoveBackups(store.Deployment{ID: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	retExists(t, true, c, dd)
+}
+
+func TestRemoveBackupsUnrecordedNotRegular(t *testing.T) {
+	d, c, dd := retSetup(t, retBackup)
+	target := filepath.Join(t.TempDir(), "target")
+	retWrite(t, c, target)
+	if err := os.Symlink(target, dd); err != nil {
+		t.Fatal(err)
+	}
+	err := d.RemoveBackups(store.Deployment{ID: retID})
+	if err == nil || !strings.Contains(err.Error(), "data folder") || !strings.Contains(err.Error(), "not a regular file") {
+		t.Errorf("err = %v", err)
+	}
+	retExists(t, true, c, dd, target)
+}
+
+func TestRemoveBackupsUnrecordedReadFailure(t *testing.T) {
+	d, _, _ := setup(t)
+	c := filepath.Join(d.ConfigDir, retBackup)
+	retWrite(t, filepath.Join(d.DataDir, "backups")) // a file where the folder belongs
+	for _, inConfig := range []bool{false, true} {
+		if inConfig {
+			retWrite(t, c)
+		}
+		err := d.RemoveBackups(store.Deployment{ID: retID})
+		if err == nil || !strings.Contains(err.Error(), "remove backup: data folder:") {
+			t.Errorf("config copy %v: err = %v", inConfig, err)
+		}
+	}
+	retExists(t, true, c)
 }
 
 func TestRemoveBackupsName(t *testing.T) {

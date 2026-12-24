@@ -583,11 +583,12 @@ The clean-up runs at Mooring's start, every `audit_prune_hours`, after a
 deployment or restore, after these three settings are saved, and on
 **Operations > Deployments > Clean up now**. It never runs during a deployment,
 restore or restart, and removes nothing while the clock is behind a recorded
-deployment.
+deployment. That skip is notified once a day.
 
 It removes the deployment's record and both its backup files (in the config
 folder and in `data/backups/`). The change history, the revisions and the
-preserved copies stay. A deployment it cannot remove stays, is logged
+preserved copies stay. The backups of an interrupted deployment, whose record
+does not name them, go with it too. A deployment it cannot remove stays, is logged
 (`deployment not removed by retention`), is notified once a day and is tried
 again at the next run.
 

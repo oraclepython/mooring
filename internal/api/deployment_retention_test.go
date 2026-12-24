@@ -659,3 +659,127 @@ func TestAfterCleanUp(t *testing.T) {
 		t.Errorf("gate %+v", st)
 	}
 }
+
+// notesOf are the notifications of one type.
+func (d *depFixture) notesOf(t *testing.T, typ string) []store.Notification {
+	t.Helper()
+	list, _, _, err := d.srv.store.Notifications(context.Background(), store.NotificationQuery{Type: typ, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+const skipTitle = "Old deployments are not removed: a deployment is recorded later than the server's clock"
+
+func (d *depFixture) wantSkipNote(t *testing.T) {
+	t.Helper()
+	ns := d.notesOf(t, "deployment-retention-skipped")
+	if len(ns) != 1 || ns[0].Severity != "warning" || ns[0].Title != skipTitle || string(ns[0].Detail) != `{"key":"clock"}` {
+		t.Errorf("notifications %+v", ns)
+	}
+}
+
+func TestRetentionPassClockBehind(t *testing.T) {
+	d := newDepFixture(t)
+	old := d.oldRow(t, 40*retDay, store.DeploymentFailed)
+	d.oldRow(t, -time.Hour, store.DeploymentFailed)
+	holds := new(atomic.Int32)
+	d.srv.pipeline.OnDeployEnd(func(reason string) {
+		if reason == draft.KindExclusive {
+			holds.Add(1)
+		}
+	})
+	d.srv.retentionPass(t.Context())
+	d.srv.retentionPass(t.Context())
+	if holds.Load() != 0 || !d.hasRow(old.ID) {
+		t.Errorf("%d holds, row kept %v", holds.Load(), d.hasRow(old.ID))
+	}
+	if n := d.logged("WARN", "deployments not cleaned: the clock is behind a recorded deployment"); n != 2 {
+		t.Errorf("%d warnings", n)
+	}
+	d.wantSkipNote(t)
+}
+
+func TestCleanupRouteClockBehind(t *testing.T) {
+	d := newDepFixture(t)
+	if got := body(t, d.preview(""), 200); got["clock_behind"] != false {
+		t.Errorf("preview: %v", got)
+	}
+	if got := body(t, d.cleanup("", ""), 200); got["clock_behind"] != false {
+		t.Errorf("clean-up: %v", got)
+	}
+	d.retSet(t)
+	d.oldRow(t, -time.Hour, store.DeploymentFailed)
+	got := body(t, d.preview(""), 200)
+	if _, has := got["oldest"]; has || got["clock_behind"] != true || got["would_remove"] != float64(0) {
+		t.Errorf("preview behind: %v", got)
+	}
+	if n := len(d.notesOf(t, "deployment-retention-skipped")); n != 0 {
+		t.Errorf("the preview notified")
+	}
+	got = body(t, d.cleanup("", ""), 200)
+	failed, ok := got["failed"].([]any)
+	if got["clock_behind"] != true || got["removed"] != float64(0) || !ok || len(failed) != 0 {
+		t.Errorf("clean-up behind: %v", got)
+	}
+	d.wantSkipNote(t)
+}
+
+// noList fails to read the list; stop, when set, ends the pass meanwhile.
+type noList struct {
+	store.Store
+	stop context.CancelFunc
+}
+
+func (l noList) DeploymentList(context.Context) ([]store.Deployment, error) {
+	if l.stop != nil {
+		l.stop()
+	}
+	return nil, errors.New("locked")
+}
+
+func TestRetentionPassFails(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	ending, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d.srv.store = noList{real, cancel}
+	d.srv.retentionPass(ending)
+	if n := d.logged("ERROR", "deployment retention failed"); n != 0 || len(d.notes(t)) != 0 {
+		t.Fatalf("reported a stopped pass: %d lines", n)
+	}
+	d.srv.store = noList{Store: real}
+	d.srv.retentionPass(t.Context())
+	d.srv.retentionPass(t.Context())
+	ns := d.notes(t)
+	if len(ns) != 1 || ns[0].Severity != "warning" || ns[0].Title != "The clean-up of old deployments failed" || string(ns[0].Detail) != `{"key":"pass"}` {
+		t.Errorf("notifications %+v", ns)
+	}
+	if n := d.logged("ERROR", "deployment retention failed"); n != 2 {
+		t.Errorf("%d error lines", n)
+	}
+}
+
+// lateNoList reads the list once; the clean-up's own read fails.
+type lateNoList struct {
+	store.Store
+	n *atomic.Int32
+}
+
+func (l lateNoList) DeploymentList(ctx context.Context) ([]store.Deployment, error) {
+	if l.n.Add(1) > 1 {
+		return nil, errors.New("locked")
+	}
+	return l.Store.DeploymentList(ctx)
+}
+
+func TestRetentionCleanUpFails(t *testing.T) {
+	d := newDepFixture(t)
+	d.oldRow(t, 40*retDay, store.DeploymentFailed)
+	d.srv.store = lateNoList{d.srv.store, new(atomic.Int32)}
+	d.srv.retentionPass(t.Context())
+	if ns := d.notes(t); len(ns) != 1 || ns[0].Title != "The clean-up of old deployments failed" {
+		t.Errorf("notifications %+v", ns)
+	}
+}
