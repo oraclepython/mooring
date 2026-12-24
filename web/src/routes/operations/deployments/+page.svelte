@@ -3,6 +3,9 @@
 	import { fmtTime } from '../../../lib/time';
 	import { api, problemOf } from '../../../lib/api/client';
 	import ListPage from '../../../lib/components/ListPage.svelte';
+	import PreservedList from '../../../lib/components/PreservedList.svelte';
+
+	let restores = $state(0); // a restore of a preserved copy adds a deployment
 
 	const fields = [{ name: 'q', label: 'Id, status, revision or backup', kind: 'text' as const }];
 	const columns = [
@@ -13,6 +16,7 @@
 		{ key: 'id', label: 'Id', mono: true }
 	];
 	async function load(q: { filters: Record<string, string>; offset: number; limit: number }) {
+		void restores; // read before the await, so ListPage reads again when it changes
 		const { data, response, error } = await api.GET('/v1/deployments', { params: { query: { ...q.filters, limit: q.limit, offset: q.offset } } });
 		return {
 			problem: problemOf(response, error),
@@ -22,4 +26,6 @@
 	}
 </script>
 
-<ListPage title="Deployments" noun="deployments" {fields} {columns} {load} rowHref={(r) => `/operations/deployments/${r.id}`} format={(k, v) => (k === 'started' ? fmtTime(String(v), $mooring) : String(v))} />
+{#snippet intro()}<PreservedList onrestored={() => restores++} />{/snippet}
+
+<ListPage title="Deployments" noun="deployments" {fields} {columns} {load} {intro} rowHref={(r) => `/operations/deployments/${r.id}`} format={(k, v) => (k === 'started' ? fmtTime(String(v), $mooring) : String(v))} />

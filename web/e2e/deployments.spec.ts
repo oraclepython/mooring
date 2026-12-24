@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { loginClean, openTab, token } from './helpers';
+import { test, expect, type Page } from '@playwright/test';
+import { loginClean, openTab, readLive, routeDeploy, token } from './helpers';
 
 // The list is answered here: 26 real deployments would restart dhcpd 26 times.
 test('the deployments list is paged and the page survives a reload', async ({ page }) => {
@@ -27,4 +27,77 @@ test('the deployments list is paged and the page survives a reload', async ({ pa
 	await page.reload();
 	await expect(page.getByText('26–26 of 26')).toBeVisible();
 	await expect(rows).toHaveCount(1);
+});
+
+/** deploy tests and deploys the draft, as an operator does from the draft bar. */
+async function deploy(page: Page) {
+	await page.getByRole('button', { name: 'Diff' }).click();
+	await page.getByRole('button', { name: 'Test', exact: true }).click();
+	await expect(page.getByText('dhcpd -t passed')).toBeVisible();
+	await page.getByRole('button', { name: 'Deploy', exact: true }).click();
+	await page.getByRole('button', { name: 'Deploy now' }).click();
+	await expect(page.getByText('Applied', { exact: true })).toBeVisible({ timeout: 60_000 });
+}
+
+test('a preserved copy brings back the state it was taken of', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	test.setTimeout(240_000); // three or four restarts of dhcpd
+	const note = 'e2e before the change';
+	await routeDeploy(page);
+	// as routeDeploy: the restore restarts dhcpd too
+	await page.route('**/v1/preserved/*/restore', async (route) => route.fulfill({ response: await route.fetch({ timeout: 0 }) }));
+	await loginClean(page);
+
+	// A first state that Mooring rendered itself: a restore installs a rendering,
+	// and the imported file is not one.
+	await page.goto('/config/global/other');
+	await page.getByRole('button', { name: '+ option' }).click();
+	await page.getByLabel('New option name').fill('domain-name');
+	await page.getByLabel('New option value').fill('"first.example.test"');
+	await page.getByRole('button', { name: 'Apply to draft' }).click();
+	await expect(page.getByText('Draft: 1 change')).toBeVisible();
+	await deploy(page);
+	const first = readLive();
+
+	await openTab(page, 'Deployments');
+	const preserved = page.locator('section.preserved');
+	await preserved.getByRole('button', { name: 'Preserve current deployment' }).click();
+	await preserved.getByLabel('Note').fill(note);
+	await preserved.getByRole('button', { name: 'Preserve', exact: true }).click();
+	await expect(preserved.getByText('Preserved.', { exact: true })).toBeVisible({ timeout: 60_000 });
+	const row = preserved.locator('tbody tr', { hasText: note });
+	await expect(row).toContainText('intact');
+	await expect(row).toContainText('current');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+	await page.goto('/config/global/other');
+	await page.getByRole('button', { name: 'Edit domain-name', exact: true }).click();
+	await page.getByLabel('Value of domain-name', { exact: true }).fill('"second.example.test"');
+	await page.getByRole('button', { name: 'Apply to draft' }).click();
+	await expect(page.getByText('Draft: 1 change')).toBeVisible();
+	await deploy(page);
+	expect(readLive()).toContain('second.example.test');
+
+	await openTab(page, 'Deployments');
+	await expect(row).not.toContainText('current');
+	await row.getByRole('button', { name: 'Restore' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.locator('tbody tr')).toHaveCount(7);
+	await expect(dialog).toContainText('dhcpd restarts.');
+	await dialog.getByRole('button', { name: 'Restore' }).click();
+	await expect(preserved.getByText('Applied', { exact: true })).toBeVisible({ timeout: 60_000 });
+	expect(readLive()).toBe(first);
+
+	await row.getByRole('button', { name: 'Delete' }).click();
+	await dialog.getByLabel('Type the note to confirm').fill(note);
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(preserved.getByText('Nothing preserved yet.')).toBeVisible();
+
+	// Leave the stack as found: the other specs expect no domain-name.
+	await page.goto('/config/global/other');
+	await page.getByRole('button', { name: 'Delete domain-name', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByText('Draft: 1 change')).toBeVisible();
+	await deploy(page);
+	expect(readLive()).not.toContain('example.test');
 });

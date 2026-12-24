@@ -476,6 +476,71 @@ revision) and the `ETag` header is the draft's new head: a new revision with
 cause `rollback`, a copy of the restored one, is now the base. History is
 never rewritten. `GET /v1/drift` must then show `"drift": false`.
 
+### Preserved copies
+
+A preserved copy is a complete copy of the deployed state that no clean-up
+removes; only you delete it. Make one in **Operations > Deployments >
+Preserved** (**Preserve current deployment**, with a note) before a risky
+change. The draft's pending changes are not in it. The same page restores and
+deletes copies.
+
+Each copy is a folder, `/dockerdata/mooring/data/preserved/<id>/`, mode 0700:
+
+- `dhcpd.conf` (the live file, with the TSIG keys), `dhcpd.leases` (unless
+  there was none), `model.json`, `mooring.db` (the database at that moment)
+  and `deployment.json` (when a deployment installed this state);
+- `RESTORE.txt` (the steps below) and `manifest.json` (every file with its
+  size and SHA-256).
+
+It holds secrets: do not copy it off the host without Dan's go. **It does not
+survive losing the disk**: it is on the same disk as what it copies.
+
+**Restore** on that page installs the copy's revision through the pipeline
+above, so it restarts isc-dhcpd. It uses Mooring's own data, so a copy marked
+damaged still restores; do not use its damaged file by hand.
+
+| Item | Restore button | By hand |
+| --- | --- | --- |
+| dhcpd.conf, with its TSIG keys | yes | |
+| Mooring's configuration data | yes | |
+| Backup of the file being replaced | yes | |
+| dhcpd test and restart | yes | |
+| dhcpd.leases | no | only if the current file is lost or damaged; stop dhcpd first (A) |
+| Mooring's database (history, settings, tokens) | no | only if the database is lost; stop Mooring first (B) |
+| .env, .env.leases, TLS key | no | not in the copy; use your own backup |
+
+The steps by hand, on ns10, each needing Dan's go. In all three,
+`C=/dockerdata/mooring/data/preserved/<id>`.
+
+**A. Leases**, only if the current `dhcpd.leases` is lost or damaged. An old
+file makes dhcpd forget newer leases, and it can then hand out addresses that
+are in use.
+
+    cd /dockerdata/data/isc-dhcp/config
+    docker stop isc-dhcpd
+    cp -p dhcpd.leases "dhcpd.leases.bak-$(date +%Y%m%dT%H%M%S)"   # skip if it is gone
+    R=dhcpd.leases; [ -f "$R" ] || R=dhcpd.conf   # whose owner and mode to copy
+    install -o "$(stat -c %u "$R")" -g "$(stat -c %g "$R")" -m "$(stat -c %a "$R")" "$C/dhcpd.leases" dhcpd.leases
+    T="$(date -u +%FT%TZ)"
+    docker start isc-dhcpd
+    docker logs --since "$T" isc-dhcpd 2>&1
+
+**B. Database**, only if Mooring's database is lost or damaged.
+
+    cd /dockerdata/mooring
+    docker compose stop
+    D="data/db.old-$(date +%Y%m%dT%H%M%S)"; mkdir -m 700 "$D"
+    mv data/mooring.db* "$D"/        # mooring.db, -wal and -shm
+    install -o "$(stat -c %u data)" -g "$(stat -c %g data)" -m 600 "$C/mooring.db" data/mooring.db
+    docker compose up -d
+
+Then log in and look at **Operations > Drift**: it compares the live
+`dhcpd.conf` with the restored data.
+
+**C. No Mooring at all.** Put the copy's `dhcpd.conf` in place as in §9 steps
+4 to 6, with `$C/dhcpd.conf` instead of the staged file: test it with
+`dhcpd -t`, copy it over the live file keeping a backup, restart, check.
+
 ## 8b. Drift and reconcile (each reconcile needs Dan's go)
 
 **What drift means.** The live file is drift when it does not mean the same
@@ -1045,6 +1110,23 @@ is not restarted. Needs Dan's go at each step.
 Rollback: put back `compose.yml.<old version>`, `.env.<old version>` and the
 old images, then `docker compose up -d`. To turn off only the timer, set
 `MOORING_HELPER_QUIET_CHECK=off` in `.env` and run `docker compose up -d`.
+
+### Upgrade to leg 27b (preserved copies)
+
+Deployments can be preserved: a complete copy on disk that no clean-up
+removes (§8a). Migration `0020` adds its table, so the data backup of section
+11 is needed for a rollback. `compose.yml` is unchanged; dhcpd is not
+restarted. Needs Dan's go at each step.
+
+1. Deliver and load the new images (section 3) and compare them.
+2. `docker compose stop`, then back up the data folder as in section 11.
+3. Set the new `MOORING_VERSION` in `.env`, `docker compose up -d`, then
+   `docker compose ps`: all healthy.
+4. Check: **Operations > Deployments** shows **Preserved** with "Nothing
+   preserved yet.", and `GET /v1/preserved` answers 200.
+
+Rollback: as in section 11, with the data backup and the old images. Copies
+made meanwhile stay as folders in the set-aside data folder.
 
 ## 12. Uninstall (needs Dan's go)
 

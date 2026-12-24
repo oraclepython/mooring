@@ -51,6 +51,9 @@ const liveFile = () => {
 	return join(dir, 'dhcpd.conf');
 };
 
+/** readLive is the live dhcpd.conf of the e2e stack. */
+export const readLive = () => readFileSync(liveFile(), 'utf8');
+
 let original: string | null = null;
 
 function renameOver(content: string): void {

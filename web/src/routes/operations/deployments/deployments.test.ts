@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', async () => await import('../../../lib/testing-page.svelte'));
@@ -28,6 +28,11 @@ function stubList(deployments: unknown[], total = deployments.length) {
 	return asked;
 }
 
+it('the page shows the preserved copies above the list', async () => {
+	stubList([dep]);
+	render(List);
+	expect(screen.getByRole('heading', { level: 2, name: 'Preserved' })).toBeInTheDocument();
+});
 it('list renders rows', async () => {
 	stubList([dep, { ...dep, id: 'd2', status: 'failed', backup: undefined }]);
 	render(List);
@@ -125,4 +130,25 @@ it('after a 412 a Back button clears the failure and re-enables Restore', async 
 	await fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
 	expect(screen.queryByText('precondition failed')).toBeNull();
 	expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled();
+});
+
+it('the list is read again after a preserved copy is restored', async () => {
+	let reads = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/draft') return Response.json({}, { headers: { ETag: '"h9"' } });
+		if (u.pathname === '/v1/preserved/p1/restore') return Response.json({ ...dep, id: 'd3' }, { status: 201 });
+		if (u.pathname === '/v1/preserved')
+			return Response.json({ preserved: [{ id: 'p1', created: dep.started, note: 'n', revision_id: 'r1', rendered_sha256: 'x', size: 1, leases_absent: false, intact: true, current: false }], page: { total: 1, offset: 0, limit: 10 } });
+		if (u.pathname === '/v1/deployments') {
+			reads++;
+			return Response.json({ deployments: [dep], page: { total: 1, offset: 0, limit: 25 } });
+		}
+		return new Response(null, { status: 500 });
+	});
+	render(List);
+	await screen.findByText('bak-1');
+	await fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
+	await vi.waitFor(() => expect(reads).toBe(2));
 });
