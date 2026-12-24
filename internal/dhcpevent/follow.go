@@ -449,7 +449,7 @@ func (f *Follower) Health() Health {
 		since, ok := f.failSince[loop]
 		if ok && now.Sub(since) >= stuckAfter {
 			return Health{Stuck: true, Problem: fmt.Sprintf("docker inspect of %s failing since %s (%s loop): %s",
-				f.Target, since.UTC().Format(time.RFC3339), loop, f.failErr[loop])}
+				f.Target, since.UTC().Format(shownTime), loop, f.failErr[loop])}
 		}
 	}
 	if f.stuck.problem != "" {
@@ -459,7 +459,7 @@ func (f *Follower) Health() Health {
 		since, ok := f.busy[b.loop]
 		if ok && now.Sub(since) >= stuckAfter {
 			return Health{Stuck: true, Problem: fmt.Sprintf("the follower is blocked on %s since %s",
-				b.what, since.UTC().Format(time.RFC3339))}
+				b.what, since.UTC().Format(shownTime))}
 		}
 	}
 	return Health{}

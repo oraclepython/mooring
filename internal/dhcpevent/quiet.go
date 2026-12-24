@@ -312,7 +312,7 @@ func (g *logGuard) judge(ctx context.Context, cancel context.CancelCauseFunc, r 
 		why = "and reading the log failed: " + r.err.Error()
 	}
 	f.stuck.problem = fmt.Sprintf("the log stream of %s delivers nothing since %s, %s",
-		f.Target, f.stuck.since.UTC().Format(time.RFC3339), why)
+		f.Target, f.stuck.since.UTC().Format(shownTime), why)
 	g.closedAt = f.now()
 	cancel(errStuck)
 }
@@ -340,6 +340,9 @@ func (f *Follower) warnf(msg string, args ...any) {
 	}
 }
 
+// shownTime is how a UTC moment reads in a text for people.
+const shownTime = "02 Jan 2006, 15:04:05 MST"
+
 // StreamHungEvent builds the event for a stream ("log" or "docker") that had
 // stopped delivering; last is its last delivery, zero when unknown.
 func StreamHungEvent(now time.Time, stream string, last time.Time) Event {
@@ -348,7 +351,7 @@ func StreamHungEvent(now time.Time, stream string, last time.Time) Event {
 	var lj any
 	if !last.IsZero() {
 		raw = last.UTC().Format(time.RFC3339Nano)
-		text, lj = last.UTC().Format(time.RFC3339), raw
+		text, lj = last.UTC().Format(shownTime), raw
 	}
 	what := "the dhcpd log stream"
 	if stream == "docker" {

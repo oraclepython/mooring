@@ -6,6 +6,7 @@ const set = (time_display: 'local' | 'utc') => mooring.set({ settings: { time_di
 afterEach(() => {
 	mooring.set(null);
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 });
 
 it('utc ends with UTC and shows the UTC hour', () => {
@@ -47,7 +48,43 @@ describe.each(['en-US', 'en-GB', 'en-CA', 'hi-IN', 'ar-EG', 'ko-KR', 'de-DE'])('
 });
 it('shows the date and the seconds, and local time before the settings load', () => {
 	inLocale('en-US');
-	expect(fmtTime(at(20, 7))).toBe('12/10/2026, 20:07:05');
+	expect(fmtTime(at(20, 7))).toMatch(/^10 Dec 2026, 20:07:05 [A-Z]/);
+});
+
+// Dan's rule: "30 Dec 2026" in every locale, days and hours padded with a 0.
+describe.each(['en-US', 'de-DE', 'ar-EG', 'ja-JP'])('dates in %s', (l) => {
+	it('local and UTC', () => {
+		inLocale(l);
+		set('local');
+		vi.stubEnv('TZ', 'America/New_York');
+		expect(fmtTime('2027-01-05T13:07:05Z')).toBe('05 Jan 2027, 08:07:05 EST');
+		expect(fmtShort('2027-01-05T13:07:05Z')).toBe('05 Jan 2027, 08:07 EST');
+		expect(fmtClock('2027-01-05T13:07:05Z')).toBe('08:07 EST');
+		set('utc');
+		expect(fmtTime('2026-12-30T00:00:00Z')).toBe('30 Dec 2026, 00:00:00 UTC');
+		expect(fmtShort('2026-12-30T23:59:59Z')).toBe('30 Dec 2026, 23:59 UTC');
+		expect(fmtClock('2026-12-30T04:05:00Z')).toBe('04:05 UTC');
+	});
+});
+// The zone is always shown, the one in force on that day.
+it.each([
+	['America/New_York', '2026-07-01T16:00:00Z', '01 Jul 2026, 12:00:00 EDT'],
+	['America/New_York', '2027-01-01T04:59:59Z', '31 Dec 2026, 23:59:59 EST'],
+	['Europe/Bucharest', '2026-12-30T10:00:00Z', '30 Dec 2026, 12:00:00 EET'],
+	['Asia/Tokyo', '2026-12-30T10:00:00Z', '30 Dec 2026, 19:00:00 GMT+9'],
+	['UTC', '2026-12-30T10:00:00Z', '30 Dec 2026, 10:00:00 UTC']
+])('local time in %s names its zone', (zone, at, want) => {
+	set('local');
+	vi.stubEnv('TZ', zone);
+	expect(fmtTime(at)).toBe(want);
+});
+it('names every month', () => {
+	set('utc');
+	const months = Array.from({ length: 12 }, (_, m) => fmtTime(Date.UTC(2026, m, 1)).slice(3, 6));
+	expect(months).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+});
+it('says when a moment cannot be read', () => {
+	expect(fmtTime('nonsense')).toBe('unknown time');
 });
 
 it('time.ts is the only place that formats a time', () => {
