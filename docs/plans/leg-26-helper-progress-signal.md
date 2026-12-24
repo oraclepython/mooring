@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** awaiting Dan's approval; nothing built.
+**Progress:** approved by Dan 2026-12-24, including the merge and the ns10 deployment; in progress.
 
 **Goal:** a stream that silently stops, or a blocked follower, is noticed, repaired from the saved position, and reported.
 

@@ -1,6 +1,6 @@
 # N13: Helper progress signal
 
-- **State:** chosen by Dan 2026-12-23; design approved 2026-12-23; plan written, awaiting Dan's approval
+- **State:** chosen by Dan 2026-12-23; in progress; design approved by Dan 2026-12-23, plan 2026-12-24 (merge and deploy included)
 - **Notes:** [leg 26](../design/leg-26-helper-progress-signal.md), [plan](../plans/leg-26-helper-progress-signal.md)
 - **Backlog:** [B-181](../01.legs-backlog/B-181-wedged-follower-stream-detection.md)
 
