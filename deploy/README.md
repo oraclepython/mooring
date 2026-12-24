@@ -567,6 +567,34 @@ the database; when it is not there, use C.
 
 Then restart and check as in §9 step 6.
 
+### Deployment retention
+
+Old deployments are removed. The rules are in **Settings > Mooring >
+Retention**; 0 switches the normal rule or the hard limit off. The defaults
+are 30 days, keep 10 and 6 months.
+
+- **Normal rule** (`deployment_days`, `deployment_keep`): a deployment older
+  than the days goes, unless it is the current one or one of the `keep` applied
+  ones before it.
+- **Hard limit** (`deployment_max_months`): a deployment older than the months
+  goes, whatever it is, the current one included.
+
+The clean-up runs at Mooring's start, every `audit_prune_hours`, after a
+deployment or restore, after these three settings are saved, and on
+**Operations > Deployments > Clean up now**. It never runs during a deployment,
+restore or restart, and removes nothing while the clock is behind a recorded
+deployment. That skip is notified once a day.
+
+It removes the deployment's record and both its backup files (in the config
+folder and in `data/backups/`). The change history, the revisions and the
+preserved copies stay. The backups of an interrupted deployment, whose record
+does not name them, go with it too. A deployment it cannot remove stays, is logged
+(`deployment not removed by retention`), is notified once a day and is tried
+again at the next run.
+
+`GET /v1/deployments/retention` says how many deployments a run would remove
+now. Saving rules that remove some asks first, with that count.
+
 ## 8b. Drift and reconcile (each reconcile needs Dan's go)
 
 **What drift means.** The live file is drift when it does not mean the same
@@ -1153,6 +1181,33 @@ restarted. Needs Dan's go at each step.
 
 Rollback: as in section 11, with the data backup and the old images. Copies
 made meanwhile stay as folders in the set-aside data folder.
+
+### Upgrade to leg 27c (deployment retention)
+
+Old deployments and their backup files are now removed (§8a, Deployment
+retention). Migration `0021` changes the database, so the data backup of
+section 11 is needed for a rollback. `compose.yml` is unchanged; dhcpd is not
+restarted. Needs Dan's go at each step.
+
+**The clean-up runs at the first start**, and what it removes is gone. Before
+the upgrade:
+
+- Count on the list in **Operations > Deployments** what is due under the
+  default rules: older than 30 days, except the current one and the 10 applied
+  ones before it, and everything older than 6 months.
+  (`GET /v1/deployments/retention` gives this number only once 27c runs.)
+- Preserve the current state: **Preserve current deployment**.
+
+1. Deliver and load the new images (section 3) and compare them.
+2. `docker compose stop`, then back up the data folder as in section 11.
+3. Set the new `MOORING_VERSION` in `.env`, `docker compose up -d`, then
+   `docker compose ps`: all healthy.
+4. Check: the `deployment removed by retention` lines of the API's log match
+   the count made before, and **Operations > Deployments** shows **Clean up
+   now**.
+
+Rollback: as in section 11, with the data backup and the old images. The data
+backup does not bring back removed backup files of the config folder.
 
 ## 12. Uninstall (needs Dan's go)
 

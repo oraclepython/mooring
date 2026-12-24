@@ -516,6 +516,9 @@ var (
 		{Name: "audit_prune_hours", Type: field.TypeInt, Default: 24},
 		{Name: "leases_debounce_ms", Type: field.TypeInt, Default: 2000},
 		{Name: "leases_safety_net_seconds", Type: field.TypeInt, Default: 300},
+		{Name: "deployment_days", Type: field.TypeInt, Default: 30},
+		{Name: "deployment_keep", Type: field.TypeInt, Default: 10},
+		{Name: "deployment_max_months", Type: field.TypeInt, Default: 6},
 		{Name: "version", Type: field.TypeInt64, Default: 0},
 		{Name: "updated_at", Type: field.TypeTime},
 	}

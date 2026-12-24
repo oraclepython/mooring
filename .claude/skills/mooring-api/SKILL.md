@@ -42,7 +42,7 @@ moor --go POST /v1/deployments          (gated routes, below)
   them only when Dan asked.
 - **Gated routes need Dan's go for that step, in this conversation:**
   `POST /v1/deployments`, `…/restore`, `/v1/reconcile`, `/v1/live/adopt`,
-  `/v1/import[/live]`, `PUT /v1/leases`, `POST /v1/dhcpd/restart`,
+  `/v1/import[/live]`, `PUT /v1/leases`, `POST /v1/dhcpd/restart`, `POST /v1/deployments/cleanup`,
   `POST /v1/preserved/<id>/restore`, `DELETE /v1/preserved/<id>`
   (`POST /v1/preserved` is not gated: it changes nothing live),
   `POST /v1/dns/sweep`, `POST /v1/dns/findings/<id>/remove` and

@@ -373,6 +373,11 @@ type Server struct {
 	moptsMu    sync.Mutex
 	moptsHooks []func(store.MooringSettings)
 
+	// retentionDue signals RunAudit's loop to clean up the deployments;
+	// retentionPending is set while a pass is owed (see retentionAfter).
+	retentionDue     chan struct{}
+	retentionPending atomic.Bool
+
 	// kickFn wakes the lifecycle engine (SetLifecycleKick); nil: no-op.
 	kickFn func()
 	// leasesNudge serialises the read-now nudges to mooring-leases (leg 16b).
@@ -475,11 +480,13 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	if p != nil && p.CommentPlaces == nil {
 		p.CommentPlaces = commentPlaces // refusals name comments by API anchor
 	}
-	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler()}
+	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler(),
+		retentionDue: make(chan struct{}, 1)}
 	if p != nil {
 		p.OnApplied(s.historyHook)
 		p.OnApplied(s.dnsApplied)
 		p.OnApplied(s.lifecycleApplied)
+		p.OnDeployEnd(s.retentionAfter)
 	}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {

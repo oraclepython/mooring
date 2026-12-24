@@ -14351,6 +14351,12 @@ type MooringSettingMutation struct {
 	addleases_debounce_ms        *int
 	leases_safety_net_seconds    *int
 	addleases_safety_net_seconds *int
+	deployment_days              *int
+	adddeployment_days           *int
+	deployment_keep              *int
+	adddeployment_keep           *int
+	deployment_max_months        *int
+	adddeployment_max_months     *int
 	version                      *int64
 	addversion                   *int64
 	updated_at                   *time.Time
@@ -15336,6 +15342,174 @@ func (m *MooringSettingMutation) ResetLeasesSafetyNetSeconds() {
 	m.addleases_safety_net_seconds = nil
 }
 
+// SetDeploymentDays sets the "deployment_days" field.
+func (m *MooringSettingMutation) SetDeploymentDays(i int) {
+	m.deployment_days = &i
+	m.adddeployment_days = nil
+}
+
+// DeploymentDays returns the value of the "deployment_days" field in the mutation.
+func (m *MooringSettingMutation) DeploymentDays() (r int, exists bool) {
+	v := m.deployment_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeploymentDays returns the old "deployment_days" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDeploymentDays(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeploymentDays is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeploymentDays requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeploymentDays: %w", err)
+	}
+	return oldValue.DeploymentDays, nil
+}
+
+// AddDeploymentDays adds i to the "deployment_days" field.
+func (m *MooringSettingMutation) AddDeploymentDays(i int) {
+	if m.adddeployment_days != nil {
+		*m.adddeployment_days += i
+	} else {
+		m.adddeployment_days = &i
+	}
+}
+
+// AddedDeploymentDays returns the value that was added to the "deployment_days" field in this mutation.
+func (m *MooringSettingMutation) AddedDeploymentDays() (r int, exists bool) {
+	v := m.adddeployment_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDeploymentDays resets all changes to the "deployment_days" field.
+func (m *MooringSettingMutation) ResetDeploymentDays() {
+	m.deployment_days = nil
+	m.adddeployment_days = nil
+}
+
+// SetDeploymentKeep sets the "deployment_keep" field.
+func (m *MooringSettingMutation) SetDeploymentKeep(i int) {
+	m.deployment_keep = &i
+	m.adddeployment_keep = nil
+}
+
+// DeploymentKeep returns the value of the "deployment_keep" field in the mutation.
+func (m *MooringSettingMutation) DeploymentKeep() (r int, exists bool) {
+	v := m.deployment_keep
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeploymentKeep returns the old "deployment_keep" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDeploymentKeep(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeploymentKeep is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeploymentKeep requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeploymentKeep: %w", err)
+	}
+	return oldValue.DeploymentKeep, nil
+}
+
+// AddDeploymentKeep adds i to the "deployment_keep" field.
+func (m *MooringSettingMutation) AddDeploymentKeep(i int) {
+	if m.adddeployment_keep != nil {
+		*m.adddeployment_keep += i
+	} else {
+		m.adddeployment_keep = &i
+	}
+}
+
+// AddedDeploymentKeep returns the value that was added to the "deployment_keep" field in this mutation.
+func (m *MooringSettingMutation) AddedDeploymentKeep() (r int, exists bool) {
+	v := m.adddeployment_keep
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDeploymentKeep resets all changes to the "deployment_keep" field.
+func (m *MooringSettingMutation) ResetDeploymentKeep() {
+	m.deployment_keep = nil
+	m.adddeployment_keep = nil
+}
+
+// SetDeploymentMaxMonths sets the "deployment_max_months" field.
+func (m *MooringSettingMutation) SetDeploymentMaxMonths(i int) {
+	m.deployment_max_months = &i
+	m.adddeployment_max_months = nil
+}
+
+// DeploymentMaxMonths returns the value of the "deployment_max_months" field in the mutation.
+func (m *MooringSettingMutation) DeploymentMaxMonths() (r int, exists bool) {
+	v := m.deployment_max_months
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeploymentMaxMonths returns the old "deployment_max_months" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDeploymentMaxMonths(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeploymentMaxMonths is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeploymentMaxMonths requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeploymentMaxMonths: %w", err)
+	}
+	return oldValue.DeploymentMaxMonths, nil
+}
+
+// AddDeploymentMaxMonths adds i to the "deployment_max_months" field.
+func (m *MooringSettingMutation) AddDeploymentMaxMonths(i int) {
+	if m.adddeployment_max_months != nil {
+		*m.adddeployment_max_months += i
+	} else {
+		m.adddeployment_max_months = &i
+	}
+}
+
+// AddedDeploymentMaxMonths returns the value that was added to the "deployment_max_months" field in this mutation.
+func (m *MooringSettingMutation) AddedDeploymentMaxMonths() (r int, exists bool) {
+	v := m.adddeployment_max_months
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDeploymentMaxMonths resets all changes to the "deployment_max_months" field.
+func (m *MooringSettingMutation) ResetDeploymentMaxMonths() {
+	m.deployment_max_months = nil
+	m.adddeployment_max_months = nil
+}
+
 // SetVersion sets the "version" field.
 func (m *MooringSettingMutation) SetVersion(i int64) {
 	m.version = &i
@@ -15462,7 +15636,7 @@ func (m *MooringSettingMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *MooringSettingMutation) Fields() []string {
-	fields := make([]string, 0, 19)
+	fields := make([]string, 0, 22)
 	if m.impact_notes != nil {
 		fields = append(fields, mooringsetting.FieldImpactNotes)
 	}
@@ -15514,6 +15688,15 @@ func (m *MooringSettingMutation) Fields() []string {
 	if m.leases_safety_net_seconds != nil {
 		fields = append(fields, mooringsetting.FieldLeasesSafetyNetSeconds)
 	}
+	if m.deployment_days != nil {
+		fields = append(fields, mooringsetting.FieldDeploymentDays)
+	}
+	if m.deployment_keep != nil {
+		fields = append(fields, mooringsetting.FieldDeploymentKeep)
+	}
+	if m.deployment_max_months != nil {
+		fields = append(fields, mooringsetting.FieldDeploymentMaxMonths)
+	}
 	if m.version != nil {
 		fields = append(fields, mooringsetting.FieldVersion)
 	}
@@ -15562,6 +15745,12 @@ func (m *MooringSettingMutation) Field(name string) (ent.Value, bool) {
 		return m.LeasesDebounceMs()
 	case mooringsetting.FieldLeasesSafetyNetSeconds:
 		return m.LeasesSafetyNetSeconds()
+	case mooringsetting.FieldDeploymentDays:
+		return m.DeploymentDays()
+	case mooringsetting.FieldDeploymentKeep:
+		return m.DeploymentKeep()
+	case mooringsetting.FieldDeploymentMaxMonths:
+		return m.DeploymentMaxMonths()
 	case mooringsetting.FieldVersion:
 		return m.Version()
 	case mooringsetting.FieldUpdatedAt:
@@ -15609,6 +15798,12 @@ func (m *MooringSettingMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldLeasesDebounceMs(ctx)
 	case mooringsetting.FieldLeasesSafetyNetSeconds:
 		return m.OldLeasesSafetyNetSeconds(ctx)
+	case mooringsetting.FieldDeploymentDays:
+		return m.OldDeploymentDays(ctx)
+	case mooringsetting.FieldDeploymentKeep:
+		return m.OldDeploymentKeep(ctx)
+	case mooringsetting.FieldDeploymentMaxMonths:
+		return m.OldDeploymentMaxMonths(ctx)
 	case mooringsetting.FieldVersion:
 		return m.OldVersion(ctx)
 	case mooringsetting.FieldUpdatedAt:
@@ -15741,6 +15936,27 @@ func (m *MooringSettingMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetLeasesSafetyNetSeconds(v)
 		return nil
+	case mooringsetting.FieldDeploymentDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeploymentDays(v)
+		return nil
+	case mooringsetting.FieldDeploymentKeep:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeploymentKeep(v)
+		return nil
+	case mooringsetting.FieldDeploymentMaxMonths:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeploymentMaxMonths(v)
+		return nil
 	case mooringsetting.FieldVersion:
 		v, ok := value.(int64)
 		if !ok {
@@ -15802,6 +16018,15 @@ func (m *MooringSettingMutation) AddedFields() []string {
 	if m.addleases_safety_net_seconds != nil {
 		fields = append(fields, mooringsetting.FieldLeasesSafetyNetSeconds)
 	}
+	if m.adddeployment_days != nil {
+		fields = append(fields, mooringsetting.FieldDeploymentDays)
+	}
+	if m.adddeployment_keep != nil {
+		fields = append(fields, mooringsetting.FieldDeploymentKeep)
+	}
+	if m.adddeployment_max_months != nil {
+		fields = append(fields, mooringsetting.FieldDeploymentMaxMonths)
+	}
 	if m.addversion != nil {
 		fields = append(fields, mooringsetting.FieldVersion)
 	}
@@ -15839,6 +16064,12 @@ func (m *MooringSettingMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedLeasesDebounceMs()
 	case mooringsetting.FieldLeasesSafetyNetSeconds:
 		return m.AddedLeasesSafetyNetSeconds()
+	case mooringsetting.FieldDeploymentDays:
+		return m.AddedDeploymentDays()
+	case mooringsetting.FieldDeploymentKeep:
+		return m.AddedDeploymentKeep()
+	case mooringsetting.FieldDeploymentMaxMonths:
+		return m.AddedDeploymentMaxMonths()
 	case mooringsetting.FieldVersion:
 		return m.AddedVersion()
 	}
@@ -15941,6 +16172,27 @@ func (m *MooringSettingMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddLeasesSafetyNetSeconds(v)
 		return nil
+	case mooringsetting.FieldDeploymentDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDeploymentDays(v)
+		return nil
+	case mooringsetting.FieldDeploymentKeep:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDeploymentKeep(v)
+		return nil
+	case mooringsetting.FieldDeploymentMaxMonths:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDeploymentMaxMonths(v)
+		return nil
 	case mooringsetting.FieldVersion:
 		v, ok := value.(int64)
 		if !ok {
@@ -16025,6 +16277,15 @@ func (m *MooringSettingMutation) ResetField(name string) error {
 		return nil
 	case mooringsetting.FieldLeasesSafetyNetSeconds:
 		m.ResetLeasesSafetyNetSeconds()
+		return nil
+	case mooringsetting.FieldDeploymentDays:
+		m.ResetDeploymentDays()
+		return nil
+	case mooringsetting.FieldDeploymentKeep:
+		m.ResetDeploymentKeep()
+		return nil
+	case mooringsetting.FieldDeploymentMaxMonths:
+		m.ResetDeploymentMaxMonths()
 		return nil
 	case mooringsetting.FieldVersion:
 		m.ResetVersion()

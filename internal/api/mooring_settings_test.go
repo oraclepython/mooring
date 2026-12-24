@@ -47,7 +47,7 @@ func TestMooringGetDefaults(t *testing.T) {
 		t.Errorf("etag %q %v", w.Header().Get("ETag"), m["version"])
 	}
 	set, origin := m["settings"].(map[string]any), m["origin"].(map[string]any)
-	if len(set) != 17 || len(origin) != 17 || set["page_size"] != float64(25) || set["time_display"] != "local" || set["impact_notes"] != true {
+	if len(set) != 20 || len(origin) != 20 || set["page_size"] != float64(25) || set["time_display"] != "local" || set["impact_notes"] != true {
 		t.Errorf("%v", m)
 	}
 	for k, v := range origin {
@@ -95,7 +95,8 @@ func TestMooringStoredRow(t *testing.T) {
 	patch := `{"impact_notes":false,"page_size":100,"time_display":"utc","session_idle_minutes":31,"session_max_hours":13,` +
 		`"drift_safety_poll":false,"drift_safety_poll_seconds":90,"restart_wait_seconds":31,"leases_stale_minutes":13,` +
 		`"dns_writes":true,"dns_sweep_hours":25,"history_days":181,"lease_history_days":91,"audit_retention_days":366,` +
-		`"audit_prune_hours":25,"leases_debounce_ms":2001,"leases_safety_net_seconds":301}`
+		`"audit_prune_hours":25,"leases_debounce_ms":2001,"leases_safety_net_seconds":301,` +
+		`"deployment_days":31,"deployment_keep":11,"deployment_max_months":7}`
 	if c, b, _ := f.patchMooring(`"0"`, patch); c != 200 {
 		t.Fatalf("%d %s", c, b)
 	}

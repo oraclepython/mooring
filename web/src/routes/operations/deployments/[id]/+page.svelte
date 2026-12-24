@@ -14,6 +14,7 @@
 	const id = $derived(page.params.id ?? '');
 	let dep = $state<Deployment | null>(null);
 	let problem = $state<Problem | null>(null);
+	let gone = $state(false); // the read answered 404
 	let confirming = $state(false);
 	let pending = false;
 	let busy = $state(false);
@@ -25,6 +26,7 @@
 		const i = id;
 		void api.GET('/v1/deployments/{id}', { params: { path: { id: i } } }).then(({ data, response, error }) => {
 			if (data) dep = data;
+			else if (response.status === 404) gone = true;
 			else problem = problemOf(response, error);
 		});
 	});
@@ -67,6 +69,10 @@
 
 <h1>Deployment <code>{id}</code></h1>
 <ProblemList {problem} />
+{#if gone}
+	<p>Removed by retention, or never existed.</p>
+	<p><a href="/operations/deployments">All deployments</a></p>
+{/if}
 {#if dep}
 	<dl>
 		<dt>Status</dt><dd>{dep.status}{#if dep.record_only} (record only){/if}</dd>
