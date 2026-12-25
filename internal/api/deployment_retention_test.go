@@ -69,7 +69,7 @@ func (d *depFixture) backupsLeft(row store.Deployment) int {
 
 func (d *depFixture) clean(t *testing.T) cleanResult {
 	t.Helper()
-	res, ok, err := d.srv.cleanDeployments(context.Background())
+	res, ok, err := d.srv.cleanDeployments(context.Background(), false)
 	if err != nil || !ok {
 		t.Fatalf("clean: ok %v, %v", ok, err)
 	}
@@ -603,6 +603,40 @@ func TestCleanupRouteOneAtATime(t *testing.T) {
 	}
 }
 
+// The clean-up Mooring runs by itself keeps the newest deployment_keep+1
+// applied ones past the hard limit too; the one asked for does not (B-200).
+func TestRetentionSparesNewest(t *testing.T) {
+	f := moptFx(t)
+	d := f.depFixture
+	if c, b, _ := f.patchMooring(`"0"`, `{"deployment_keep":1}`); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	third := d.oldRow(t, 402*retDay, store.DeploymentApplied)
+	second := d.oldRow(t, 401*retDay, store.DeploymentApplied)
+	newest := d.oldRow(t, 400*retDay, store.DeploymentApplied)
+	for q, want := range map[string]float64{"": 3, "?automatic=false": 3, "?automatic=true": 1, "?automatic=true&keep=0": 2, "?automatic=true&keep=2": 0} {
+		if got := body(t, d.preview(q), 200)["would_remove"]; got != want {
+			t.Errorf("preview %q: %v, want %v", q, got, want)
+		}
+	}
+	for _, q := range []string{"?automatic=", "?automatic=x", "?automatic=1"} {
+		w := d.preview(q)
+		if w.Code != 400 || problemCode(t, w.Body.String()) != "invalid_value" || !strings.Contains(w.Body.String(), `"path":"automatic"`) {
+			t.Errorf("%q: %d %s", q, w.Code, w.Body.String())
+		}
+	}
+	d.started(t)
+	if d.hasRow(third.ID) || !d.hasRow(second.ID) || !d.hasRow(newest.ID) || d.backupsLeft(second) != 2 || d.backupsLeft(newest) != 2 {
+		t.Errorf("after the pass: third %v, second %v, newest %v", d.hasRow(third.ID), d.hasRow(second.ID), d.hasRow(newest.ID))
+	}
+	if due, _, err := d.srv.retentionWork(t.Context()); due || err != nil {
+		t.Errorf("the spared ones are due again: %v, %v", due, err)
+	}
+	if got := body(t, d.cleanup("", ""), 200)["removed"]; got != float64(2) {
+		t.Errorf("Clean up now removed %v, want 2", got)
+	}
+}
+
 func TestCleanupRouteMatchesScheduledPass(t *testing.T) {
 	left := func(d *depFixture, pass func()) []bool {
 		a, b, c := d.retSet(t)
@@ -613,7 +647,8 @@ func TestCleanupRouteMatchesScheduledPass(t *testing.T) {
 	byRoute := left(r, func() { body(t, r.cleanup("", ""), 200) })
 	s := newDepFixture(t)
 	byPass := left(s, func() { s.started(t) })
-	if !slices.Equal(byRoute, byPass) || !slices.Equal(byRoute, []bool{false, false, true}) {
+	// The first is the newest applied one: only the pass spares it (B-200).
+	if !slices.Equal(byRoute, []bool{false, false, true}) || !slices.Equal(byPass, []bool{true, false, true}) {
 		t.Errorf("route %v, pass %v", byRoute, byPass)
 	}
 }

@@ -19,7 +19,12 @@ import (
 
 // Policy is the retention rule. A deployment older than Days goes unless it is one of the newest Keep+1 applied ones (the current one and the
 // Keep before it); one older than MaxMonths goes whatever it is. 0 switches a rule off (Days, MaxMonths).
-type Policy struct{ Days, Keep, MaxMonths int }
+// Automatic is a clean-up nobody asked for: MaxMonths then spares those newest
+// Keep+1 too, so that a clock far ahead cannot remove every deployment.
+type Policy struct {
+	Days, Keep, MaxMonths int
+	Automatic             bool
+}
 
 // Expired returns the deployments of list that go under p, oldest first (by
 // Started, then ID). A running one never goes, and nothing goes while the
@@ -41,7 +46,7 @@ func Expired(list []store.Deployment, p Policy, now time.Time) []store.Deploymen
 			keep = applied <= p.Keep+1
 		}
 		old := p.Days > 0 && !keep && d.Started.Before(now.AddDate(0, 0, -p.Days))
-		tooOld := p.MaxMonths > 0 && d.Started.Before(monthsBefore(now, p.MaxMonths))
+		tooOld := p.MaxMonths > 0 && !(keep && p.Automatic) && d.Started.Before(monthsBefore(now, p.MaxMonths))
 		if d.Status != store.DeploymentRunning && (old || tooOld) {
 			out = append(out, d)
 		}

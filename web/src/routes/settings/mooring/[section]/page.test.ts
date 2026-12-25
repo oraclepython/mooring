@@ -165,9 +165,9 @@ async function saveRetention(label: string, value: string) {
 const days = 'Keep deployments (days, 0 = no normal rule)';
 
 for (const [label, key, value, query] of [
-	[days, 'deployment_days', 30, '?days=30&keep=10&max_months=12'],
-	['Always keep before the current one (deployments, until the hard limit)', 'deployment_keep', 3, '?days=90&keep=3&max_months=12'],
-	['Hard limit (months, 0 = none)', 'deployment_max_months', 6, '?days=90&keep=10&max_months=6']
+	[days, 'deployment_days', 30, '?days=30&keep=10&max_months=12&automatic=true'],
+	['Always keep before the current one (deployments)', 'deployment_keep', 3, '?days=90&keep=3&max_months=12&automatic=true'],
+	['Hard limit (months, 0 = none)', 'deployment_max_months', 6, '?days=90&keep=10&max_months=6&automatic=true']
 ] as const) {
 	it(`${key} is read in the preview with all three values, then saved`, async () => {
 		await saveRetention(label, String(value));
@@ -182,7 +182,7 @@ it('the three deployment fields follow the audit log days', async () => {
 	render(Page);
 	await screen.findByLabelText('Change history (days)');
 	const labels = [...document.querySelectorAll('form .field label')].map((l) => l.textContent?.trim());
-	expect(labels.slice(2, 6)).toEqual(['Audit log and drift events (days, 0 keeps all)', days, 'Always keep before the current one (deployments, until the hard limit)', 'Hard limit (months, 0 = none)']);
+	expect(labels.slice(2, 6)).toEqual(['Audit log and drift events (days, 0 keeps all)', days, 'Always keep before the current one (deployments)', 'Hard limit (months, 0 = none)']);
 });
 
 it('rules that remove deployments ask with the count before saving', async () => {

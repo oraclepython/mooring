@@ -39,13 +39,15 @@ type cleanResult struct {
 	ClockBehind bool           `json:"clock_behind"` // nothing was removed for it
 }
 
-func retentionPolicy(v store.MooringSettings) deploy.Policy {
-	return deploy.Policy{Days: v.DeploymentDays, Keep: v.DeploymentKeep, MaxMonths: v.DeploymentMaxMonths}
+// retentionPolicy is the rules of v; automatic is for the clean-ups Mooring runs
+// by itself, false for the one a person asks for.
+func retentionPolicy(v store.MooringSettings, automatic bool) deploy.Policy {
+	return deploy.Policy{Days: v.DeploymentDays, Keep: v.DeploymentKeep, MaxMonths: v.DeploymentMaxMonths, Automatic: automatic}
 }
 
 // cleanDeployments removes the expired deployments under the saved rules. ok
 // is false, and nothing is done, while an operation runs.
-func (s *Server) cleanDeployments(ctx context.Context) (res cleanResult, ok bool, err error) {
+func (s *Server) cleanDeployments(ctx context.Context, automatic bool) (res cleanResult, ok bool, err error) {
 	res.Failed = []cleanFailure{}
 	if s.store == nil || s.pipeline == nil {
 		return res, true, nil
@@ -53,7 +55,7 @@ func (s *Server) cleanDeployments(ctx context.Context) (res cleanResult, ok bool
 	ok = s.pipeline.Exclusive(func() {
 		// cleared before the settings are read: a skip noted later is kept
 		s.retentionPending.Store(false)
-		err = s.removeExpired(ctx, &res)
+		err = s.removeExpired(ctx, automatic, &res)
 	})
 	if res.ClockBehind {
 		s.retentionSkipped(context.WithoutCancel(ctx))
@@ -94,7 +96,7 @@ func (s *Server) retentionFailed(ctx context.Context, err error) {
 
 // removeExpired is the clean-up itself, oldest first; it must run under
 // Exclusive. A deployment that cannot be removed is noted in res and stays.
-func (s *Server) removeExpired(ctx context.Context, res *cleanResult) error {
+func (s *Server) removeExpired(ctx context.Context, automatic bool, res *cleanResult) error {
 	if s.cfg.LiveFile == "" {
 		return nil
 	}
@@ -111,7 +113,7 @@ func (s *Server) removeExpired(ctx context.Context, res *cleanResult) error {
 	// No helper: removing backups needs only the folders and the live name.
 	d := &deploy.Deployer{ConfigDir: filepath.Dir(s.cfg.LiveFile), LiveName: filepath.Base(s.cfg.LiveFile),
 		DataDir: s.cfg.DataDir, Log: s.log}
-	for _, dep := range deploy.Expired(list, retentionPolicy(s.Mooring()), now) {
+	for _, dep := range deploy.Expired(list, retentionPolicy(s.Mooring(), automatic), now) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -167,9 +169,9 @@ func (s *Server) retentionAfter(reason string) {
 // retentionOnSettings signals a pass when one of the three rules changes.
 func (s *Server) retentionOnSettings() {
 	var last atomic.Value
-	last.Store(retentionPolicy(s.Mooring()))
+	last.Store(retentionPolicy(s.Mooring(), true))
 	s.OnMooringSettings(func(v store.MooringSettings) {
-		if p := retentionPolicy(v); last.Swap(p) != p {
+		if p := retentionPolicy(v, true); last.Swap(p) != p {
 			s.retentionSignal()
 		}
 	})
@@ -187,7 +189,7 @@ func (s *Server) retentionWork(ctx context.Context) (due, behind bool, err error
 		return false, false, err
 	}
 	now := s.clock()
-	return len(deploy.Expired(list, retentionPolicy(s.Mooring()), now)) > 0, deploy.ClockBehind(list, now), nil
+	return len(deploy.Expired(list, retentionPolicy(s.Mooring(), true), now)) > 0, deploy.ClockBehind(list, now), nil
 }
 
 // retentionPass is the loop's clean-up. One skipped because an operation runs
@@ -211,7 +213,7 @@ func (s *Server) retentionPass(ctx context.Context) {
 	}
 	// set before the attempt: the holder may end before the attempt returns
 	s.retentionPending.Store(true)
-	if _, _, err := s.cleanDeployments(ctx); err != nil {
+	if _, _, err := s.cleanDeployments(ctx, true); err != nil {
 		s.retentionFailed(ctx, err)
 	}
 }
@@ -226,8 +228,9 @@ type retentionPreview struct {
 	ClockBehind bool       `json:"clock_behind"` // nothing can be counted for it
 }
 
-// handleRetention is GET /v1/deployments/retention: what a clean-up would
-// remove under the saved rules, or the ones given. It removes nothing.
+// handleRetention is GET /v1/deployments/retention: what Clean up now would
+// remove under the saved rules, or the ones given; with automatic=true, what
+// Mooring would by itself. It removes nothing.
 func (s *Server) handleRetention(w http.ResponseWriter, r *http.Request) {
 	q, v := r.URL.Query(), s.Mooring()
 	for _, p := range []struct {
@@ -245,7 +248,12 @@ func (s *Server) handleRetention(w http.ResponseWriter, r *http.Request) {
 		}
 		*p.dst = n
 	}
-	policy := retentionPolicy(v)
+	automatic := q.Get("automatic")
+	if q.Has("automatic") && automatic != "true" && automatic != "false" {
+		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Path: "automatic", Code: "invalid_value", Message: "automatic is true or false"}}, nil)
+		return
+	}
+	policy := retentionPolicy(v, automatic == "true")
 	out := retentionPreview{Days: policy.Days, Keep: policy.Keep, MaxMonths: policy.MaxMonths}
 	if s.cfg.LiveFile != "" { // without one the clean-up does nothing
 		list, err := s.store.DeploymentList(r.Context())
@@ -276,7 +284,7 @@ func (s *Server) handleCleanup(w http.ResponseWriter, r *http.Request) {
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(preserveDeadline)); err != nil {
 		s.log.Debug("write deadline not extended", "err_type", errType(err))
 	}
-	res, ok, err := s.cleanDeployments(r.Context())
+	res, ok, err := s.cleanDeployments(r.Context(), false)
 	switch {
 	case !ok:
 		s.writeDeployProblem(w, r, newDeployProblem(http.StatusConflict, "deployment_running", preservedBusy))

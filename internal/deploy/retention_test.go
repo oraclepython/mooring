@@ -40,7 +40,7 @@ func retIDs(list []store.Deployment) []string {
 
 func TestExpired(t *testing.T) {
 	const applied, failed = store.DeploymentApplied, store.DeploymentFailed
-	std := Policy{30, 10, 6}
+	std := Policy{30, 10, 6, false}
 	sixMonths := retNow.Sub(time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC))
 	old := 31 * day
 	newer := retRows("n", 12, applied, day)
@@ -65,16 +65,43 @@ func TestExpired(t *testing.T) {
 		{"failed do not count", append(retRows("f", 5, failed, old-time.Hour), retRows("a", 11, applied, old)...), std,
 			[]string{"f00", "f01", "f02", "f03", "f04"}},
 		{"newer failed take no place", append(retRows("a", 11, applied, old), retRows("f", 5, failed, day)...), std, nil},
-		{"past six months all go", retRows("a", 11, applied, sixMonths+11*time.Minute), Policy{30, 20, 6},
+		{"past six months all go", retRows("a", 11, applied, sixMonths+11*time.Minute), Policy{30, 20, 6, false},
 			retIDs(retRows("a", 11, applied, 0))},
 		{"a second past six months", []store.Deployment{retRow("x", applied, sixMonths+time.Second)}, std, []string{"x"}},
 		{"exactly six months stays", []store.Deployment{retRow("x", applied, sixMonths)}, std, nil},
 		{"running never goes", []store.Deployment{retRow("x", store.DeploymentRunning, 215*day)}, std, nil},
-		{"days off", []store.Deployment{retRow("young", failed, 100*day), retRow("old", failed, 200*day)}, Policy{0, 10, 6}, []string{"old"}},
-		{"months off", append(retRows("a", 11, applied, 400*day), retRow("f", failed, old)), Policy{30, 10, 0}, []string{"f"}},
-		{"both off", []store.Deployment{retRow("x", failed, 400*day)}, Policy{0, 10, 0}, nil},
-		{"keep 0 keeps the newest applied", retRows("a", 2, applied, old), Policy{30, 0, 6}, []string{"a00"}},
+		{"days off", []store.Deployment{retRow("young", failed, 100*day), retRow("old", failed, 200*day)}, Policy{0, 10, 6, false}, []string{"old"}},
+		{"months off", append(retRows("a", 11, applied, 400*day), retRow("f", failed, old)), Policy{30, 10, 0, false}, []string{"f"}},
+		{"both off", []store.Deployment{retRow("x", failed, 400*day)}, Policy{0, 10, 0, false}, nil},
+		{"keep 0 keeps the newest applied", retRows("a", 2, applied, old), Policy{30, 0, 6, false}, []string{"a00"}},
 		{"empty", nil, std, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := retIDs(Expired(tc.list, tc.p, retNow)); !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestExpiredAutomatic: a clean-up nobody asked for spares the newest Keep+1
+// applied deployments from the hard limit too (B-200).
+func TestExpiredAutomatic(t *testing.T) {
+	const applied, failed = store.DeploymentApplied, store.DeploymentFailed
+	ancient := 3000 * day // as after a start with the clock years ahead
+	for _, tc := range []struct {
+		name string
+		list []store.Deployment
+		p    Policy
+		want []string
+	}{
+		{"the newest 11 stay", retRows("a", 13, applied, ancient), Policy{30, 10, 6, true}, []string{"a00", "a01"}},
+		{"the number is the setting", retRows("a", 5, applied, ancient), Policy{30, 2, 6, true}, []string{"a00", "a01"}},
+		{"keep 0 spares the current one", retRows("a", 2, applied, ancient), Policy{30, 0, 6, true}, []string{"a00"}},
+		{"without the normal rule", retRows("a", 12, applied, ancient), Policy{0, 10, 6, true}, []string{"a00"}},
+		{"failed ones are not spared", append(retRows("a", 11, applied, ancient), retRow("f", failed, ancient)),
+			Policy{30, 10, 6, true}, []string{"f"}},
+		{"on demand all go", retRows("a", 2, applied, ancient), Policy{30, 10, 6, false}, []string{"a00", "a01"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := retIDs(Expired(tc.list, tc.p, retNow)); !slices.Equal(got, tc.want) {
@@ -92,7 +119,7 @@ func TestExpiredOrder(t *testing.T) {
 	in := retIDs(list)
 	want := []string{"b", "a", "c", "d"}
 	for range 2 {
-		if got := retIDs(Expired(list, Policy{30, 10, 6}, retNow)); !slices.Equal(got, want) {
+		if got := retIDs(Expired(list, Policy{30, 10, 6, false}, retNow)); !slices.Equal(got, want) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 		if !slices.Equal(retIDs(list), in) {
@@ -107,7 +134,7 @@ func TestExpiredClockBehind(t *testing.T) {
 	old := retRow("old", store.DeploymentFailed, 400*day)
 	future := retRow("future", store.DeploymentApplied, -time.Second)
 	list := []store.Deployment{old, future}
-	if got := Expired(list, Policy{30, 10, 6}, retNow); got != nil {
+	if got := Expired(list, Policy{30, 10, 6, false}, retNow); got != nil {
 		t.Errorf("Expired = %v, want none", retIDs(got))
 	}
 	if !ClockBehind(list, retNow) {

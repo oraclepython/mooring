@@ -25,8 +25,9 @@
 		if (!rules) return '';
 		const { days, keep, max_months } = rules;
 		const out: string[] = [];
-		if (days > 0) out.push(`Deployments older than ${count(days, 'day')} are removed; the current one ${keep > 0 ? `and the ${keep} before it stay` : 'stays'}.`);
-		if (max_months > 0) out.push(`After ${count(max_months, 'month')} all are removed.`);
+		const kept = `the current one${keep > 0 ? ` and the ${keep} before it` : ''}`;
+		if (days > 0) out.push(`Deployments older than ${count(days, 'day')} are removed; ${kept} ${keep > 0 ? 'stay' : 'stays'}.`);
+		if (max_months > 0) out.push(`After ${count(max_months, 'month')} Clean up now removes all; automatic clean-ups still keep ${kept}.`);
 		return out.join(' ') || 'No retention rule is set.';
 	});
 
