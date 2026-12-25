@@ -1,6 +1,6 @@
 # Leg 32: deployments and restores on DBOS — notes
 
-Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, **waits for Dan's approval**. Asked for by Dan, 2026-12-25: "migrate deployment and restores to DBOS". Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md) §5, slice D.
+Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, approved by Dan, 2026-12-25 ("approved, build it, open pr, merge and deploy"), in progress. Asked for by Dan the same day: "migrate deployment and restores to DBOS". Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md) §5, slice D.
 
 **Goal:** a deployment or restore that a stop of Mooring interrupts is brought to a true end: Mooring finishes the record by itself when dhcpd already runs the new file, and otherwise says what is live and offers what can be done. Today it is only marked `interrupted` (gaps G4, G5, G9).
 **Not in this leg:** the separate steps for the automatic deletion (design §4.2). It stays off, and its deployments get the new behaviour because they use the same code. Also not: the dhcpd restart button.
@@ -15,7 +15,7 @@ Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, **waits for D
 - A change set reads its deployment's row; an `interrupted` row makes it ask a question of its own. With this leg one stop would ask Dan twice.
 - `operations.result` can hold all the state needed: no migration.
 
-## 2. Rulings (Claude's calls, for Dan to approve with the plan)
+## 2. Rulings (Claude's calls, approved with the plan; 19 to 23 refined at the start of the build)
 
 1. One DBOS workflow `deployment` for deployments and restores: **save** (row and operation, one transaction), **run** (outside), **close** (database). Its input is an id only; no configuration and no secret goes to DBOS.
 2. **`deploy.Install` keeps its steps, order and checks.** Its progress is stored in the operation. DBOS does not run the installation's parts as steps of its own (this differs from design §5): a part that is repeated blindly after a crash could install or restart twice, so after a crash Mooring looks first.
@@ -45,3 +45,8 @@ Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, **waits for D
 16. Rows without an operation (from before this leg) are marked `interrupted` as today. No migration; the previous version can run on the new data.
 17. Notification `deployment-attention` (error) when it asks. Web: the band and the Activity list of leg 31, no new menu.
 18. `workflowVersion` stays "1": the existing workflows keep their steps.
+19. The operation has the deployment's own id. The pipeline writes the end itself, in one transaction (ruling 10); DBOS's **close** only confirms it. So a fault of DBOS in the middle of a deployment holds nothing up, and DBOS's part is to take an interrupted one up again.
+20. Whether dhcpd runs on the live file is asked of the helper: "did dhcpd's start marker come after the live file was written, and does it still run?" The file's modification time is used, not its change time: the target's entrypoint changes the owner at each start.
+21. A deployment without the first mark never touched the live file: it is `failed` without looking further, whatever the file is now.
+22. The answers need no workflow of their own. A stop during one leaves the question open, and the next look decides by the same table.
+23. The restart button stays usable while the question is open: it is one way to answer it. A deployment whose put-back failed while Mooring was running ends as `restore_failed`, as today, and blocks nothing.
