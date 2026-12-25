@@ -370,8 +370,9 @@ func TestChangeSetEndToEnd(t *testing.T) {
 	e.csQuietAfterStart(s3, rows)
 	code, _, b := e.call("POST", "/v1/operations/"+op.ID+"/resolve", "", `{"action":"acknowledge"}`)
 	var closed csOp
-	if code != 200 || json.Unmarshal(b, &closed) != nil || closed.Status != "cancelled" || closed.Reason != "acknowledged" {
-		t.Fatalf("%s: acknowledge = %d %s, want 200 cancelled acknowledged", s3, code, e.scrub(string(b)))
+	if code != 200 || json.Unmarshal(b, &closed) != nil || closed.Status != "done" || closed.Reason != "acknowledged" {
+		// done: the file was installed before the kill, so the change is live.
+		t.Fatalf("%s: acknowledge = %d %s, want 200 done acknowledged", s3, code, e.scrub(string(b)))
 	}
 	if n := e.csDraftChanges(s3); n == 0 {
 		t.Fatalf("%s: the draft no longer holds the change", s3)
