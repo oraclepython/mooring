@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-25 (leg 29), 2026-12-24 (legs 26, 27, 28), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-25 (legs 29, 30), 2026-12-24 (legs 26, 27, 28), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -780,6 +780,11 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 29-5 | DBOS holds ids and hashes only, never a batch's body | Claude → Dan | [leg-29 §2](leg-29-durable-batches.md#2-rulings-claudes-calls-approved-with-the-plan) |
 | 29-6 | A batch is answered at its commit; refused, and never applied later, when its save cannot begin within 10 s | Claude's call | [leg-29 §3](leg-29-durable-batches.md#3-results) |
 | 29-7 | A repeated answer for an older draft keeps the steps in the web queue | Claude's call | [leg-29 §3](leg-29-durable-batches.md#3-results) |
+| 30-1 | Slice C, then slice E, on DBOS; slice D not named | Dan | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 30-2 | A host going stale or active again is one operation: save, wait for its DNS jobs, record the true outcome; the DNS job queue stays | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 30-5 | Restore is judged by the records the applied configuration wants at that moment; none wanted is said, without a notification | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 30-6 | A new change of state cancels the running operation in the same transaction | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 30-261 | A host tracked anew counts as active again; the engine, not the tracking, clears the stale mark (#261) | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
 
 ## Tracking and process (2026-12-11/12)
 
