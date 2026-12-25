@@ -264,7 +264,7 @@ ran with DBOS in `mooring.db` and in a file of its own; both passed.
   copy also holds DBOS's records, see §8.
 - **No Conductor**, no DBOS account, nothing sent off ns10.
 
-### 7.3 To prove in slice B
+### 7.3 To prove in slice B (leg 29b)
 
 - The idle polling does not slow Mooring's writes, measured in a container with
   the limits of ns10's.
@@ -317,11 +317,12 @@ plan and Dan's approval.
 
 | Slice | What | Closes |
 | --- | --- | --- |
-| A | Failing tests for G1, G2, G3 and G6, then the fixes that need no engine: one transaction for the stale mark, one for the staged deletion, the lost notification, the unreported history gap | G1, G2, G3, G6 |
-| B | DBOS in Mooring (§7.2, §7.3): table rename, adapter, start order, version check, `operations`, clean-up. First user: going stale and active again with its DNS records, which never touches dhcpd | the rest of §4.1 |
-| C | Deployments and restores, with the probes; then the automatic deletion's steps (it stays off) | G4, G5, G9, §4.2 |
-| D | Batches: `Idempotency-Key` | G7 |
+| A (leg 29a) | Failing tests for G1, G2, G3 and G6, then the fixes that need no engine: one transaction for the stale mark, one for the staged deletion, the lost notification, one for the new base and the row's status | G1, G2, G3, G6 |
+| B (leg 29b) | DBOS in Mooring (§7.2, §7.3): table rename, adapter, start order, version check, `operations`, clean-up. First user: batches with `Idempotency-Key` | G7 |
+| C | Going stale and active again, with the DNS records | the rest of §4.1 |
+| D | Deployments and restores, with the probes; then the automatic deletion's steps (it stays off) | G4, G5, G9, §4.2 |
 | E | Change sets | G8 |
 
-**A first**: its transactions become the database steps of B and C. DNS comes
-before deployments so that DBOS proves itself where a mistake cannot stop DHCP.
+**A first**: its transactions become database steps later. Batches are the first
+user of DBOS (Dan, 2026-12-24) and DNS comes before deployments, so that DBOS
+proves itself where a mistake cannot stop DHCP.

@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Nothing in progress |
+| [N17](02.legs-index/N17-durable-operations.md) | Durable operations: atomic records, and batches on DBOS (leg 29; B-203) |
 
 ## Next (not approved; Dan chooses)
 
