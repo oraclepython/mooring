@@ -527,9 +527,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	// Deferred here: it runs after the requests and background tasks ended
 	// and before the store closes.
-	deploying, budget := func() bool { return false }, time.Duration(0) // set once the pipeline is
+	// Set once the pipeline is. The budget is read at the stop: a setting changes it.
+	deploying, budget := func() bool { return false }, func() time.Duration { return 0 }
 	defer func() {
-		if err := stopOperations(func() error { return ops.Stop(durableStop) }, deploying, budget, log); err != nil {
+		if err := stopOperations(func() error { return ops.Stop(durableStop) }, deploying, budget(), log); err != nil {
 			log.Warn("durable operations did not stop cleanly", "err", err)
 		}
 	}()
@@ -772,7 +773,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		})
 	}
-	deploying, budget = pipe.Deploying, handler.DeployBudget()
+	deploying, budget = pipe.Deploying, handler.DeployBudget
 	close(changeSets) // everything a change set uses is wired, the helper included
 	log.Info("listening", "addr", ln.Addr().String(), "fingerprint", fingerprint)
 	errc := make(chan error, 1)
@@ -782,7 +783,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	case <-ctx.Done():
 	}
-	if err := drain(srv.Shutdown, deploying, shutdownGrace, budget, log); err != nil {
+	if err := drain(srv.Shutdown, deploying, shutdownGrace, budget(), log); err != nil {
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {

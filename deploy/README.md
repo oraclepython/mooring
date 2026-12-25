@@ -1226,6 +1226,18 @@ to `mooring.db`, so the data backup of section 11 is needed: a rollback
 restores it. `compose.yml` is unchanged; dhcpd is not restarted. No `DBOS_…`
 environment variable may be set for the API, or it refuses to start.
 
+### Upgrade to leg 31 (change sets)
+
+No migration, and `compose.yml` is unchanged; dhcpd is not restarted. Take
+the data backup of section 11 all the same.
+
+- The version before leg 31 does not wait for a deployment that runs in the
+  background (#266): before stopping it, check that none is `running`
+  (`GET /v1/deployments?limit=1`).
+- Before a rollback, answer or let end every change set that is `running` or
+  `needs_attention` (`GET /v1/operations?kind=change-set`): the older version
+  neither runs nor shows them.
+
 ### Upgrade to leg 30 (DNS records of stale hosts)
 
 Migration `0024` changes the database, so the data backup of section 11 is

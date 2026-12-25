@@ -41,7 +41,8 @@ moor --go POST /v1/deployments          (gated routes, below)
   and `POST /v1/leases/sync` act at once in Mooring. They are not gated; make
   them only when Dan asked.
 - **Gated routes need Dan's go for that step, in this conversation:**
-  `POST /v1/deployments`, `…/restore`, `/v1/reconcile`, `/v1/live/adopt`,
+  `POST /v1/deployments`, `…/restore`, `/v1/change-sets` (stages and
+  deploys), `/v1/operations/{id}/resolve`, `/v1/reconcile`, `/v1/live/adopt`,
   `/v1/import[/live]`, `PUT /v1/leases`, `POST /v1/dhcpd/restart`, `POST /v1/deployments/cleanup`,
   `POST /v1/preserved/<id>/restore`, `DELETE /v1/preserved/<id>`
   (`POST /v1/preserved` is not gated: it changes nothing live),
@@ -98,7 +99,7 @@ moor --go POST /v1/deployments          (gated routes, below)
 | Pool ranges | `moor PATCH /v1/pools/<id> '{"ranges":[{"low":"…","high":"…"}]}'` (the whole list; the key and the `location` change) |
 | Several changes at once | `moor POST '/v1/draft/batch?dry_run=true' @ops.json`, then the same without `dry_run` |
 | Undo the whole draft | `moor DELETE /v1/draft` (only a draft you made) |
-| History | `moor GET /v1/revisions`, `moor GET /v1/deployments` |
+| History | `moor GET /v1/revisions`, `moor GET /v1/deployments`, `moor GET /v1/operations` (batches, DNS records, change sets) |
 | Drift, dhcpd state | `moor GET /v1/drift`, `moor GET /v1/live` |
 
 Batch body (paths are full API paths, up to 1000 operations):
