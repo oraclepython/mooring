@@ -1,4 +1,5 @@
 <script lang="ts">
+	import QuestionLink from './QuestionLink.svelte';
 	import Subject from './Subject.svelte';
 	import type { Problem } from '../api/client';
 	let { problem }: { problem: Problem | null } = $props();
@@ -21,5 +22,6 @@
 				{/each}
 			</ul>
 		{/if}
+		<QuestionLink id={problem.operation} />
 	</div>
 {/if}

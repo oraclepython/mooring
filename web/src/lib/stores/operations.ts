@@ -69,18 +69,38 @@ export async function loadOperation(
     if (!r.data) return;
     const d = r.data as {
       status?: string;
+      /** present while the deployment has not ended */
+      operation?: string;
+      problems?: string[];
       steps?: Step[];
       result?: { http_status: number; body: unknown };
     };
+    // Open and without a result: it runs, or it waits for a person; only the operation tells which.
+    let asks = false;
+    if (d.operation && !d.result) {
+      const o = await api.GET("/v1/operations/{id}", {
+        params: { path: { id: d.operation } },
+      });
+      asks = o.data?.status === "needs_attention";
+    }
     const cur = get(operation);
     if (cur?.id !== id) return; // its console was closed, or another one opened, meanwhile
     const mine = cur;
     let result = d.result ?? mine.result;
-    // Unknown to the API's ring (an API restart, or older than 20 operations): the row alone tells how it ended.
-    if (
+    if (!result && asks)
+      result = {
+        http_status: 409,
+        body: {
+          title: "This deployment waits for your answer",
+          operation: d.operation,
+          problems: d.problems,
+        },
+      };
+    // Ended, and unknown to the API's ring (an API restart, or older than 20 operations): the row alone tells how.
+    else if (
       !result &&
       kind === "deployment" &&
-      !(d.steps?.length || mine.steps.length) &&
+      !d.operation &&
       d.status &&
       d.status !== "running"
     )

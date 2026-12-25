@@ -15,6 +15,8 @@ export type Problem = {
 	status: number;
 	title?: string;
 	detail?: string;
+	/** deployment_unresolved only: the deployment that waits for an answer */
+	operation?: string;
 	errors?: { path?: string; code: string; message: string }[];
 	findings?: { id?: string; check: string; subject: string; severity?: string; message: string; step?: number }[];
 };

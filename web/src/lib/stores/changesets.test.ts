@@ -21,7 +21,7 @@ class FakeES {
 	}
 }
 
-const list = (...ids: string[]) => Response.json({ operations: ids.map((id) => ({ id })), page: { total: ids.length, offset: 0, limit: 25 } });
+const list = (...ids: string[]) => Response.json({ operations: ids.map((id) => ({ id, kind: id.startsWith('dep') ? 'deployment' : 'change-set' })), page: { total: ids.length, offset: 0, limit: 25 } });
 let asked: string[] = [];
 /** serve answers the reads of the open change sets in order; the last answer repeats. */
 function serve(...answers: (() => Response | Promise<Response>)[]) {
@@ -39,12 +39,12 @@ it('reads the change sets that need attention at the start, on the event and aft
 	serve(() => list('a'), () => list('a', 'b'), () => list());
 	const close = connectDrift(() => new FakeES() as unknown as EventSource);
 	const stop = startChangeSets();
-	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 1, id: 'a' }));
-	expect(asked[0]).toBe('?kind=change-set&status=needs_attention');
+	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 1, id: 'a', kind: 'change-set' }));
+	expect(asked[0]).toBe('?status=needs_attention');
 	FakeES.last.emit('operation', { id: 'b', kind: 'change-set', status: 'needs_attention', stage: 'staged' });
-	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 2, id: 'a' }));
+	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 2, id: 'a', kind: 'change-set' }));
 	FakeES.last.onopen?.();
-	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 0, id: '' }));
+	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 0, id: '', kind: '' }));
 	stop();
 	close();
 });
@@ -59,7 +59,7 @@ it('an older answer never replaces a newer one', async () => {
 	await vi.waitFor(() => expect(get(waiting).id).toBe('new'));
 	release(list('old', 'older'));
 	await new Promise((r) => setTimeout(r, 20));
-	expect(get(waiting)).toEqual({ total: 1, id: 'new' });
+	expect(get(waiting)).toEqual({ total: 1, id: 'new', kind: 'change-set' });
 	stop();
 	close();
 });
@@ -70,10 +70,36 @@ it('stopping forgets what was waiting and stops reading', async () => {
 	const stop = startChangeSets();
 	await vi.waitFor(() => expect(get(waiting).total).toBe(1));
 	stop();
-	expect(get(waiting)).toEqual({ total: 0, id: '' });
+	expect(get(waiting)).toEqual({ total: 0, id: '', kind: '' });
 	FakeES.last.emit('operation', { id: 'a' });
 	FakeES.last.onopen?.();
 	await new Promise((r) => setTimeout(r, 20));
 	expect(asked).toHaveLength(1);
+	close();
+});
+
+it('a deployment that waits comes first', async () => {
+	serve(() => list('cs', 'dep'));
+	const close = connectDrift(() => new FakeES() as unknown as EventSource);
+	const stop = startChangeSets();
+	await vi.waitFor(() => expect(get(waiting)).toEqual({ total: 2, id: 'dep', kind: 'deployment' }));
+	stop();
+	close();
+});
+
+it('the events of a normal deployment never empty or change what waits', async () => {
+	serve(() => list('dep'));
+	const close = connectDrift(() => new FakeES() as unknown as EventSource);
+	const stop = startChangeSets();
+	await vi.waitFor(() => expect(get(waiting).total).toBe(1));
+	const seen: string[] = [];
+	const off = waiting.subscribe((w) => seen.push(`${w.total} ${w.id}`));
+	FakeES.last.emit('operation', { id: 'x', kind: 'deployment', status: 'running', stage: '' });
+	FakeES.last.emit('operation', { id: 'x', kind: 'deployment', status: 'done', stage: '' });
+	await vi.waitFor(() => expect(asked).toHaveLength(3));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(new Set(seen)).toEqual(new Set(['1 dep']));
+	off();
+	stop();
 	close();
 });

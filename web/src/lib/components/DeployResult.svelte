@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Problem } from '../api/client';
-	import ProblemList from './ProblemList.svelte';
+	import QuestionLink from './QuestionLink.svelte';
 	import type { components } from '../api/schema';
 
 	type Deployment = components['schemas']['Deployment'];
@@ -28,6 +28,7 @@
 			<pre>{problem.problems.join('\n')}</pre>
 		{/if}
 		{#if problem.deployment}<div>Deployment <code>{problem.deployment.id}</code>{#if problem.deployment.backup}, backup <code>{problem.deployment.backup}</code>{/if}</div>{/if}
+		<QuestionLink id={problem.operation} />
 	</div>
 {:else if deployment}
 	<div class="ok" role="status">

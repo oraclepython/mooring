@@ -40,11 +40,11 @@
 {#if $waiting.total > 0}
 	<div class="driftband" role="alert">
 		{#if $waiting.total === 1}
-			<span>A change set needs your answer</span>
+			<span>{$waiting.kind === 'deployment' ? 'A deployment waits for your answer' : 'A change set needs your answer'}</span>
 			<a href={`/operations/activity/${encodeURIComponent($waiting.id)}`}>Answer</a>
 		{:else}
-			<span>{$waiting.total} change sets need your answer</span>
-			<a href="/operations/activity?kind=change-set&status=needs_attention">Answer</a>
+			<span>{$waiting.total} operations wait for your answer</span>
+			<a href="/operations/activity?status=needs_attention">Answer</a>
 		{/if}
 	</div>
 {/if}

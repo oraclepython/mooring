@@ -12,6 +12,7 @@
 	import type { components } from '../api/schema';
 	import BatchReport from './BatchReport.svelte';
 	import Confirm from './Confirm.svelte';
+	import DeploymentOperation from './DeploymentOperation.svelte';
 	import OperationStages from './OperationStages.svelte';
 	import ProblemList from './ProblemList.svelte';
 	import StatusChip from './StatusChip.svelte';
@@ -51,6 +52,8 @@
 
 	const change = $derived(op?.kind === 'change-set' ? op : null);
 	const records = $derived(op?.kind === 'dns-records' ? op : null);
+	const deployment = $derived(op?.kind === 'deployment' ? op : null);
+	const who = $derived(change ?? deployment);
 	const answer = $derived(op?.kind === 'change-set' || op?.kind === 'batch' ? op.answer : undefined);
 	const listHref = $derived('/operations/activity' + listFrom(page.url, LIST_FILTERS, $mooring?.settings.page_size ?? 25));
 	const title = $derived(op?.title ?? 'Operation');
@@ -90,7 +93,7 @@
 		});
 	});
 
-	async function resolve(action: Action) {
+	async function resolve(action: Schemas['ResolveRequest']['action']) {
 		asking = null;
 		if (busy) return;
 		busy = true;
@@ -118,7 +121,7 @@
 		<dt>Kind</dt><dd>{KIND_WORDS[op.kind]}</dd>
 		<dt>Started</dt><dd>{fmtTime(op.created, $mooring)}</dd>
 		{#if op.finished}<dt>Ended</dt><dd>{fmtTime(op.finished, $mooring)}</dd>{/if}
-		{#if change?.via}<dt>By</dt><dd title={change.actor}>{BY[change.via] ?? change.via}</dd>{/if}
+		{#if who?.via}<dt>By</dt><dd title={who.actor}>{BY[who.via] ?? who.via}</dd>{/if}
 	</dl>
 {/if}
 
@@ -154,6 +157,10 @@
 			{@render waitingAndLeft(change.dns, change.status === 'running')}
 		</dl>
 	{/if}
+{/if}
+
+{#if deployment}
+	<DeploymentOperation op={deployment} {busy} onanswer={resolve} />
 {/if}
 
 {#if records}

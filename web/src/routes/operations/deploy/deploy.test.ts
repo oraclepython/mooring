@@ -387,3 +387,18 @@ it('an empty draft says there is nothing to deploy and is not tested', async () 
 	expect(screen.queryByRole('button', { name: /Deploy now|Testing/ })).toBeNull();
 	expect(world.validates).toBe(0);
 });
+
+it('after a restart of the API the console shows the stored steps and the question', async () => {
+	history.replaceState(null, '', '/operations/deploy?op=d7');
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/deployments/d7')
+			return Response.json({ id: 'd7', status: 'interrupted', operation: 'd7', problems: [], steps: [{ step: 'restart', state: 'failed', at: '2026-12-25T10:00:00Z' }] });
+		if (u.pathname === '/v1/operations/d7') return Response.json({ id: 'd7', kind: 'deployment', status: 'needs_attention' });
+		return new Response(null, { status: 500 });
+	});
+	render(Page);
+	expect(await screen.findByRole('link', { name: 'Open the question' })).toHaveAttribute('href', '/operations/activity/d7');
+	expect(screen.getByRole('list', { name: 'Steps' })).toHaveTextContent('restart');
+	history.replaceState(null, '', '/');
+});
