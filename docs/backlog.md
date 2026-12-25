@@ -25,7 +25,7 @@ Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-24: ns10 7fe8370 = main (documents only since).
+Last swept 2026-12-24: ns10 2100ade = main (documents only since).
 
 ## Timeline
 
@@ -49,7 +49,7 @@ or two groups are also listed as **Next** in the legs index.
 | N16 | done 2026-12-24 (leg 28) | **Deployment details: path, file, differences** ✅ | B-201 | Dan, 2026-12-24. One slice. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
-| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197, B-199, B-200, B-202 | Known and harmless today; each entry says why it was parked. |
+| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197, B-199, B-202 | Known and harmless today; each entry says why it was parked. |
 
 Housekeeping items (B-053) are in the legs index.
 
@@ -182,7 +182,7 @@ Housekeeping items (B-053) are in the legs index.
 | [B-197](01.legs-backlog/B-197-leg-26-review-minors.md) | Leg 26 review minors | parked |
 | [B-198](01.legs-backlog/B-198-deployment-pages-and-retention.md) | Deployments pages, preserved copies and retention | done in leg-27 (PRs #232, #233, #238, 2026-12-24) |
 | [B-199](01.legs-backlog/B-199-leg-27-review-minors.md) | Leg 27 review minors | parked |
-| [B-200](01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md) | A clean-up with the clock far ahead removes every deployment | parked |
+| [B-200](01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md) | A clean-up with the clock far ahead removes every deployment | done 2026-12-24 (PR #245) |
 | [B-201](01.legs-backlog/B-201-deployment-details.md) | Deployment details: path, file and differences | done in leg-28 (PR #243, 2026-12-24) |
 | [B-202](01.legs-backlog/B-202-leg-28-review-minors.md) | Leg 28 review minors | parked |
 | [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | done in leg-21c (PR #147, 2026-12-22) |

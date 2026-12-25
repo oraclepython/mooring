@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-24: ns10 7fe8370 = main (documents only since).
+Last swept 2026-12-24: ns10 2100ade = main (documents only since).
 
 ## Legs
 
@@ -96,3 +96,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [The reservation breadcrumb returns to where the user started](03.legs-done/item-2026-12-23-reservation-breadcrumb.md) | 2026-12-23 · PR #207 |
 | [A nested block cannot be added to an empty switch branch](03.legs-done/item-2026-12-23-empty-switch-branch.md) | 2026-12-23 · PR #222 |
 | [One date and time format](03.legs-done/item-2026-12-24-date-and-time-format.md) | 2026-12-24 · PRs #235, #237 |
+| [Automatic clean-ups keep the newest deployments](03.legs-done/item-2026-12-24-clean-ups-keep-newest.md) | 2026-12-24 · PR #245 |
