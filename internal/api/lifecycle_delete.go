@@ -219,7 +219,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) (retr
 	case err == nil:
 		ids, names = dropSkipped(s, ids, names, skipped)
 		row = *batch
-	case errors.Is(err, draft.ErrDeploymentRunning):
+	case writesHeld(err):
 		return // a deployment is running: the next pass retries
 	case errors.Is(err, draft.ErrPrecondition):
 		s.draftChanged(ctx)
@@ -256,7 +256,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) (retr
 				etag, res, row = r1.ETag, r1, *next
 				okIDs, okNames = append(okIDs, id), append(okNames, names[i])
 				continue
-			case errors.Is(err, draft.ErrDeploymentRunning):
+			case writesHeld(err):
 				s.reportFailed(ctx, now, failed, true)
 				return
 			case errors.Is(err, draft.ErrPrecondition):
@@ -410,7 +410,7 @@ func (s *Server) resetStaged(ctx context.Context, st store.LifecycleStaged) {
 	switch {
 	case err == nil:
 		s.clearStaged(ctx)
-	case errors.Is(err, draft.ErrDeploymentRunning):
+	case writesHeld(err):
 	case errors.Is(err, draft.ErrPrecondition):
 		s.draftChanged(ctx)
 	case ctx.Err() != nil:
@@ -459,7 +459,7 @@ func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st s
 	ctx = draft.WithAutomatic(draft.WithActor(ctx, "mooring", "lifecycle"), draft.CauseLifecycle, st.Reasons)
 	defer s.publishDhcpd()
 	row, err := s.pipeline.Deploy(ctx, st.ETag, dep)
-	if errors.Is(err, draft.ErrDeploymentRunning) {
+	if writesHeld(err) {
 		return // stays remembered: the next pass retries
 	}
 	if errors.Is(err, draft.ErrPrecondition) {

@@ -98,6 +98,9 @@ func (p *Pipeline) LoadOpen(ctx context.Context) error {
 // Running reports whether work of this process is under way: a run, a restart, an answer or a look. Deploying is also true while an undecided deployment of an earlier process only holds the flag; a stop waits for Running, never for a mere hold.
 func (p *Pipeline) Running() bool { return p.deploying.Load() && !p.held.Load() }
 
+// RunsHere reports whether a run of this process holds the deployment id.
+func (p *Pipeline) RunsHere(id string) bool { return p.run(id) != nil }
+
 // Unresolved is the id of the deployment that waits for an answer, or "".
 func (p *Pipeline) Unresolved() string {
 	p.open.mu.Lock()

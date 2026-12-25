@@ -708,6 +708,15 @@ func MarkInterrupted(ctx context.Context, st store.Store, log *slog.Logger) (int
 		if d.Status != store.DeploymentRunning {
 			continue
 		}
+		// One with an open operation is decided from what is there.
+		op, err := st.OperationGet(ctx, d.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return n, err
+		}
+		if err == nil && op.Kind == store.OperationDeployment &&
+			(op.Status == store.OperationRunning || op.Status == store.OperationNeedsAttention) {
+			continue
+		}
 		d.Status, d.Finished = store.DeploymentInterrupted, time.Now().UTC()
 		if err := st.DeploymentUpdate(ctx, d); err != nil {
 			return n, err

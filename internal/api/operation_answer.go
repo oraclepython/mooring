@@ -420,6 +420,10 @@ func (s *Server) resolveDeploy(w http.ResponseWriter, r *http.Request, id string
 		s.fail(w, r, draft.ErrDeploymentRunning)
 		return
 	}
+	if id := s.pipeline.Unresolved(); id != "" {
+		s.fail(w, r, &draft.UnresolvedError{ID: id})
+		return
+	}
 	// Stored first: a number is used up also when its save fails.
 	st.Attempt = max(st.Attempt, 1) + 1
 	result, err := json.Marshal(st)

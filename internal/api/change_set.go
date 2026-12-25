@@ -435,13 +435,13 @@ func (s *Server) deployChangeSet(ctx context.Context, id string, st changeSetSta
 	if err != nil {
 		// A person may have deployed this revision since the change set
 		// staged it: then their deployment is the change set's.
-		if errors.Is(err, draft.ErrEmptyDraft) || errors.Is(err, draft.ErrDeploymentRunning) {
+		if errors.Is(err, draft.ErrEmptyDraft) || writesHeld(err) {
 			row, found, lerr := s.ownDeployment(ctx, st)
 			if lerr != nil {
 				return lerr
 			}
 			if found {
-				return s.deploymentEnded(ctx, id, st, row, nil, nil)
+				return s.deploymentOver(ctx, id, st, row, nil, nil)
 			}
 		}
 		s.failDeploy(refused, rr, store.Deployment{}, err)
@@ -506,7 +506,7 @@ func (s *Server) awaitDeployment(ctx context.Context, id string, st changeSetSta
 	if run.row.ID == "" {
 		return s.foundDeployment(ctx, id, st)
 	}
-	return s.deploymentEnded(ctx, id, st, run.row, run.err, run.problem)
+	return s.deploymentOver(ctx, id, st, run.row, run.err, run.problem)
 }
 
 // ownDeployment is the change set's deployment: one of its revision that is
@@ -535,7 +535,44 @@ func (s *Server) foundDeployment(ctx context.Context, id string, st changeSetSta
 	if !found {
 		return s.decide(ctx, id, st, store.OperationNeedsAttention, reasonNotDeployed)
 	}
-	return s.deploymentEnded(ctx, id, st, row, nil, nil)
+	return s.deploymentOver(ctx, id, st, row, nil, nil)
+}
+
+// deploymentOver waits while row's deployment has an open operation, which
+// asks a person itself, then goes on from what the row says. err and problem
+// are the run's.
+func (s *Server) deploymentOver(ctx context.Context, id string, st changeSetState,
+	row store.Deployment, err error, problem *opProblem) error {
+	op, found, werr := s.awaitDeploymentEnd(ctx, row.ID)
+	if werr != nil {
+		return werr
+	}
+	if !found {
+		return s.deploymentEnded(ctx, id, st, row, err, problem)
+	}
+	if row, werr = s.store.DeploymentGet(ctx, row.ID); werr != nil {
+		return werr
+	}
+	switch {
+	case op.Status == store.OperationDone:
+		err, problem = nil, nil
+	// Closed by hand, or overtaken: the live file says whether it is in.
+	case op.Status == store.OperationCancelled &&
+		(row.Status == store.DeploymentInterrupted || row.Status == store.DeploymentRunning):
+		st.Deployment, st.Problem = row.ID, nil
+		holds, lerr := s.liveHolds(ctx, row.ID)
+		if lerr != nil {
+			return lerr
+		}
+		if holds {
+			return s.decide(ctx, id, st, store.OperationDone, reasonAcknowledged)
+		}
+		st.Problems = maskLines(row.Problems)
+		return s.decide(ctx, id, st, store.OperationFailed, "")
+	case op.Status == store.OperationCancelled:
+		err, problem = nil, nil
+	}
+	return s.deploymentEnded(ctx, id, st, row, err, problem)
 }
 
 // deploymentEnded goes on from the end of the change set's deployment; err

@@ -153,28 +153,29 @@ type deployProblem struct {
 // deployTitles are the titles of the deployment problems by code; the code
 // itself is in errors[].code.
 var deployTitles = map[string]string{
-	"already_current":      "This revision is already deployed",
-	"ddns_log_failed":      "The DNS update log could not be read",
-	"deploy_failed":        "The deployment failed",
-	"deploy_unrecorded":    "The deployment ran but could not be recorded",
-	"deployment_running":   "A deployment or restart is already running",
-	"dhcpd_not_ready":      "dhcpd restarted but is not ready",
-	"dhcpd_restart_failed": "dhcpd could not be restarted",
-	"dhcpd_test_failed":    "dhcpd refuses the configuration",
-	"draft_not_empty":      "The draft has changes",
-	"draft_unreadable":     "The restore was applied, but the draft could not be read",
-	"drift":                "dhcpd.conf was changed outside Mooring",
-	"empty_draft":          "The draft has no changes to deploy",
-	"helper_busy":          "The helper is busy",
-	"helper_timeout":       "The helper did not answer in time",
-	"helper_unavailable":   "The helper cannot be reached",
-	"internal_error":       "Internal error",
-	"live_unreadable":      "The live dhcpd.conf could not be read",
-	"not_found":            "Not found",
-	"not_imported":         "No configuration has been imported yet",
-	"not_restorable":       "This deployment cannot be restored",
-	"preserve_failed":      "The preserved copy could not be written or removed",
-	"restore_failed":       "The deployment failed and the previous file could not be restored",
+	"deployment_unresolved": unresolvedTitle,
+	"already_current":       "This revision is already deployed",
+	"ddns_log_failed":       "The DNS update log could not be read",
+	"deploy_failed":         "The deployment failed",
+	"deploy_unrecorded":     "The deployment ran but could not be recorded",
+	"deployment_running":    "A deployment or restart is already running",
+	"dhcpd_not_ready":       "dhcpd restarted but is not ready",
+	"dhcpd_restart_failed":  "dhcpd could not be restarted",
+	"dhcpd_test_failed":     "dhcpd refuses the configuration",
+	"draft_not_empty":       "The draft has changes",
+	"draft_unreadable":      "The restore was applied, but the draft could not be read",
+	"drift":                 "dhcpd.conf was changed outside Mooring",
+	"empty_draft":           "The draft has no changes to deploy",
+	"helper_busy":           "The helper is busy",
+	"helper_timeout":        "The helper did not answer in time",
+	"helper_unavailable":    "The helper cannot be reached",
+	"internal_error":        "Internal error",
+	"live_unreadable":       "The live dhcpd.conf could not be read",
+	"not_found":             "Not found",
+	"not_imported":          "No configuration has been imported yet",
+	"not_restorable":        "This deployment cannot be restored",
+	"preserve_failed":       "The preserved copy could not be written or removed",
+	"restore_failed":        "The deployment failed and the previous file could not be restored",
 }
 
 func newDeployProblem(status int, code, msg string) deployProblem {
@@ -189,6 +190,23 @@ func (s *Server) writeDeployProblem(w http.ResponseWriter, r *http.Request, p de
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p)
+}
+
+const unresolvedTitle = "A deployment waits for your answer"
+
+// unresolvedProblem refuses a write while the deployment id waits for an answer.
+func unresolvedProblem(id string) deployProblem {
+	p := newDeployProblem(http.StatusConflict, "deployment_unresolved",
+		"a deployment was interrupted and waits for an answer; changes resume when it has one")
+	p.Operation = id
+	return p
+}
+
+// writesHeld reports whether err refuses a write because a deployment runs or
+// waits for an answer.
+func writesHeld(err error) bool {
+	_, unresolved := errors.AsType[*draft.UnresolvedError](err)
+	return unresolved || errors.Is(err, draft.ErrDeploymentRunning)
 }
 
 // failDeployer answers a refusal of deployer().
@@ -309,7 +327,10 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 	var de *deploy.Error
 	var re *live.ReadError
 	var p deployProblem
+	var unresolved *draft.UnresolvedError
 	switch {
+	case errors.As(err, &unresolved):
+		p = unresolvedProblem(unresolved.ID)
 	case errors.Is(err, draft.ErrEmptyDraft):
 		p = newDeployProblem(http.StatusConflict, "empty_draft", "the draft has no changes to deploy")
 	case errors.Is(err, draft.ErrDraftNotEmpty):
@@ -336,11 +357,12 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
 			"the restore was applied and dhcpd serves the restored revision, but recording the rollback revision failed; "+
 				"the draft still points at the previous revision, so GET /v1/drift shows a difference. "+
-				"Do not deploy; check the store, then reconcile deliberately (leg 8c) or restore again")
+				"Do not deploy; see Operations > Activity, where Mooring finishes the record or asks you")
 		p.Step = "rollback"
 	case errors.Is(err, draft.ErrNotAdopted):
 		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
-			"the deployment was applied and dhcpd serves the new file, but recording it failed at step adopt (the draft was not emptied); POST /v1/live/adopt fixes it")
+			"the deployment was applied and dhcpd serves the new file, but recording it failed at step adopt (the draft was not emptied); "+
+				"see Operations > Activity, where Mooring finishes the record or asks you")
 		p.Step = "adopt"
 	case errors.Is(err, deploy.ErrDrift):
 		p = newDeployProblem(http.StatusConflict, draft.CodeDrift,
@@ -372,7 +394,7 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		}
 	}
 	if p.Step != "record" && errors.Is(err, draft.ErrRowNotRecorded) {
-		p.Problems = append(p.Problems, "the deployment row could not be updated: it stays running until the next start marks it interrupted")
+		p.Problems = append(p.Problems, "the deployment row could not be updated: see Operations > Activity, where Mooring finishes the record or asks you")
 	}
 	s.writeDeployProblem(w, r, p)
 }

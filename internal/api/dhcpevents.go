@@ -59,6 +59,7 @@ func (s *Server) DhcpdEvent(e dhcpevent.Event) {
 		defer cancel()
 		s.NoteLoadedFile(ctx)
 		s.publishDhcpd()
+		s.LookAgain()
 	}
 }
 

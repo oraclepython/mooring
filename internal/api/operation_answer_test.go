@@ -37,6 +37,7 @@ func interruptedCS(t *testing.T) (*csFx, string) {
 	t.Helper()
 	f := newCSFx(t)
 	id, _ := f.stopWhileDeploying(t)
+	f.dropDeploymentOps(t)
 	if _, err := deploy.MarkInterrupted(context.Background(), f.st, f.srv.log); err != nil {
 		t.Fatal(err)
 	}

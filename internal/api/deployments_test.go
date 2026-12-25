@@ -341,7 +341,7 @@ func TestDeployUnrecorded(t *testing.T) {
 	w := d.deploy(d.tag)
 	m := body(t, w, 500)
 	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
-	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || !strings.Contains(msg, "step adopt") || !strings.Contains(msg, "POST /v1/live/adopt") {
+	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || !strings.Contains(msg, "step adopt") || !strings.Contains(msg, "Operations > Activity") {
 		t.Fatalf("body %s", w.Body.String())
 	}
 	if !strings.Contains(d.liveNow(t), "adopted.example") {

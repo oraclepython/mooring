@@ -144,6 +144,7 @@ func (recordFails) RecordHistory(context.Context, []store.HistoryEntry) error {
 
 func TestHistoryFailureProblemLine(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	var buf bytes.Buffer
 	d.srv.pipeline.Log = slog.New(slog.NewTextHandler(&buf, nil))
 	d.srv.store = recordFails{d.srv.store}
@@ -166,6 +167,7 @@ func (dropHistory) RecordHistory(context.Context, []store.HistoryEntry) error { 
 
 func TestBackfill(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	real := d.srv.store
 	d.srv.store = dropHistory{real}
 	tag := d.addHost(t, d.tag, "bf1", "02:00:00:00:00:d1", "192.168.30.61")
@@ -247,6 +249,7 @@ func TestSecretsNeverStored(t *testing.T) {
 // the decision is not.
 func TestBackfillCutoffAndReconcile(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	real := d.srv.store
 	d.srv.store = dropHistory{real}
 	tag := d.emptyDraft(t)
@@ -618,6 +621,7 @@ func TestRestoreChangedOptionsStatementsParent(t *testing.T) {
 func TestBackfillHonoursRetention(t *testing.T) {
 	d := newDepFixture(t)
 	real := d.srv.store
+	d.srv.pipeline.Entries = nil // the history hook writes, and that is dropped
 	d.srv.store = dropHistory{real}
 	d.srv.cfg.EnvSet = map[string]bool{"MOORING_HISTORY_DAYS": true}
 	d.srv.cfg.HistoryDays = 180
@@ -655,6 +659,7 @@ func TestBackfillHonoursRetention(t *testing.T) {
 
 func TestHistoryFailureRecordsGap(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	real := d.srv.store
 	d.srv.store = recordFails{real}
 	tag := d.addHost(t, d.tag, "hist4", "02:00:00:00:00:b4", "192.168.30.44")
@@ -677,6 +682,7 @@ func (recordPanics) RecordHistory(context.Context, []store.HistoryEntry) error {
 
 func TestHistoryHookPanicRecordsGap(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	real := d.srv.store
 	d.srv.store = recordPanics{real}
 	tag := d.addHost(t, d.tag, "hist5", "02:00:00:00:00:b5", "192.168.30.45")
@@ -727,6 +733,7 @@ func TestHistoryCheckUnrecordedDeployment(t *testing.T) {
 	tag := d.addHost(t, d.tag, "chk1", "02:00:00:00:00:e1", "192.168.30.71")
 	w := d.deploy(tag)
 	body(t, w, 201)
+	d.srv.pipeline.Entries = nil // the history hook writes, and that is dropped
 	d.srv.store = dropHistory{real}
 	id, _ := d.deployChange(t, w.Header().Get("ETag"), "third.example")
 	d.srv.store = real
@@ -854,6 +861,7 @@ func TestRestoreEqualCommentsNoNotice(t *testing.T) {
 // A failed deployment changed nothing, so the backfill skips it (B-151).
 func TestBackfillSkipsFailedDeployment(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	real := d.srv.store
 	d.srv.store = dropHistory{real}
 	tag := d.addHost(t, d.tag, "bfok", "02:00:00:00:00:d2", "192.168.30.62")
@@ -895,6 +903,7 @@ func TestBackfillRetriesAfterFailure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newDepFixture(t)
+			d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 			ctx := context.Background()
 			real := d.srv.store
 			d.srv.store = dropHistory{real}
@@ -939,6 +948,7 @@ func (historyLineFails) DeploymentUpdate(context.Context, store.Deployment) erro
 // only the line about its change history is not: the answer says just that.
 func TestDeployHistoryLineNotStored(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	real := d.srv.store
 	d.srv.store = recordPanics{real}
 	d.srv.pipeline.Store = historyLineFails{d.srv.pipeline.Store}
@@ -962,6 +972,7 @@ func TestDeployHistoryLineNotStored(t *testing.T) {
 // deployment can still be restored.
 func TestHistoryGapAfterCrash(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.pipeline.Entries = nil // the history hook writes the entries, as when they cannot go in with the end
 	ctx := t.Context()
 	real := d.srv.store
 	tag := d.addHost(t, d.tag, "chk3", "02:00:00:00:00:e3", "192.168.30.73")

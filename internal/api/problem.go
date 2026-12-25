@@ -18,6 +18,8 @@ type problem struct {
 	Detail   string           `json:"detail,omitempty"`
 	Errors   validate.Errors  `json:"errors,omitempty"`
 	Findings []problemFinding `json:"findings,omitempty"`
+	// Operation is the deployment that waits for an answer.
+	Operation string `json:"operation,omitempty"`
 }
 
 // problemFinding is a semantic finding as the API shows it: the finding's
@@ -59,6 +61,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
 	var refusal *draft.Refusal
 	var errs validate.Errors
+	var unresolved *draft.UnresolvedError
 	switch {
 	case errors.As(err, &tooLarge):
 		writeProblem(w, http.StatusRequestEntityTooLarge, "", nil, nil)
@@ -66,6 +69,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusPreconditionRequired, "", nil, nil)
 	case errors.Is(err, draft.ErrPrecondition):
 		writeProblem(w, http.StatusPreconditionFailed, "", nil, nil)
+	case errors.As(err, &unresolved):
+		s.writeDeployProblem(w, r, unresolvedProblem(unresolved.ID))
 	case errors.Is(err, draft.ErrDeploymentRunning):
 		writeProblem(w, http.StatusConflict, "", validate.Errors{{Code: "deployment_running",
 			Message: "a deployment is running; writes resume when it ends"}}, nil)

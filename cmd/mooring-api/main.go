@@ -502,7 +502,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	}
 	// Recovered operations call handler, which is set before follow is closed.
-	// Change sets wait longer, for changeSets: they deploy.
+	// Change sets and deployments wait longer, for changeSets: they deploy, or
+	// look for the end of a deployment.
 	var handler *api.Server
 	follow := make(chan struct{})
 	changeSets := make(chan struct{})
@@ -518,7 +519,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 				Close: func(c context.Context, tx store.SQLTx, id string) error {
 					return handler.ChangeSetClose(c, tx, id)
 				},
-				Closed: func(id string) { handler.ChangeSetClosed(id) }}},
+				Closed: func(id string) { handler.ChangeSetClosed(id) }},
+			durable.KindDeployment: {Ready: changeSets,
+				Wait: func(c context.Context, id string) error { return handler.DeploymentWait(c, id) },
+				Close: func(c context.Context, tx store.SQLTx, id string) error {
+					return handler.DeploymentClose(c, tx, id)
+				}}},
 		Abandoned: func(c context.Context, tx store.SQLTx, id string) error {
 			return st.CancelOperationIn(c, tx, store.Operation{ID: id, Kind: store.OperationBatch, CreatedAt: time.Now()})
 		}})
@@ -555,6 +561,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler = api.NewServer(cfg, st, pipe, log)
 	handler.SetHub(hub)
 	handler.SetOperations(durable.Operations{Runner: ops, Store: st})
+	handler.SetDeploymentOps(durable.Operations{Runner: ops, Store: st})
+	handler.SetStop(ctx)
+	// Before anything serves or deploys: what an earlier process left open.
+	if err := pipe.LoadOpen(ctx); err != nil {
+		return err
+	}
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
@@ -610,6 +622,18 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	close(follow) // before the DNS worker and the engine run
 	engine := handler.NewLifecycleEngine()
 	handler.SetLifecycleKick(engine.Kick)
+	// Ends the DNS worker, the loops and the looks.
+	dnsCtx, cancelDNS := context.WithCancel(ctx)
+	// A look waits for changeSets: by then every hook is registered.
+	handler.SetLook(func() {
+		bg.run(func() {
+			select {
+			case <-changeSets:
+				handler.Relook(dnsCtx)
+			case <-dnsCtx.Done():
+			}
+		})
+	})
 	var sub *dhcpsub.Subscriber
 	gate, sub = wireEvents(ctx, cfg, st, pipe, hub, handler, log, &bg)
 	if gate == nil {
@@ -619,7 +643,6 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	log.Info("dns reconciliation", "writes", map[bool]string{true: "on", false: "off"}[ms.DNSWrites],
 		"sweep_hours", ms.DNSSweepHours, "port", cfg.DNSPort)
 	// Stopped before bg.stop waits for it (defers run last-in first).
-	dnsCtx, cancelDNS := context.WithCancel(ctx)
 	bg.run(func() { runner.Run(dnsCtx) })
 	enqueueSweep := func() {
 		c, cancel := context.WithTimeout(dnsCtx, 5*time.Second)
@@ -773,8 +796,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		})
 	}
-	deploying, budget = pipe.Deploying, handler.DeployBudget
+	deploying, budget = pipe.Running, handler.DeployBudget
 	close(changeSets) // everything a change set uses is wired, the helper included
+	if pipe.Unresolved() != "" {
+		handler.LookAgain()
+	}
 	log.Info("listening", "addr", ln.Addr().String(), "fingerprint", fingerprint)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()
@@ -849,6 +875,19 @@ func recheck(ctx context.Context, g *dhcpgate.Gate) {
 	g.Recheck(c)
 }
 
+// lookingGate is the gate as the subscriber sees it: a connecting events
+// stream also has an open deployment looked at again.
+type lookingGate struct {
+	*dhcpgate.Gate
+	look func()
+}
+
+// Connected implements dhcpsub.Gate.
+func (g lookingGate) Connected(ctx context.Context, at time.Time) {
+	g.Gate.Connected(ctx, at)
+	g.look()
+}
+
 // wireEvents builds the dhcpd-ready gate and the events subscriber, hooks
 // the gate to deployments, and hands both to the API. Without an events
 // socket it warns, the gate stays closed (events-unavailable) and the
@@ -896,7 +935,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 	})
 	pipe.OnDeployStart(g.DeployStarted)
 	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })
-	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: func(e dhcpevent.Event) {
+	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: lookingGate{g, handler.LookAgain}, Hub: hub, Log: log, OnEvent: func(e dhcpevent.Event) {
 		handler.LifecycleEvent(e)
 		handler.DNSEvent(e)
 		handler.LeasesEvent(e)

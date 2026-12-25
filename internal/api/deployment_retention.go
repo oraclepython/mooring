@@ -117,6 +117,14 @@ func (s *Server) removeExpired(ctx context.Context, automatic bool, res *cleanRe
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		// An open deployment keeps its row and backup.
+		_, _, open, err := s.deploymentOp(ctx, dep.ID)
+		if err != nil {
+			return err
+		}
+		if open || dep.ID == s.pipeline.Unresolved() {
+			continue
+		}
 		if reason, err := s.removeDeployment(ctx, d, dep); err != nil {
 			s.log.Error("deployment not removed by retention", "deployment", dep.ID, "reason", reason,
 				"err_type", errType(err), "err", err)

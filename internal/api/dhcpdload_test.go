@@ -199,6 +199,9 @@ func TestDeployPublishesDhcpdEvent(t *testing.T) {
 	for _, want := range []string{"draft", "dhcpd"} {
 		select {
 		case e := <-ch:
+			for e.Name == "operation" { // the deployment's own
+				e = <-ch
+			}
 			if e.Name != want {
 				t.Fatalf("event %q, want %q", e.Name, want)
 			}
