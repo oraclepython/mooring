@@ -20,7 +20,12 @@ type DNSRecordsState struct {
 	Host   string   `json:"host"`   // the host's name
 	Jobs   []string `json:"jobs"`
 	Left   []string `json:"left,omitempty"` // set by the close
+	IPs    []string `json:"ips,omitempty"`  // the host's addresses at the mark
+	MAC    string   `json:"mac,omitempty"`
 }
+
+// DNSWanted is a record the applied configuration wants.
+type DNSWanted struct{ Zone, Name, Type, Value string }
 
 // HostTransitionIn is HostTransitionApply in the caller's transaction, with op
 // written as running. op.Result is the DNSRecordsState without Jobs, to which
@@ -71,8 +76,9 @@ func (s *SQLite) DNSJobsLeft(ctx context.Context, ids []string) (int, error) {
 
 // DNSRecordsLeftIn describes, sorted, the records of the host that action
 // ("remove" or "restore") has not dealt with: for remove those still owned, for
-// restore those of an open finding about writing them.
-func (s *SQLite) DNSRecordsLeftIn(ctx context.Context, tx SQLTx, action, hostID string) ([]string, error) {
+// restore those of wanted with an open finding about writing them. remove
+// takes no notice of wanted.
+func (s *SQLite) DNSRecordsLeftIn(ctx context.Context, tx SQLTx, action, hostID string, wanted []DNSWanted) ([]string, error) {
 	var first string
 	switch action {
 	case "remove":
@@ -103,7 +109,9 @@ func (s *SQLite) DNSRecordsLeftIn(ctx context.Context, tx SQLTx, action, hostID 
 	var out []string
 	if action == "restore" {
 		for _, f := range findings {
-			out = append(out, text(f.Type, f.Name, f.Value, f.Detail))
+			if slices.Contains(wanted, DNSWanted{Zone: f.Zone, Name: f.Name, Type: f.Type, Value: f.Value}) {
+				out = append(out, text(f.Type, f.Name, f.Value, f.Detail))
+			}
 		}
 	} else {
 		owned, err := etx.DNSOwned.Query().Where(dnsowned.HostID(hostID)).All(ctx)

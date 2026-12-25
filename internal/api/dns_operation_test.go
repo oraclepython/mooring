@@ -62,6 +62,8 @@ type dnsOpFx struct {
 	dns    *dnstest.Server
 	h1, h2 string
 
+	applied atomic.Pointer[model.Model] // what f.srv.appliedFn gives
+
 	writes atomic.Bool
 	port   atomic.Int64
 	skew   atomic.Int64 // added to the DNS runner's clock
@@ -73,9 +75,9 @@ func newDNSOpFx(t *testing.T, h2Named bool) *dnsOpFx {
 	lf, e, _, _, _ := engineFx(t)
 	f := &dnsOpFx{leaseFx: lf, e: e, m: dnsOpModel(t, h2Named), st: sqliteOf(lf.fixture),
 		dns: dnstest.Start(t, "k.", "c2VjcmV0", "wired.example.", "0.10.in-addr.arpa.")}
-	m := f.m
-	f.srv.appliedFn = func(context.Context) (*model.Model, error) { return m, nil }
-	f.h1, f.h2 = resv(t, m, "h1").ID, resv(t, m, "h2").ID
+	f.applied.Store(f.m)
+	f.srv.appliedFn = func(context.Context) (*model.Model, error) { return f.applied.Load(), nil }
+	f.h1, f.h2 = resv(t, f.m, "h1").ID, resv(t, f.m, "h2").ID
 	f.writes.Store(true)
 	f.port.Store(int64(f.dns.Port))
 	f.start(t, f.srv, f.st)
@@ -665,8 +667,8 @@ func TestOutcomeTexts(t *testing.T) {
 		{recordsRemove, nil, "DNS records removed", ""},
 		{recordsRestore, nil, "DNS records restored", ""},
 		{recordsRemove, four, "DNS records not all removed, 4 left: a; b; c; …", "H is stale, but 4 of its DNS records are left"},
-		{recordsRestore, four[:3], "DNS records not all restored, 3 missing: a; b; c", "H is active again, but 3 of its DNS records are missing"},
-		{recordsRestore, four[:1], "DNS records not all restored, 1 missing: a", "H is active again, but 1 of its DNS records is missing"},
+		{recordsRestore, four[:3], "DNS records not all restored, 3 missing: a; b; c", "H: 3 of its DNS records are missing"},
+		{recordsRestore, four[:1], "DNS records not all restored, 1 missing: a", "H: 1 of its DNS records is missing"},
 	} {
 		reason, title := outcomeTexts(store.DNSRecordsState{Action: c.action, Host: "H"}, c.left)
 		if reason != c.reason || title != c.title {

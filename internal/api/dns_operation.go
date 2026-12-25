@@ -12,6 +12,8 @@ import (
 	"sync"
 	"uuid"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/durable"
 	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/lifecycle"
@@ -23,6 +25,9 @@ const (
 	recordsRemove  = "remove"
 	recordsRestore = "restore"
 )
+
+// noneWantedReason ends a restore of a host that is to have no records.
+const noneWantedReason = "DNS records not restored: the applied configuration has none for this host"
 
 // namedLeft is how many left records a text names.
 const namedLeft = 3
@@ -96,6 +101,11 @@ func (s *Server) followTransition(t store.HostTransition, records store.DNSRecor
 	return n, nil
 }
 
+// markedState is what an operation keeps of its host as it is at the mark.
+func markedState(action string, h lifecycle.Host) store.DNSRecordsState {
+	return store.DNSRecordsState{Action: action, Host: h.Name, IPs: h.IPs, MAC: h.MAC}
+}
+
 func recordsState(op store.Operation) (st store.DNSRecordsState, err error) {
 	if err := json.Unmarshal(op.Result, &st); err != nil {
 		return st, fmt.Errorf("records state: %w", err)
@@ -163,12 +173,23 @@ func (s *Server) DNSRecordsClose(ctx context.Context, tx store.SQLTx, id string)
 	if err != nil {
 		return err
 	}
-	left, err := s.dnsOps.store.DNSRecordsLeftIn(ctx, tx, st.Action, op.Subject)
-	if err != nil {
-		return err
+	var wanted []store.DNSWanted
+	if st.Action == recordsRestore {
+		if wanted, err = s.wantedRecords(ctx, op.Subject); err != nil {
+			return err
+		}
 	}
-	reason, title := outcomeTexts(st, left)
-	h, err := s.hostHistory(lifecycle.Host{ID: op.Subject, Name: st.Host}, reason)
+	var left []string
+	var reason, title string
+	if st.Action == recordsRestore && len(wanted) == 0 {
+		reason = noneWantedReason
+	} else {
+		if left, err = s.dnsOps.store.DNSRecordsLeftIn(ctx, tx, st.Action, op.Subject, wanted); err != nil {
+			return err
+		}
+		reason, title = outcomeTexts(st, left)
+	}
+	h, err := s.hostHistory(lifecycle.Host{ID: op.Subject, Name: st.Host, IPs: st.IPs, MAC: st.MAC}, reason)
 	if err != nil {
 		return err
 	}
@@ -191,12 +212,56 @@ func (s *Server) DNSRecordsClose(ctx context.Context, tx store.SQLTx, id string)
 	return nil
 }
 
+// wantedRecords are the records the applied configuration wants for the host.
+func (s *Server) wantedRecords(ctx context.Context, hostID string) ([]store.DNSWanted, error) {
+	m, err := s.appliedModelUnlocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	desired, _, err := semantic.DNSDesired(m)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.DNSWanted
+	for _, d := range desired {
+		if d.HostID == hostID {
+			out = append(out, store.DNSWanted{Zone: d.Zone, Name: d.Record.Name, Type: d.Record.Type, Value: d.Record.Value})
+		}
+	}
+	return out, nil
+}
+
+// appliedModelUnlocked is appliedModel read from the store, without the
+// pipeline: the pipeline's lock is held across draft writes, which wait for the
+// write lock that the caller's transaction holds. Plain reads do not.
+func (s *Server) appliedModelUnlocked(ctx context.Context) (*model.Model, error) {
+	if s.appliedFn != nil {
+		return s.appliedFn(ctx)
+	}
+	d, err := s.store.Draft(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rev, err := s.store.Revision(ctx, d.BaseID)
+	if err != nil {
+		return nil, err
+	}
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(rev.Model); err != nil {
+		return nil, fmt.Errorf("applied model: %w", err)
+	}
+	return m, nil
+}
+
 // outcomeTexts is the history reason of a close and, when records are left,
 // the notification's title.
 func outcomeTexts(st store.DNSRecordsState, left []string) (reason, title string) {
-	done, not, state, gone := "removed", "left", "is stale", "left"
+	done, not := "removed", "left"
+	// A restore also follows a host that only became untracked: it was not seen.
+	subject := st.Host + " is stale, but "
 	if st.Action == recordsRestore {
-		done, not, state, gone = "restored", "missing", "is active again", "missing"
+		done, not = "restored", "missing"
+		subject = st.Host + ": "
 	}
 	k := len(left)
 	if k == 0 {
@@ -211,7 +276,7 @@ func outcomeTexts(st store.DNSRecordsState, left []string) (reason, title string
 		verb = "is"
 	}
 	return fmt.Sprintf("DNS records not all %s, %d %s: %s", done, k, not, named),
-		fmt.Sprintf("%s %s, but %d of its DNS records %s %s", st.Host, state, k, verb, gone)
+		fmt.Sprintf("%s%d of its DNS records %s %s", subject, k, verb, not)
 }
 
 // takeClosed removes and returns what the close of id left.

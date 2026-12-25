@@ -359,6 +359,13 @@ func TestDNSRecordsLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Refused, but not wanted: the removal of an old name, and a wanted name
+	// with another value.
+	finding("z", "old.z", "A", "10.0.0.2", "update_refused", "REFUSED", "host=1")
+	finding("z", "b.z", "A", "10.0.0.8", "changed_meanwhile", "old value", "host=1")
+	wanted := []DNSWanted{{"z", "b.z", "A", "10.0.0.2"}, {"z", "v.z", "A", "10.0.0.5"},
+		{"z", "w.z", "A", "10.0.0.4"}, {"r", "1.r", "PTR", "a.z"}}
+
 	for action, want := range map[string][]string{
 		"remove": {
 			"A a.z → 10.0.0.1",
@@ -376,7 +383,7 @@ func TestDNSRecordsLeft(t *testing.T) {
 	} {
 		var got []string
 		err := inTx(t, s, func(tx *sql.Tx) (err error) {
-			got, err = s.DNSRecordsLeftIn(ctx, tx, action, "host=1")
+			got, err = s.DNSRecordsLeftIn(ctx, tx, action, "host=1", wanted)
 			return err
 		})
 		if err != nil || !slices.Equal(got, want) {
@@ -384,7 +391,7 @@ func TestDNSRecordsLeft(t *testing.T) {
 		}
 	}
 	err := inTx(t, s, func(tx *sql.Tx) error {
-		_, err := s.DNSRecordsLeftIn(context.WithoutCancel(ctx), tx, "other", "host=1")
+		_, err := s.DNSRecordsLeftIn(context.WithoutCancel(ctx), tx, "other", "host=1", nil)
 		return err
 	})
 	if err == nil {

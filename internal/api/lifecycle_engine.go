@@ -225,7 +225,7 @@ func (s *Server) markStale(ctx context.Context, r LifecycleRow, now time.Time) b
 		map[string]any{"host_id": r.Host.ID, "host": r.Host.Name, "days": days, "reason": lifecycle.Reason(r.Host, days)})
 	return s.applyTransition(ctx, store.HostTransition{HostID: r.Host.ID, Since: r.Host.TrackedSince, StaleAt: &now,
 		History: []store.HistoryEntry{h}, Notification: &n}, zones,
-		store.DNSRecordsState{Action: recordsRemove, Host: r.Host.Name}, failed)
+		markedState(recordsRemove, r.Host), failed)
 }
 
 func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
@@ -250,7 +250,7 @@ func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
 		t.Notification = new(s.newNotification("host-active-again", "info", title,
 			r.Host.ID, map[string]any{"host_id": r.Host.ID, "host": r.Host.Name}))
 	}
-	return s.applyTransition(ctx, t, zones, store.DNSRecordsState{Action: recordsRestore, Host: r.Host.Name}, failed)
+	return s.applyTransition(ctx, t, zones, markedState(recordsRestore, r.Host), failed)
 }
 
 // transitionZones lists the zones a transition of the host must sweep; none
