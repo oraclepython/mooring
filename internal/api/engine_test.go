@@ -153,6 +153,7 @@ func TestEngineProblems(t *testing.T) {
 		open  []durable.OpenWorkflow
 		want  []string
 		since time.Duration // of the one problem
+		ends  bool          // the workflow is about to end: not listed as open
 	}{
 		{name: "nothing"},
 		{name: "running and open", ops: []op{running(long)}, open: []durable.OpenWorkflow{wf("a", long)}},
@@ -172,20 +173,20 @@ func TestEngineProblems(t *testing.T) {
 
 		{name: "ended", ops: []op{{"a", store.OperationDone, long, over}}, open: []durable.OpenWorkflow{wf("a", long)},
 			want: []string{"operation_ended a a"}, since: over},
-		{name: "failed, young end", ops: []op{{"a", store.OperationFailed, long, under}}, open: []durable.OpenWorkflow{wf("a", long)}},
-		{name: "cancelled, just started", up: under, ops: []op{{"a", store.OperationCancelled, long, long}}, open: []durable.OpenWorkflow{wf("a", long)}},
+		{name: "failed, young end", ops: []op{{"a", store.OperationFailed, long, under}}, open: []durable.OpenWorkflow{wf("a", long)}, ends: true},
+		{name: "cancelled, just started", up: under, ops: []op{{"a", store.OperationCancelled, long, long}}, open: []durable.OpenWorkflow{wf("a", long)}, ends: true},
 		{name: "ended, started", up: over, ops: []op{{"a", store.OperationDone, long, long}}, open: []durable.OpenWorkflow{wf("a", long)},
 			want: []string{"operation_ended a a"}, since: long},
 		{name: "ended without a time", ops: []op{{"a", store.OperationDone, long, 0}}, open: []durable.OpenWorkflow{wf("a", over)},
 			want: []string{"operation_ended a a"}, since: over},
-		{name: "ended without a time, young", ops: []op{{"a", store.OperationDone, long, 0}}, open: []durable.OpenWorkflow{wf("a", under)}},
+		{name: "ended without a time, young", ops: []op{{"a", store.OperationDone, long, 0}}, open: []durable.OpenWorkflow{wf("a", under)}, ends: true},
 
 		{name: "no workflow", ops: []op{running(over)}, want: []string{"no_workflow a"}, since: over},
 		{name: "no workflow, young", ops: []op{running(under)}},
 		{name: "no workflow, just started", up: under, ops: []op{running(long)}},
 		{name: "no workflow, started", up: over, ops: []op{running(long)}, want: []string{"no_workflow a"}, since: long},
 
-		{name: "needs attention", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}, open: []durable.OpenWorkflow{wf("a", long, suspended)}},
+		{name: "needs attention", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}, open: []durable.OpenWorkflow{wf("a", long, suspended)}, ends: true},
 		{name: "needs attention, nothing open", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}},
 		{name: "taken up again", ops: []op{running(long)}, open: []durable.OpenWorkflow{wf("a.2", long)}},
 	} {
@@ -209,7 +210,11 @@ func TestEngineProblems(t *testing.T) {
 			if got := a.found(); !slices.Equal(got, c.want) && len(got)+len(c.want) > 0 {
 				t.Fatalf("problems %v, want %v: %s", got, c.want, a.raw)
 			}
-			if a.Totals != [2]int{len(c.open), len(c.want)} {
+			listed := len(c.open)
+			if c.ends {
+				listed = 0
+			}
+			if len(a.Open) != listed || a.Totals != [2]int{listed, len(c.want)} {
 				t.Errorf("totals %v", a.Totals)
 			}
 			if len(c.want) == 1 {

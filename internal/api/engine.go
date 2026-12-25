@@ -162,7 +162,9 @@ func (s *Server) engineLook(ctx context.Context) ([]engineWorkflow, []engineProb
 		}
 		item := engineWorkflow{ID: w.ID, Operation: w.Operation, OperationKnown: known, Kind: engineKind(w.Kind),
 			Status: engineStatus(w.Status), Started: w.Started.UTC()}
-		open = append(open, item)
+		// The end of an operation is told just before DBOS marks the
+		// workflow's: until it is overdue, such a workflow is not open work.
+		ending := known && op.Status != store.OperationRunning
 		if known && op.Status == store.OperationNeedsAttention {
 			continue
 		}
@@ -187,6 +189,9 @@ func (s *Server) engineLook(ctx context.Context) ([]engineWorkflow, []engineProb
 			if overdue(since) {
 				code = problemEnded
 			}
+		}
+		if code != "" || !ending {
+			open = append(open, item)
 		}
 		if code != "" {
 			problems = append(problems, engineProblem{Code: code, Message: engineMessages[code], Workflow: w.ID,

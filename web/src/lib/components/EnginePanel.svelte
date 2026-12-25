@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { api, problemOf } from '../api/client';
+	import { api } from '../api/client';
 	import { ENGINE_KIND_WORDS, ENGINE_STATUS_WORDS } from '../operationwords';
 	import { mooring } from '../stores/mooring';
 	import { fmtTime } from '../time';
@@ -12,7 +12,7 @@
 
 	const unread = 'DBOS could not be read, so it is not known whether anything is left over';
 	let status = $state<components['schemas']['EngineStatus'] | null>(null);
-	let failure = $state('');
+	let failed = $state(false);
 
 	// One read at a time. A change during a read makes its answer old: it is
 	// dropped and one more read follows, however many changes there were.
@@ -30,12 +30,12 @@
 			again = false;
 			const a = await api
 				.GET('/v1/engine')
-				.then(({ data, error, response }) => {
-					const problem = problemOf(response, error);
-					return problem || !data ? { status: null, failure: problem?.title ?? unread } : { status: data, failure: '' };
-				})
-				.catch(() => ({ status: null, failure: unread }));
-			if (!again && !gone) ({ status, failure } = a);
+				.then(({ data }) => data ?? null)
+				.catch(() => null);
+			if (!again && !gone) {
+				status = a;
+				failed = !a;
+			}
 		} while (again && !gone);
 		reading = false;
 	}
@@ -54,8 +54,8 @@
 	const troubled = $derived((status?.problems_total ?? 0) > 0);
 </script>
 
-{#if failure}
-	<p class="warn" role="alert">{failure}</p>
+{#if failed}
+	<p class="warn" role="alert">{unread}</p>
 {:else if status}
 	{#if troubled}
 		<div class="warn left" role="alert">
@@ -63,7 +63,7 @@
 			<ul>
 				{#each status.problems as p}
 					<li>
-						{ENGINE_KIND_WORDS[p.kind]}: {p.message} since {at(p.since)} ·
+						{ENGINE_KIND_WORDS[p.kind]}: {p.message} (since {at(p.since)}) ·
 						{#if p.operation_known}<a href={`/operations/activity/${encodeURIComponent(p.operation)}`}>Open the operation</a>{:else}{p.operation}{/if}
 					</li>
 				{/each}
@@ -84,6 +84,7 @@
 
 <style>
 	.warn { color: var(--warn-text); background: var(--warn-bg); padding: 0.3rem 0.6rem; }
+	.muted { color: var(--muted); }
 	.left h2 { margin: 0; font-size: 14px; }
 	.left ul { margin: 4px 0; padding-left: 18px; }
 	.left p { margin: 0; }

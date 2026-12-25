@@ -76,10 +76,10 @@ it('shows the DBOS panel above the filter and reads it again on an operation eve
 });
 
 it('the list stays usable when DBOS cannot be read', async () => {
-	engine = () => Response.json({ title: 'DBOS is not set up' }, { status: 503 });
+	engine = () => Response.json({ title: 'Service Unavailable' }, { status: 503 });
 	serve(() => listed([{ id: 'op-1', kind: 'batch', status: 'done', stage: '', created, title: 'Batch of 1 step' }]));
 	render(List);
-	expect(await screen.findByText('DBOS is not set up')).toBeInTheDocument();
+	expect(await screen.findByText(/^DBOS could not be read/)).toBeInTheDocument();
 	expect(await screen.findByRole('link', { name: fmtTime(created, null) })).toHaveAttribute('href', '/operations/activity/op-1');
 });
 

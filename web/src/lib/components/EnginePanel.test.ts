@@ -84,8 +84,8 @@ it('warns about what is left over, with a link only to an operation that exists'
 	expect(within(alert).getByRole('heading', { name: 'Work is left over in DBOS' })).toBeInTheDocument();
 	const items = within(alert).getAllByRole('listitem');
 	expect(items.map(text)).toEqual([
-		`Deployment: DBOS has suspended this work. since ${fmtTime(since, null)} · Open the operation`,
-		`Other: Mooring has no operation for it. since ${fmtTime(since, null)} · gone-1`
+		`Deployment: DBOS has suspended this work. (since ${fmtTime(since, null)}) · Open the operation`,
+		`Other: Mooring has no operation for it. (since ${fmtTime(since, null)}) · gone-1`
 	]);
 	expect(within(items[0]).getByRole('link', { name: 'Open the operation' })).toHaveAttribute('href', '/operations/activity/op-7');
 	expect(within(items[1]).queryByRole('link')).toBeNull();
@@ -116,18 +116,18 @@ it('shows kind and message as text', async () => {
 });
 
 it.each([
-	['a refusal with a title', () => Response.json({ title: 'DBOS is not set up' }, { status: 503 }), 'DBOS is not set up'],
-	['a refusal without words', () => new Response('', { status: 500 }), 'DBOS could not be read, so it is not known whether anything is left over'],
-	['an unreadable answer', () => new Response('{', { status: 200, headers: { 'content-type': 'application/json' } }), 'DBOS could not be read, so it is not known whether anything is left over'],
-	['no answer', () => Response.error(), 'No answer from the API; check the connection and reload.']
-])('warns on %s and drops the earlier answer', async (_, failure, words) => {
+	['a refusal', () => Response.json({ title: 'Service Unavailable', errors: [{ path: '', code: 'engine_unavailable', message: 'x' }] }, { status: 503 })],
+	['a refusal without words', () => new Response('', { status: 500 })],
+	['an unreadable answer', () => new Response('{', { status: 200, headers: { 'content-type': 'application/json' } })],
+	['no answer', () => Response.error()]
+])('says on %s that leftovers are not known, and drops the earlier answer', async (_, failure) => {
 	let fail = false;
 	serve(() => (fail ? failure() : Response.json(state({ problems: [left()] }))));
 	const { container, rerender } = render(EnginePanel, { changes: 0 });
 	await screen.findByRole('heading', { name: 'Work is left over in DBOS' });
 	fail = true;
 	await rerender({ changes: 1 });
-	await waitFor(() => expect(text(container)).toBe(words));
+	await waitFor(() => expect(text(container)).toBe('DBOS could not be read, so it is not known whether anything is left over'));
 	expect(screen.getByRole('alert')).toHaveClass('warn');
 });
 
