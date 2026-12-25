@@ -40,6 +40,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -402,10 +403,12 @@ func startAudit(r auditRunner) (stop func()) {
 var drainPoll = 50 * time.Millisecond
 
 // drain is the stop: shutdown stops accepting at once and waits for the
-// requests in flight, for grace. While it waits, drain polls deploying:
-// once a deployment runs (also one that started after the stop, from a
-// request still before its prepare step), the wait extends to grace plus
-// budget from the stop, so the deployment ends recorded instead of
+// requests in flight, for grace. A deployment (also a restore or a dhcpd
+// restart) may run with no request in flight, after Prefer: respond-async,
+// so drain returns only once shutdown has returned and deploying is false.
+// It polls deploying: once one runs (also one that started after the stop,
+// from a request still before its prepare step), the wait extends to grace
+// plus budget from the stop, so the deployment ends recorded instead of
 // interrupted. It returns shutdown's error, or one wrapping
 // context.DeadlineExceeded when the wait ran out.
 func drain(shutdown func(context.Context) error, deploying func() bool, grace, budget time.Duration, log *slog.Logger) error {
@@ -415,27 +418,39 @@ func drain(shutdown func(context.Context) error, deploying func() bool, grace, b
 	go func() { done <- shutdown(ctx) }()
 	stop := time.Now()
 	deadline, extended := stop.Add(grace), false
+	returned, shutErr := false, error(nil) // shutdown's result, once it has one
 	tick := time.NewTicker(drainPoll)
 	defer tick.Stop()
 	for {
-		if !extended && deploying() {
+		busy := deploying()
+		if busy && !extended {
 			extended, deadline = true, stop.Add(grace+budget)
 			log.Warn("stopping: a deployment is running; waiting for it to finish before exiting",
 				"budget_s", int(budget/time.Second))
 		}
+		if returned && !busy {
+			return shutErr
+		}
 		if !time.Now().Before(deadline) {
-			cancel()
-			if err := <-done; err == nil {
-				return nil
-			}
-			return fmt.Errorf("stop: requests still running after %s: %w", deadline.Sub(stop), context.DeadlineExceeded)
+			break
 		}
 		select {
-		case err := <-done:
-			return err
+		case shutErr = <-done: // sends once
+			returned = true
 		case <-tick.C:
 		}
 	}
+	waited := deadline.Sub(stop)
+	if !returned {
+		cancel()
+		if err := <-done; err != nil {
+			return fmt.Errorf("stop: requests still running after %s: %w", waited, context.DeadlineExceeded)
+		}
+		if !deploying() {
+			return nil
+		}
+	}
+	return cmp.Or(shutErr, fmt.Errorf("stop: a deployment is still running after %s: %w", waited, context.DeadlineExceeded))
 }
 
 func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {

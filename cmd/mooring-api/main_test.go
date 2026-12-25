@@ -720,10 +720,22 @@ func fakeHelper(t *testing.T, restarting, release chan struct{}) string {
 	return sock
 }
 
-// TestServeDrainsDeploymentOnStop: a stop signal during a deployment lets
-// it finish and record applied, then serve returns.
-func TestServeDrainsDeploymentOnStop(t *testing.T) {
-	defer func(g time.Duration) { shutdownGrace = g }(shutdownGrace)
+// drainServe is a serve with a changed draft and a fake helper, for the
+// tests that stop it during a deployment.
+type drainServe struct {
+	dir, url, tok, head string
+	restarting, release chan struct{}
+	client              *http.Client
+	out                 *syncBuffer
+	stop                context.CancelFunc
+	done                chan error
+}
+
+// startDrainServe starts it with a shutdownGrace of 200 ms.
+func startDrainServe(t *testing.T) drainServe {
+	t.Helper()
+	g := shutdownGrace
+	t.Cleanup(func() { shutdownGrace = g })
 	shutdownGrace = 200 * time.Millisecond
 	dir, h, tok := renderSetup(t, false)
 	live := filepath.Join(t.TempDir(), "dhcpd.conf")
@@ -740,7 +752,7 @@ func TestServeDrainsDeploymentOnStop(t *testing.T) {
 	sock := fakeHelper(t, restarting, release)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	env := map[string]string{"MOORING_DATA": dir, "MOORING_HELPER_SOCKET": sock}
@@ -759,12 +771,22 @@ func TestServeDrainsDeploymentOnStop(t *testing.T) {
 		}
 	}
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	return drainServe{dir: dir, url: "https://" + line.Addr + "/api/v1/deployments", tok: tok, head: head,
+		restarting: restarting, release: release, client: client, out: out, stop: cancel, done: done}
+}
+
+// deploy posts the deployment, with Prefer when prefer is not empty, and
+// sends the answer's status, 0 for a failed request.
+func (s drainServe) deploy(prefer string) <-chan int {
 	status := make(chan int, 1)
 	go func() {
-		req, _ := http.NewRequest("POST", "https://"+line.Addr+"/api/v1/deployments", nil)
-		req.Header.Set("Authorization", "Bearer "+tok)
-		req.Header.Set("If-Match", head)
-		resp, err := client.Do(req)
+		req, _ := http.NewRequest("POST", s.url, nil)
+		req.Header.Set("Authorization", "Bearer "+s.tok)
+		req.Header.Set("If-Match", s.head)
+		if prefer != "" {
+			req.Header.Set("Prefer", prefer)
+		}
+		resp, err := s.client.Do(req)
 		if err != nil {
 			status <- 0
 			return
@@ -772,29 +794,13 @@ func TestServeDrainsDeploymentOnStop(t *testing.T) {
 		resp.Body.Close()
 		status <- resp.StatusCode
 	}()
-	select {
-	case <-restarting:
-	case <-time.After(10 * time.Second):
-		t.Fatalf("no restart: %s", out.String())
-	}
-	cancel() // the stop signal, mid-restart
-	time.Sleep(3 * shutdownGrace)
-	select {
-	case err := <-done:
-		t.Fatalf("serve returned during the deployment: %v", err)
-	default:
-	}
-	close(release)
-	if code := <-status; code != http.StatusCreated {
-		t.Fatalf("deployment answered %d: %s", code, out.String())
-	}
-	if err := <-done; err != nil {
-		t.Fatalf("serve: %v", err)
-	}
-	if !strings.Contains(out.String(), "a deployment is running") {
-		t.Errorf("no WARN while waiting: %s", out.String())
-	}
-	st, err := store.Open(context.Background(), dir)
+	return status
+}
+
+// wantApplied reopens the store: one deployment, applied.
+func (s drainServe) wantApplied(t *testing.T) {
+	t.Helper()
+	st, err := store.Open(context.Background(), s.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -803,6 +809,60 @@ func TestServeDrainsDeploymentOnStop(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Status != store.DeploymentApplied {
 		t.Fatalf("deployments = %+v, %v; want one applied", list, err)
 	}
+}
+
+// TestServeDrainsDeploymentOnStop: a stop signal during a deployment lets
+// it finish and record applied, then serve returns.
+func TestServeDrainsDeploymentOnStop(t *testing.T) {
+	s := startDrainServe(t)
+	status := s.deploy("")
+	select {
+	case <-s.restarting:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no restart: %s", s.out.String())
+	}
+	s.stop() // the stop signal, mid-restart
+	time.Sleep(3 * shutdownGrace)
+	select {
+	case err := <-s.done:
+		t.Fatalf("serve returned during the deployment: %v", err)
+	default:
+	}
+	close(s.release)
+	if code := <-status; code != http.StatusCreated {
+		t.Fatalf("deployment answered %d: %s", code, s.out.String())
+	}
+	if err := <-s.done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if !strings.Contains(s.out.String(), "a deployment is running") {
+		t.Errorf("no WARN while waiting: %s", s.out.String())
+	}
+	s.wantApplied(t)
+}
+
+// TestServeDrainsBackgroundDeploymentOnStop: a deployment answered 202 has
+// no request in flight; a stop still waits for it to record applied.
+func TestServeDrainsBackgroundDeploymentOnStop(t *testing.T) {
+	s := startDrainServe(t)
+	if code := <-s.deploy("respond-async"); code != http.StatusAccepted {
+		t.Fatalf("deployment answered %d: %s", code, s.out.String())
+	}
+	s.stop() // the stop signal, right after the 202
+	go func() {
+		<-s.restarting
+		time.Sleep(time.Second)
+		close(s.release) // the helper answers
+	}()
+	select {
+	case err := <-s.done:
+		if err != nil {
+			t.Fatalf("serve: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("serve did not return: %s", s.out.String())
+	}
+	s.wantApplied(t)
 }
 
 // TestServeRefusesSecondOnSameData: a second serve on a data directory
@@ -868,6 +928,7 @@ func TestDrainWaitsForDeploymentStartedAfterStop(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		deploying.Store(true) // the deployment leaves its prepare step
 		time.Sleep(500 * time.Millisecond)
+		deploying.Store(false)
 		close(release)
 	}()
 	out := &syncBuffer{}
@@ -898,6 +959,63 @@ func TestDrainBounds(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) || el < tc.min || el > tc.max {
 			t.Errorf("%s: drain = %v after %s, want deadline in [%s, %s]", tc.name, err, el, tc.min, tc.max)
 		}
+	}
+}
+
+// stoppedAtOnce is a Shutdown with no request in flight.
+func stoppedAtOnce(context.Context) error { return nil }
+
+// TestDrainWaitsForBackgroundDeployment: a deployment with no request in
+// flight is waited for, with one WARN.
+func TestDrainWaitsForBackgroundDeployment(t *testing.T) {
+	out := &syncBuffer{}
+	log := slog.New(slog.NewJSONHandler(out, nil))
+	start := time.Now()
+	deploying := func() bool { return time.Since(start) < 300*time.Millisecond }
+	if err := drain(stoppedAtOnce, deploying, 100*time.Millisecond, 5*time.Second, log); err != nil {
+		t.Fatalf("drain: %v, want the deployment waited for", err)
+	}
+	if el := time.Since(start); el < 300*time.Millisecond {
+		t.Errorf("drain returned after %s, during the deployment", el)
+	}
+	if n := strings.Count(out.String(), "a deployment is running"); n != 1 {
+		t.Errorf("%d WARNs while waiting, want 1: %s", n, out.String())
+	}
+}
+
+// TestDrainBackgroundBounds: a background deployment that never ends is
+// given up after grace plus budget; shutdown's own error wins, after the
+// same wait.
+func TestDrainBackgroundBounds(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	broken := errors.New("broken listener")
+	for _, tc := range []struct {
+		name       string
+		shut, want error
+		text       string
+	}{
+		{"shutdown nil", nil, context.DeadlineExceeded, "stop: a deployment is still running after 450ms: context deadline exceeded"},
+		{"shutdown error", broken, broken, "broken listener"},
+	} {
+		start := time.Now()
+		err := drain(func(context.Context) error { return tc.shut }, func() bool { return true }, 150*time.Millisecond, 300*time.Millisecond, log)
+		el := time.Since(start)
+		if !errors.Is(err, tc.want) || err.Error() != tc.text || el < 450*time.Millisecond || el > 900*time.Millisecond {
+			t.Errorf("%s: drain = %v after %s, want %q in [450ms, 900ms]", tc.name, err, el, tc.text)
+		}
+	}
+}
+
+// TestDrainIdleReturnsAtOnce: without a deployment drain returns as soon as
+// shutdown does, not at the next poll.
+func TestDrainIdleReturnsAtOnce(t *testing.T) {
+	defer func(d time.Duration) { drainPoll = d }(drainPoll)
+	drainPoll = 2 * time.Second
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	start := time.Now()
+	err := drain(stoppedAtOnce, func() bool { return false }, 5*time.Second, 5*time.Second, log)
+	if el := time.Since(start); err != nil || el > time.Second {
+		t.Errorf("drain = %v after %s, want nil at once", err, el)
 	}
 }
 
