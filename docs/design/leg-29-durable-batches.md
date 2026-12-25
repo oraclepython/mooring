@@ -10,7 +10,7 @@ Two parts, two PRs, two ns10 upgrades: 29a needs no DBOS and goes live first.
 
 ## 1. Findings (main 046cb27, from the code)
 
-- The gaps G1, G2, G3 and G6 of the design's §2. None reproduced yet: each task starts with a test that shows its gap.
+- The gaps G1, G2, G3 and G6 of the design's §2. All four reproduced on the old code by the new tests (#252 to #255).
 - A staged row with an empty draft has two meanings today, deployed or reset, and both are logged as "already deployed" (`internal/api/lifecycle_delete.go:57`).
 - After a failed pass the engine can wait up to 24 hours (`lifecycle.NextDue`), hence the 10 minutes of ruling 1.
 - DBOS v1.11.0 was tried on our schema (design §7.1).
@@ -40,4 +40,9 @@ Two parts, two PRs, two ns10 upgrades: 29a needs no DBOS and goes live first.
 
 ## 3. Results
 
-Filled in as the tasks end.
+### 29a (done 2026-12-25, PR #256, ns10 ef1954e)
+
+- All four gaps failed their tests on the old code and are closed: #252 (G1), #253 (G2), #254 (G3), #255 (G6).
+- Checks: every gate step green (920 API tests), 45 of 45 end to end. The review (sonnet) found nothing important. Four of its five minor findings were fixed before the merge: a deletion is announced also when the user deployed it with an edit on top, when the deployment lands during the engine's pass, and when only its history line could not be stored; a notification that could not be stored is tried again after 10 minutes. The rest is B-204.
+- When the combined save fails after dhcpd is ready, the answer now names step `adopt` (or `rollback`), and `POST /v1/live/adopt` repairs it. Step `record` now only means that a problem line about the history is missing.
+- ns10, 2026-12-25 05:31Z: healthy, no drift, 142 deployments all `applied`, so no old `interrupted` rows; deletion still off; no error in the log; dhcpd not restarted. Data backup `data.bak-2100ade`; no migration.

@@ -15,11 +15,11 @@ Two parts, two PRs, two ns10 upgrades: 29a needs no DBOS and goes live first.
 ## Tasks
 
 29a, branch `leg/29a-atomic-records`. Tests make SQLite refuse one chosen write, then run the next pass or start. A gap that cannot be reproduced is reported to you, not "fixed".
-- [ ] **1. Store** (`internal/store`): the combined transactions for rulings 1 to 6. Tests: refuse each write in turn; nothing of the group remains.
-- [ ] **2. Stale and active again** (`lifecycle_engine.go`, `internal/dnsrec`). Tests: after the retry exactly one entry, one notification and one job per zone; the stale brake still holds.
-- [ ] **3. Automatic deletion** (`lifecycle_delete.go`, `internal/draft/draft.go`), also host by host. Tests: refused row leaves the draft empty; one notification after a crash, also with deletion off; none after a reset.
-- [ ] **4. Deployments and restores** (`internal/draft/deploy.go`), also record-only ones. Tests: refused status leaves the old base; a stop before the history gives a reported gap.
-- [ ] **5. Close 29a:** review, gate, all end-to-end tests, PR, merge, ns10.
+- [x] **1. Store** (`internal/store`): the combined transactions for rulings 1 to 6. Tests: refuse each write in turn; nothing of the group remains.
+- [x] **2. Stale and active again** (`lifecycle_engine.go`, `internal/dnsrec`). Tests: after the retry exactly one entry, one notification and one job per zone; the stale brake still holds.
+- [x] **3. Automatic deletion** (`lifecycle_delete.go`, `internal/draft/draft.go`), also host by host. Tests: refused row leaves the draft empty; one notification after a crash, also with deletion off; none after a reset.
+- [x] **4. Deployments and restores** (`internal/draft/deploy.go`), also record-only ones. Tests: refused status leaves the old base; a stop before the history gives a reported gap.
+- [x] **5. Close 29a:** review, gate, all end-to-end tests, PR, merge, ns10.
 
 29b, branch `leg/29b-dbos-batches`, after 29a is live.
 - [ ] **6. Database** (`internal/store`): the rename, the `operations` table, and a store that joins a DBOS transaction. Tests: a database from today's version upgrades with its notifications; DBOS's tables and ours fit in one file.

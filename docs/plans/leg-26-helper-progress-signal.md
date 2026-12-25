@@ -85,7 +85,7 @@ Cases the design implies and that are easy to miss; each has a test in the task 
 
 - [x] One sonnet review over the whole branch, one fix round, full e2e, PR.
 - [x] Deploy to ns10 (new `compose.yml`, no migration, dhcpd not restarted). Before and after: helper healthy, drift false, gate open, newest event advancing.
-- [ ] After the first day on ns10: no `stream-hung` without cause, and the helper stayed healthy across the quiet periods.
+- [x] After the first day on ns10: no `stream-hung` without cause, and the helper stayed healthy across the quiet periods.
 - [x] Tracking and checkpoint; B-181 done, N13 to `legs-done`.
 
 ## Order and risks

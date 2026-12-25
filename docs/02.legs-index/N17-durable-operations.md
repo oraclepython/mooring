@@ -1,6 +1,6 @@
 # N17: Durable operations: atomic records, and batches on DBOS (leg 29)
 
-- **State:** in progress since 2026-12-24 (29a, then 29b)
+- **State:** in progress: 29a finished 2026-12-25 (PR #256, ns10 ef1954e); 29b being built
 - **Backlog:** B-203
 - **Notes:** [leg 29](../design/leg-29-durable-batches.md), [plan](../plans/leg-29-durable-batches.md)
 
