@@ -2,6 +2,7 @@
 	import Subject from '../../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
+	import { attemptDone, attemptKey } from '../../../lib/stores/batchkey';
 	import { batch, clear, legacy, remove } from '../../../lib/stores/batch';
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../../lib/stores/batch';
@@ -28,7 +29,7 @@
 	let results = $state<Result[]>([]);
 	let dry = $state<DryRun | null>(null);
 	let staged = $state(false);
-	let stagedAnswer = $state<{ warnings?: Finding[]; effects?: Effect[] } | null>(null);
+	let stagedAnswer = $state<{ warnings?: Finding[]; effects?: Effect[]; repeated?: boolean } | null>(null);
 	let problem = $state<Problem | null>(null);
 	let stale = $state(false);
 	let stepErrors = $state<Record<number, string[]>>({});
@@ -79,9 +80,12 @@
 				return;
 			}
 			const r = await api.POST('/v1/draft/batch', {
-				params: { query: dryRun ? { dry_run: 'true' as const } : {}, header: { 'If-Match': etag } },
+				// A Stage whose answer was lost is sent again with its key, so it cannot apply twice.
+				params: { query: dryRun ? { dry_run: 'true' as const } : {}, header: { 'If-Match': etag, ...(dryRun ? {} : { 'Idempotency-Key': attemptKey(sent) }) } },
 				body: { operations: sent.map(forSending) }
 			});
+			// A 5xx may come from a gateway and does not say whether the batch went in; keep the key then.
+			if (!dryRun && r.response.status < 500) attemptDone();
 			const p = problemOf(r.response, r.error);
 			if (p) return fail(p);
 			const data = r.data;
@@ -92,12 +96,15 @@
 			}
 			else {
 				staged = true;
-				stagedAnswer = { warnings: data?.warnings, effects: data?.effects };
+				stagedAnswer = { warnings: data?.warnings, effects: data?.effects, repeated: !!data && 'repeated' in data && data.repeated === true };
 				dropSent(sent);
 				await refreshDraft();
 			}
 		} catch {
-			general = { status: 0, title: 'The answer was lost; reload and check the draft' };
+			general = {
+				status: 0,
+				title: dryRun ? 'The answer was lost; test the batch again' : 'The answer was lost. Press "Stage batch" again: a batch that is already in is not applied twice.'
+			};
 		} finally {
 			busy = false;
 			sending = false;
@@ -184,6 +191,7 @@
 {#if staged}
 	<section role="status">
 		<h2>Staged</h2>
+		{#if stagedAnswer?.repeated}<p>This batch was already in; it was not applied a second time.</p>{/if}
 		<ul>{#each results as r}<li>{r.summary}</li>{/each}</ul>
 		{@render report(stagedAnswer?.warnings, stagedAnswer?.effects)}
 		{#if $draft.changes > 0}<button class="primary" onclick={() => goto('/operations/deploy')}>Review and deploy</button>{/if}

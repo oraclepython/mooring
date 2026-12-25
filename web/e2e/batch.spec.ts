@@ -81,3 +81,34 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(0);
 	expect(csp).toEqual([]);
 });
+
+test('batch: a lost answer to Stage, then Stage again, applies the batch once', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	const csp = watchCsp(page);
+	await loginClean(page);
+
+	await openTab(page, 'Reservations');
+	await page.getByRole('link', { name: '+ Reservation' }).click();
+	await page.getByLabel('Name', { exact: true }).fill('e2e-lost');
+	await page.getByLabel('MAC address').fill('02:00:00:00:e2:03');
+	await page.getByLabel('Fixed addresses').fill('192.168.30.103');
+	await addToBatch(page);
+	await openTab(page, 'Batch');
+
+	// The first POST reaches the server; its answer is dropped.
+	let lost = false;
+	await page.route(/\/v1\/draft\/batch$/, async (route) => {
+		if (lost || route.request().method() !== 'POST') return route.continue();
+		lost = true;
+		await route.fetch();
+		await route.abort();
+	});
+	await page.getByRole('button', { name: 'Stage batch' }).click();
+	await expect(page.getByText('The answer was lost. Press "Stage batch" again')).toBeVisible();
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Stage batch' }).click();
+	await expect(page.getByText('This batch was already in; it was not applied a second time.')).toBeVisible();
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(0);
+	await expect(page.getByText('Draft: 1 change')).toBeVisible();
+	expect(csp).toEqual([]);
+});
