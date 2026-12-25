@@ -644,7 +644,7 @@ it('one step is asked about as one step', async () => {
 	expect(screen.getByRole('dialog', { name: 'Stage this step and deploy it now? dhcpd restarts.' })).toBeInTheDocument();
 });
 
-const ASK_AGAIN = 'Ask again for the change set whose answer was lost?';
+const ASK_AGAIN = 'The answer to this change set was lost. Ask again? If it never arrived, it is staged and deployed now, and dhcpd restarts.';
 const changed = async () => {
 	draft.set({ changes: 2, warnings: 0 });
 	await tick();

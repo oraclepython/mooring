@@ -36,7 +36,7 @@
 	// A change set is staged and deployed at once, so a new one must not take changes already in the draft with it.
 	const canDeploy = $derived(!busy && $batch.length > 0 && ($draft.changes === 0 || again));
 	const question = $derived(
-		again ? 'Ask again for the change set whose answer was lost?'
+		again ? 'The answer to this change set was lost. Ask again? If it never arrived, it is staged and deployed now, and dhcpd restarts.'
 		: $batch.length === 1 ? 'Stage this step and deploy it now? dhcpd restarts.'
 		: `Stage these ${$batch.length} steps and deploy them now? dhcpd restarts.`
 	);

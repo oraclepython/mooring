@@ -26,7 +26,7 @@
 		interrupted: 'The deployment did not end cleanly. Check the live file and dhcpd before anything else.'
 	};
 	const CLOSED: Partial<Record<NonNullable<View['reason']>, string>> = {
-		deployed_otherwise: 'Deployed from the draft page.',
+		deployed_otherwise: 'The draft that held it was deployed.',
 		discarded: 'Discarded.',
 		discarded_otherwise: 'The draft was reset or replaced.',
 		acknowledged: 'Checked by a person.'
