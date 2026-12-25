@@ -84,6 +84,10 @@ func (s *Server) importText(w http.ResponseWriter, r *http.Request, src string) 
 		s.fail(w, r, draft.ErrDeploymentRunning)
 		return
 	}
+	if id := s.pipeline.Unresolved(); id != "" {
+		s.fail(w, r, &draft.UnresolvedError{ID: id})
+		return
+	}
 	if hasMaskedSecret(src) {
 		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
 			Message: "a key secret is " + model.Redacted + "; send the real secret"}}, nil)

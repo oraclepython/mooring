@@ -4,7 +4,7 @@ import type { components } from '../api/schema';
 import { refreshDraft } from './draft';
 import { loadMooring } from './mooring';
 import { loadInstance } from './instance';
-import { loadOperation, onDeployResult, onDeployStep, operation } from './operations';
+import { loadOperation, onDeployResult, onDeployStep, operation, type ResultEvent, type StepEvent } from './operations';
 import { eventsDropped, onDhcpEvent, refetchEvents, reloadEvents, syncDdns, type DhcpEvent } from './events';
 
 export type DriftState = {
@@ -50,6 +50,8 @@ const dnsListeners = new Set<() => void>();
 const lifecycleListeners = new Set<() => void>();
 export type OperationEvent = Pick<components['schemas']['OperationItem'], 'id' | 'kind' | 'status' | 'stage'>;
 const operationListeners = new Set<(e: OperationEvent) => void>();
+const stepListeners = new Set<(e: StepEvent) => void>();
+const resultListeners = new Set<(e: ResultEvent) => void>();
 export type LogLine = components['schemas']['LogLine'];
 const logListeners = new Set<(l: LogLine) => void>();
 // Seq of the newest log line seen (-1: not known yet). The stream can break (the browser aborts it when the
@@ -217,11 +219,15 @@ function start(): void {
 	};
 	src.addEventListener('deploy-step', (e) => {
 		const ev = parsed<Parameters<typeof onDeployStep>[0]>(e);
-		if (ev) onDeployStep(ev);
+		if (!ev) return;
+		onDeployStep(ev);
+		for (const f of stepListeners) f(ev);
 	});
 	src.addEventListener('deploy-result', (e) => {
 		const ev = parsed<Parameters<typeof onDeployResult>[0]>(e);
-		if (ev) onDeployResult(ev);
+		if (!ev) return;
+		onDeployResult(ev);
+		for (const f of resultListeners) f(ev);
 	});
 	src.addEventListener('log-line', (e) => {
 		const l = parsed<LogLine>(e);
@@ -312,6 +318,18 @@ export function onDrift(f: (s: DriftState) => void): () => void {
 export function onOperationEvent(f: (e: OperationEvent) => void): () => void {
 	operationListeners.add(f);
 	return () => operationListeners.delete(f);
+}
+
+/** onDeployStepEvent registers a listener for every `deploy-step` event, whatever console is open; returns an unsubscribe. */
+export function onDeployStepEvent(f: (e: StepEvent) => void): () => void {
+	stepListeners.add(f);
+	return () => stepListeners.delete(f);
+}
+
+/** onDeployResultEvent registers a listener for every `deploy-result` event; returns an unsubscribe. */
+export function onDeployResultEvent(f: (e: ResultEvent) => void): () => void {
+	resultListeners.add(f);
+	return () => resultListeners.delete(f);
 }
 
 /** onDns registers a listener for every dns event; returns an unsubscribe. */

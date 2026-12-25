@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -335,50 +336,47 @@ func TestChangeSetEndToEnd(t *testing.T) {
 		t.Fatalf("%s: reset = %d %s", s2, code, e.scrub(string(b)))
 	}
 
-	// 3. Killed during the deployment.
+	// 3. Killed during the deployment: the start finds dhcpd on the new file.
 	const s3 = "step 3"
 	counted := false
 	for try := 1; try <= 3 && !counted; try++ {
 		h = csNthHost(2 + try)
 		op = e.csMidDeployment(s3, h, rows)
+		// A deployment whose restart was not sent asks a question instead;
+		// deployment_restart_test.go covers that point.
+		id := e.csRows(s3)[0].ID
+		waitFor(t, s3+": dhcpd restarted", func() bool {
+			var v drOp
+			e.csGet(s3, "/v1/operations/"+id, &v)
+			return v.Status != "running" || slices.ContainsFunc(v.Steps, func(x drStep) bool { return x.Step == "wait-ready" })
+		})
+		killed := time.Now()
 		if out, err := docker(t, "kill", "--signal", "KILL", apiID); err != nil {
 			t.Fatalf("%s: docker kill: %v: %s", s3, err, e.scrub(out))
 		}
+		status, _ := drStack{e2eEnv: e}.stored(s3, id)
+		counted = status == "running"
 		e.csStartAPI(s3, apiID)
+		done = e.csWait(s3, op.ID, "done")
 		got = e.csRows(s3)
-		if len(got) != rows+1 {
-			t.Fatalf("%s: %d deployments after the start, want %d: %+v", s3, len(got), rows+1, got)
+		if len(got) != rows+1 || got[0].Status != "applied" || got[0].ID != done.Deployment {
+			t.Fatalf("%s: deployments %+v, want %d with %s applied newest", s3, got, rows+1, done.Deployment)
 		}
 		rows++
-		switch got[0].Status {
-		case "interrupted":
-			counted = true
-		case "applied": // it ended before the kill: this run does not count
-			e.csWait(s3, op.ID, "done")
+		if n := e.csStarts(killed); n != 0 {
+			t.Errorf("%s: dhcpd started %d times after the kill, want none", s3, n)
+		}
+		if !counted {
 			t.Logf("%s: try %d: the deployment ended before the kill", s3, try)
-		default:
-			t.Fatalf("%s: deployment %s after the start, want interrupted", s3, got[0].Status)
 		}
 	}
 	if !counted {
 		t.Fatalf("%s: the deployment ended before the kill 3 times", s3)
 	}
-	left := e.csWait(s3, op.ID, "needs_attention")
-	if left.Reason != "interrupted" || fmt.Sprint(left.Actions) != "[acknowledge]" {
-		t.Fatalf("%s: operation %+v, want reason interrupted and the answer acknowledge", s3, left)
+	if n := e.csDraftChanges(s3); n != 0 {
+		t.Errorf("%s: the draft has %d changes, want none", s3, n)
 	}
 	e.csQuietAfterStart(s3, rows)
-	code, _, b := e.call("POST", "/v1/operations/"+op.ID+"/resolve", "", `{"action":"acknowledge"}`)
-	var closed csOp
-	if code != 200 || json.Unmarshal(b, &closed) != nil || closed.Status != "done" || closed.Reason != "acknowledged" {
-		// done: the file was installed before the kill, so the change is live.
-		t.Fatalf("%s: acknowledge = %d %s, want 200 done acknowledged", s3, code, e.scrub(string(b)))
-	}
-	if n := e.csDraftChanges(s3); n == 0 {
-		t.Fatalf("%s: the draft no longer holds the change", s3)
-	}
-	// The file was installed before the kill: a person adopts it.
-	e.adopt(s3, true)
 
 	// 4. Stopped politely during the deployment (#266).
 	const s4 = "step 4"
@@ -417,7 +415,7 @@ func TestChangeSetEndToEnd(t *testing.T) {
 	}
 	id := e.csLeaveStopped(s5)
 	e.csStartAPI(s5, apiID)
-	left = e.csWait(s5, id, "needs_attention")
+	left := e.csWait(s5, id, "needs_attention")
 	if left.Reason != "not_deployed" || fmt.Sprint(left.Actions) != "[deploy discard]" {
 		t.Fatalf("%s: operation %+v, want reason not_deployed and the answers deploy and discard", s5, left)
 	}

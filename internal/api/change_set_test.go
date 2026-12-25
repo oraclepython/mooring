@@ -45,6 +45,8 @@ type csFx struct {
 	writes atomic.Bool
 	port   atomic.Int64
 	skew   atomic.Int64
+	// deploys: the deployments are durable operations too.
+	deploys bool
 }
 
 func newCSFx(t *testing.T) *csFx {
@@ -70,15 +72,21 @@ func (f *csFx) start(t *testing.T) {
 	f.events = ch
 	ready := make(chan struct{})
 	f.ready = ready
+	follow := map[string]durable.Follow{
+		durable.KindChangeSet: {Ready: ready, Wait: srv.ChangeSetWait, Close: srv.ChangeSetClose, Closed: srv.ChangeSetClosed},
+	}
+	if f.deploys {
+		follow[durable.KindDeployment] = durable.Follow{Ready: ready, Wait: srv.DeploymentWait, Close: srv.DeploymentClose}
+	}
 	ops, err := durable.Start(t.Context(), durable.Config{DB: f.st.DB(), Log: srv.log,
-		Abandoned: func(context.Context, store.SQLTx, string) error { return nil },
-		Follow: map[string]durable.Follow{
-			durable.KindChangeSet: {Ready: ready, Wait: srv.ChangeSetWait, Close: srv.ChangeSetClose, Closed: srv.ChangeSetClosed},
-		}})
+		Abandoned: func(context.Context, store.SQLTx, string) error { return nil }, Follow: follow})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv.SetTransitions(ops, f.st)
+	if f.deploys {
+		srv.SetDeploymentOps(durable.Operations{Runner: ops, Store: f.st})
+	}
 	var runner *dnsrec.Runner
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -128,6 +136,12 @@ func (f *csFx) restart(t *testing.T) {
 	srv.RegisterBatch()
 	srv.RegisterDeployments(f.h)
 	f.srv = srv
+	if f.deploys {
+		srv.RegisterRead()
+		if err := srv.pipeline.LoadOpen(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.start(t)
 }
 
@@ -231,6 +245,10 @@ func operationEvents(t *testing.T, ch <-chan events.Event, until string) []strin
 				continue
 			}
 			m := ev.Data.(map[string]any)
+			// Its own events come on their own goroutine: TestOperationEventsOfDeployments.
+			if m["kind"] == store.OperationDeployment {
+				continue
+			}
 			s := fmt.Sprintf("%v/%v/%v", m["kind"], m["status"], m["stage"])
 			if len(out) == 0 || out[len(out)-1] != s {
 				out = append(out, s)
@@ -354,7 +372,7 @@ func TestChangeSetRefusals(t *testing.T) {
 		}
 		<-started
 		refused(t, f.post(tag, csOps), 409, "deployment_running", "")
-		if n := f.query(t, "SELECT count(*) FROM operations"); n != 0 {
+		if n := f.query(t, "SELECT count(*) FROM operations WHERE kind != 'deployment'"); n != 0 {
 			t.Errorf("%d operations stored", n)
 		}
 		close(release)
@@ -368,7 +386,7 @@ func TestChangeSetRefusals(t *testing.T) {
 		calls := len(f.h.CallList())
 		refused(t, f.post(tag, csOps), 409, "draft_not_empty",
 			"the draft has pending changes; deploy or reset it before a change set, so no work is lost")
-		if now := f.draftNow(t); now.HeadID != before.HeadID || f.query(t, "SELECT count(*) FROM operations") != 0 {
+		if now := f.draftNow(t); now.HeadID != before.HeadID || f.query(t, "SELECT count(*) FROM operations WHERE kind != 'deployment'") != 0 {
 			t.Errorf("something was stored: %+v", now)
 		}
 		if len(f.deployments(t)) != rows || len(f.h.CallList()) != calls {
@@ -450,7 +468,7 @@ func TestChangeSetRepeatedKey(t *testing.T) {
 	if m["id"] != id || m["repeated"] != true || m["status"] != "done" || m["finished"] == nil {
 		t.Errorf("when done: %v", m)
 	}
-	if n, ds := f.query(t, "SELECT count(*) FROM operations"), f.deployments(t); n != 1 || len(ds) != 1 {
+	if n, ds := f.query(t, "SELECT count(*) FROM operations WHERE kind != 'deployment'"), f.deployments(t); n != 1 || len(ds) != 1 {
 		t.Errorf("%d operations, deployments %+v", n, ds)
 	}
 	other := f.post(f.tag, strings.Replace(csOps, "set.example", "other.example", 1), "Idempotency-Key", "K1")
@@ -638,7 +656,7 @@ func (f *csFx) stopWhileDeploying(t *testing.T) (id string, release func()) {
 	release = func() {
 		if once.CompareAndSwap(false, true) {
 			close(gate)
-			opWait(t, "the old deployment ends", func() bool { return !old.Deploying() })
+			opWait(t, "the old deployment ends", func() bool { return !old.Running() })
 		}
 	}
 	t.Cleanup(release)
@@ -648,6 +666,14 @@ func (f *csFx) stopWhileDeploying(t *testing.T) (id string, release func()) {
 		t.Fatalf("a stopped wait wrote: %+v", st)
 	}
 	return id, release
+}
+
+// dropDeploymentOps leaves the rows as before deployments had operations.
+func (f *csFx) dropDeploymentOps(t *testing.T) {
+	t.Helper()
+	if _, err := f.st.DB().Exec("DELETE FROM operations WHERE kind = ?", store.OperationDeployment); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestChangeSetStopDeployingThenApplied(t *testing.T) {
@@ -682,6 +708,7 @@ func TestChangeSetStopDeployingThenFailed(t *testing.T) {
 func TestChangeSetStopDeployingThenInterrupted(t *testing.T) {
 	f := newCSFx(t)
 	id, _ := f.stopWhileDeploying(t)
+	f.dropDeploymentOps(t)
 	if n, err := deploy.MarkInterrupted(context.Background(), f.st, f.srv.log); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -693,6 +720,10 @@ func TestChangeSetStopDeployingThenInterrupted(t *testing.T) {
 		t.Errorf("status %s reason %s problems %v helper %v", op.Status, st.Reason, st.Problems, f.h.CallList())
 	}
 	f.wantNote(t, id, "change-set-attention", "error", "The deployment of a change set was interrupted: check the live file and dhcpd")
+	// An old question can still be acknowledged.
+	if w := f.do("POST", "/v1/operations/"+id+"/resolve", f.authHdr(), `{"action":"acknowledge"}`); w.Code != 200 {
+		t.Errorf("acknowledge: %d %s", w.Code, w.Body.String())
+	}
 }
 
 // A stop around the close: the outcome is stored, the close is rolled back,

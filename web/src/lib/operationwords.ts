@@ -2,7 +2,7 @@ import type { components } from './api/schema';
 
 type Item = components['schemas']['OperationItem'];
 
-export const KIND_WORDS: Record<Item['kind'], string> = { batch: 'Batch', 'dns-records': 'DNS records', 'change-set': 'Change set' };
+export const KIND_WORDS: Record<Item['kind'], string> = { batch: 'Batch', 'dns-records': 'DNS records', 'change-set': 'Change set', deployment: 'Deployment' };
 export const STATUS_WORDS: Record<Item['status'], string> = { running: 'Running', done: 'Done', failed: 'Failed', cancelled: 'Cancelled', needs_attention: 'Needs attention' };
 export const STATUS_TONES = { running: 'info', done: 'ok', failed: 'error', cancelled: 'neutral', needs_attention: 'warn' } as const;
 /** The list filters of the Activity page, which the page of one operation keeps for the way back. */

@@ -676,7 +676,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Store not empty; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Store not empty; deployment_running: a deployment is running; writes resume when it ends; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -781,7 +781,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The store is not empty; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description The store is not empty; deployment_running: a deployment is running; writes resume when it ends; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1083,7 +1083,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1255,7 +1255,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description draft_not_empty: the draft has pending changes; no_change: the batch changes nothing; deployment_running; and what a batch is refused for (drift_overlap, draft_not_replayable, live_unparseable, duplicate or ambiguous). Nothing was stored */
+                /** @description draft_not_empty: the draft has pending changes; no_change: the batch changes nothing; deployment_running; and what a batch is refused for (drift_overlap, draft_not_replayable, live_unparseable, duplicate or ambiguous). Nothing was stored; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1392,7 +1392,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused; a draft[i] message ends with the hint "this change is already in the draft: discard the draft or edit dhcpd.conf back"); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused; a draft[i] message ends with the hint "this change is already in the draft: discard the draft or edit dhcpd.conf back"); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2085,7 +2085,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2206,7 +2206,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2305,7 +2305,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2418,7 +2418,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2526,7 +2526,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2703,7 +2703,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (the id sent is already used by an entity) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (the id sent is already used by an entity); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2887,7 +2887,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2991,7 +2991,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3114,7 +3114,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3224,7 +3224,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3340,7 +3340,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3451,7 +3451,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3620,7 +3620,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (the id sent is already used by an entity) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (the id sent is already used by an entity); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3804,7 +3804,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3908,7 +3908,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4031,7 +4031,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4141,7 +4141,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4257,7 +4257,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4368,7 +4368,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4539,7 +4539,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (a pool with this first range is in the subnet); id_taken (the id sent is already used by an entity) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (a pool with this first range is in the subnet); id_taken (the id sent is already used by an entity); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4723,7 +4723,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4829,7 +4829,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4952,7 +4952,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5062,7 +5062,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5178,7 +5178,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5289,7 +5289,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5460,7 +5460,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5644,7 +5644,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5748,7 +5748,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5871,7 +5871,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5981,7 +5981,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6097,7 +6097,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6208,7 +6208,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6447,7 +6447,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6631,7 +6631,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6735,7 +6735,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6858,7 +6858,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6968,7 +6968,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7084,7 +7084,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7195,7 +7195,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7358,7 +7358,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7542,7 +7542,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Option space still has definitions; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Option space still has definitions; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7646,7 +7646,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7817,7 +7817,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8001,7 +8001,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description An option still uses the definition (names the regions); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description An option still uses the definition (names the regions); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8105,7 +8105,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8265,7 +8265,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description A key with this name is already declared (names compare case-insensitively); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description A key with this name is already declared (names compare case-insensitively); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8449,7 +8449,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Zones or omapi-key statements still use the key (in_use, naming them); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Zones or omapi-key statements still use the key (in_use, naming them); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8553,7 +8553,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (another entity of the kind has the new name) */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (another entity of the kind has the new name); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8713,7 +8713,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description A zone with this name is already declared (case and a trailing dot do not matter); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description A zone with this name is already declared (case and a trailing dot do not matter); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8897,7 +8897,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9001,7 +9001,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9161,7 +9161,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Several items have the anchor (ambiguous); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Several items have the anchor (ambiguous); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9327,7 +9327,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9431,7 +9431,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Several items have the anchor (ambiguous); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Several items have the anchor (ambiguous); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9616,7 +9616,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description live_reformatted: the live file is the head reformatted (semantically equal, different bytes); live_drift: it equals neither base nor head, with base_diff and head_diff (secret-masked semantic diffs to the live file); not_imported: nothing is imported yet; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description live_reformatted: the live file is the head reformatted (semantically equal, different bytes); live_drift: it equals neither base nor head, with base_diff and head_diff (secret-masked semantic diffs to the live file); not_imported: nothing is imported yet; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9784,7 +9784,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed); deployment_running; empty_draft; not_imported */
+                /** @description drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed); deployment_running; empty_draft; not_imported; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10161,7 +10161,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: that deployment did not install its revision; already_current: that revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported */
+                /** @description draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: that deployment did not install its revision; already_current: that revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10509,7 +10509,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description draft_not_empty: the draft has pending changes; deploy or reset it first. drift_overlap: the draft overlaps the hand edit (errors path draft[<index>]); nothing is recorded. draft_not_replayable: the draft holds changes made before Mooring stored their operations; deploy or discard it first. deployment_running: a deployment is running. not_imported: nothing is imported yet */
+                /** @description draft_not_empty: the draft has pending changes; deploy or reset it first. drift_overlap: the draft overlaps the hand edit (errors path draft[<index>]); nothing is recorded. draft_not_replayable: the draft holds changes made before Mooring stored their operations; deploy or discard it first. deployment_running: a deployment is running. not_imported: nothing is imported yet; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10875,7 +10875,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11059,7 +11059,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11163,7 +11163,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (another entity of the kind has the new name) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (another entity of the kind has the new name); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11286,7 +11286,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11396,7 +11396,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11512,7 +11512,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11623,7 +11623,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11805,7 +11805,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11989,7 +11989,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the region holds a define that is called from outside it (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12093,7 +12093,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12216,7 +12216,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12326,7 +12326,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12442,7 +12442,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12553,7 +12553,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12715,7 +12715,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent) */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; id_taken (an entity already has the id sent); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12899,7 +12899,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -13003,7 +13003,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (another entity of the kind has the new name) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists (another entity of the kind has the new name); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -13172,7 +13172,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -13360,7 +13360,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -13548,7 +13548,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -13736,7 +13736,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -13924,7 +13924,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14112,7 +14112,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14300,7 +14300,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14488,7 +14488,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14654,7 +14654,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the define is called elsewhere (the message names the callers) */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; called: the define is called elsewhere (the message names the callers); deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14758,7 +14758,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; called: renaming a called define or changing its number of parameters */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; called: renaming a called define or changing its number of parameters; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14933,7 +14933,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description branch_changed: the branch at this position is not the one named by branch_text; Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description branch_changed: the branch at this position is not the one named by branch_text; Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -16490,7 +16490,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description entity_gone: the changed reservation no longer exists in the draft; id_taken, name or address already used, deployment_running and the drift codes as the reservation writes */
+                /** @description entity_gone: the changed reservation no longer exists in the draft; id_taken, name or address already used, deployment_running and the drift codes as the reservation writes; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -18745,7 +18745,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: this copy's revision is not in Mooring's database (nothing changed; use step C of its RESTORE.txt); already_current: the copy's revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported */
+                /** @description draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: this copy's revision is not in Mooring's database (nothing changed; use step C of its RESTORE.txt); already_current: the copy's revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -18823,12 +18823,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List operations (batches, DNS records work, change sets), newest first */
+        /** List operations (batches, DNS records work, change sets, deployments and restores), newest first */
         get: {
             parameters: {
                 query?: {
                     /** @description Only this kind */
-                    kind?: "batch" | "dns-records" | "change-set";
+                    kind?: "batch" | "dns-records" | "change-set" | "deployment";
                     /** @description Only this status */
                     status?: "running" | "done" | "failed" | "needs_attention" | "cancelled";
                     /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
@@ -18967,7 +18967,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a change set that needs attention. deploy and discard fit one that was staged and not deployed, acknowledge one whose deployment was interrupted. No If-Match: the operation names its revision. A change set whose revision is deployed or discarded by the ordinary means is closed without an answer */
+        /** Answer a change set or a deployment that needs attention. Of a change set, deploy and discard fit one that was staged and not deployed, acknowledge one whose deployment was interrupted. Of a deployment, finish (restart dhcpd on the live file and record it), put_back (the old file from the backup, then restart) and acknowledge; its actions say which fit. No If-Match: the operation names its revision. A question that the ordinary means have answered is closed without an answer */
         post: {
             parameters: {
                 query?: never;
@@ -18992,7 +18992,7 @@ export interface paths {
                         "application/json": components["schemas"]["OperationDetail"];
                     };
                 };
-                /** @description deploy: the deployment follows, as for a new change set */
+                /** @description deploy: the deployment follows, as for a new change set. finish, put_back: the work goes on in the background, shown in the deploy console under the same id (deploy-step events, then deploy-result: 201 when it is applied, 200 when put_back put the old file back, 409 deployment_unresolved when the question stays, 409 not_applied for any other end), and the event operation at its end */
                 202: {
                     headers: {
                         /** @description /v1/operations/{id} */
@@ -19028,7 +19028,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description operation_not_open: the operation is not waiting for an answer; action_not_possible; draft_changed: the draft was changed since; deployment_running. Nothing was changed */
+                /** @description operation_not_open: the operation is not waiting for an answer; action_not_possible; draft_changed: the draft was changed since; deployment_running. Nothing was changed; deployment_unresolved: an interrupted deployment waits for an answer (operation names it), changes resume when it has one */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -19073,7 +19073,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deploy: operations_unavailable or helper_unavailable */
+                /** @description deploy: operations_unavailable or helper_unavailable. finish, put_back: helper_unavailable */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -19281,6 +19281,8 @@ export interface components {
                 severity: string;
                 message: string;
             }[];
+            /** @description deployment_unresolved only: the id of the deployment that waits for an answer */
+            operation?: string;
         };
         Health: {
             /** @constant */
@@ -19770,9 +19772,11 @@ export interface components {
             older?: string;
             /** @description GET /v1/deployments/{id} only: the id of the next newer deployment in the list's order; absent on the newest */
             newer?: string;
-            /** @description Only while the deployment is among the last 20 asynchronous operations the API process holds (none survive an API restart); never stored */
+            /** @description GET /v1/deployments/{id} only: from the deploy console while the API process holds the deployment there, else from the stored operation; absent for a deployment without one */
             steps?: components["schemas"]["OperationStep"][];
             result?: components["schemas"]["OperationResult"];
+            /** @description GET /v1/deployments/{id} only: the id of the deployment's operation while it is running or needs attention */
+            operation?: string;
         };
         DeploymentList: {
             deployments?: components["schemas"]["Deployment"][];
@@ -20883,7 +20887,7 @@ export interface components {
         OperationItem: {
             id: string;
             /** @enum {string} */
-            kind: "batch" | "dns-records" | "change-set";
+            kind: "batch" | "dns-records" | "change-set" | "deployment";
             /** @enum {string} */
             status: "running" | "done" | "failed" | "needs_attention" | "cancelled";
             /**
@@ -20897,8 +20901,11 @@ export interface components {
             finished?: string;
             /** @description one line about it */
             title: string;
-            /** @enum {string} */
-            reason?: "not_deployed" | "interrupted" | "discarded" | "acknowledged" | "deployed_otherwise" | "discarded_otherwise";
+            /**
+             * @description why a change set or a deployment needs attention, or how a change set's question was closed
+             * @enum {string}
+             */
+            reason?: "not_deployed" | "interrupted" | "discarded" | "acknowledged" | "deployed_otherwise" | "discarded_otherwise" | "not_loaded" | "other_file" | "unreadable" | "helper_silent" | "not_recorded";
         };
         OperationList: {
             operations: components["schemas"]["OperationItem"][];
@@ -20966,10 +20973,61 @@ export interface components {
             /** @description what resolve takes now; empty when none */
             actions: ("deploy" | "discard" | "acknowledge")[];
         };
-        OperationDetail: components["schemas"]["ChangeSetOperationDetail"] | components["schemas"]["BatchOperationDetail"] | components["schemas"]["DNSRecordsOperationDetail"];
+        OperationDetail: components["schemas"]["ChangeSetOperationDetail"] | components["schemas"]["BatchOperationDetail"] | components["schemas"]["DNSRecordsOperationDetail"] | components["schemas"]["DeploymentOperationDetail"];
         ResolveRequest: {
             /** @enum {string} */
-            action: "deploy" | "discard" | "acknowledge";
+            action: "deploy" | "discard" | "acknowledge" | "finish" | "put_back";
+        };
+        /** @description A deployment or restore */
+        DeploymentOperationDetail: {
+            id: string;
+            /** @enum {string} */
+            kind: "deployment";
+            /** @enum {string} */
+            status: "running" | "done" | "failed" | "needs_attention" | "cancelled";
+            /**
+             * @description of a change set; empty for the other kinds
+             * @enum {string}
+             */
+            stage: "";
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            finished?: string;
+            /** @description one line about it */
+            title: string;
+            /**
+             * @description why it needs, or needed, attention
+             * @enum {string}
+             */
+            reason?: "not_loaded" | "other_file" | "unreadable" | "helper_silent" | "not_recorded";
+            /**
+             * @description absent when the stored state cannot be read
+             * @enum {string}
+             */
+            mode?: "deploy" | "restore";
+            /** @description the deployment's id, the same as the operation's */
+            deployment: string;
+            /**
+             * @description of the deployment's row; absent when the row is gone
+             * @enum {string}
+             */
+            deployment_status?: "running" | "applied" | "failed" | "restored" | "restore_failed" | "interrupted";
+            /** @description absent when the row is gone */
+            revision?: string;
+            steps: components["schemas"]["OperationStep"][];
+            /** @description secrets masked */
+            problems: string[];
+            backup?: string;
+            actor?: string;
+            via?: string;
+            /** @description what resolve takes now; empty when none */
+            actions: ("finish" | "put_back" | "acknowledge")[];
+            /**
+             * @description the answer that runs; absent otherwise
+             * @enum {string}
+             */
+            answering?: "finish" | "put_back";
         };
     };
     responses: never;

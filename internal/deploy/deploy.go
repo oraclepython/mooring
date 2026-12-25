@@ -66,6 +66,23 @@ type Deployer struct {
 	// OnStep, when set, is told each step as it starts and ends: state is
 	// StepStart, StepOK or StepFailed. It must not block.
 	OnStep func(step, state string)
+	// Mark, when set, stores a mark (MarkInstall, MarkRestore) durably
+	// before the action it names; backup is the backup's name.
+	Mark func(mark, backup string) error
+}
+
+// The marks of an Install, told to Deployer.Mark before the action they name.
+const (
+	MarkInstall = "install" // the live file is about to be replaced
+	MarkRestore = "restore" // the old file is about to be put back
+)
+
+// mark tells Mark, when set.
+func (d *Deployer) mark(mark, backup string) error {
+	if d.Mark == nil {
+		return nil
+	}
+	return d.Mark(mark, backup)
 }
 
 // Step tells OnStep, when set, that step is in state.
@@ -135,11 +152,14 @@ var (
 	ErrDrift = errors.New("deploy: the live file changed since the drift check")
 	// ErrFiles is a file operation in the config or data folder failing.
 	ErrFiles = errors.New("deploy: file operation failed")
+	// ErrMark is a mark that could not be stored: nothing changed.
+	ErrMark = errors.New("deploy: the deployment's progress could not be stored")
 )
 
-// Error is a failed Install. Status is DeploymentFailed for a failure
-// before the live file changed, else DeploymentRestored or
-// DeploymentRestoreFailed. Its text names the failed step and, for a
+// Error is a failed Install, Finish or PutBack. Status is DeploymentFailed
+// for an Install that failed before the live file changed, else
+// DeploymentRestored or DeploymentRestoreFailed; a repair's is
+// DeploymentInterrupted. Its text names the failed step and, for a
 // failed restore, the restore's step too; it never holds a secret.
 type Error struct {
 	// Step is the step that failed.
@@ -211,27 +231,6 @@ func (d *Deployer) LivePath() string { return filepath.Join(d.ConfigDir, d.LiveN
 // is missing, unreadable, too large or empty).
 func (d *Deployer) ReadLive() ([]byte, error) { return live.Read(d.LivePath(), 0) }
 
-// Untouched reports whether an Install of deployment id that started on a
-// live file with the hex SHA-256 liveSHA256 has surely changed nothing: the
-// live file still has that SHA-256 and no backup of id exists yet (the
-// backup precedes the rename, and a restore leaves one too). It is false
-// when either cannot be told, so a caller that must not guess treats it as
-// "the live file may have changed".
-func (d *Deployer) Untouched(id, liveSHA256 string) bool {
-	if len(id) < 8 {
-		return false
-	}
-	b, err := d.ReadLive()
-	if err != nil {
-		return false
-	}
-	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != liveSHA256 {
-		return false
-	}
-	m, err := filepath.Glob(filepath.Join(d.ConfigDir, globEscape(d.LiveName)+".mooring-*-"+idTail(id)))
-	return err == nil && len(m) == 0
-}
-
 // idTail is the last 8 characters of a UUIDv7: its random tail. The first
 // 8 are a near-constant timestamp prefix, so two deployments in one second
 // would share a backup name.
@@ -240,11 +239,6 @@ func idTail(id string) string {
 		return id
 	}
 	return id[len(id)-8:]
-}
-
-// globEscape quotes the glob metacharacters of s.
-func globEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(s)
 }
 
 // Validate is the test step alone (step 3) for the rendering rendered:
@@ -379,7 +373,12 @@ func (d *Deployer) Install(ctx context.Context, req Request) (Result, error) {
 		return r.fail(StepBackup, ErrFiles, err, "")
 	}
 	d.Step(StepBackup, StepOK)
+	merr := d.mark(MarkInstall, backup)
 	d.Step(StepInstall, StepStart)
+	if merr != nil {
+		d.Step(StepInstall, StepFailed)
+		return r.fail(StepInstall, ErrMark, merr, backup)
+	}
 	if renamed, err := r.replace(rendered); err != nil {
 		d.Step(StepInstall, StepFailed)
 		if !renamed {
@@ -537,6 +536,10 @@ func (r *run) restore(ctx context.Context, step string, kind, cause error, backu
 	res := Result{Status: store.DeploymentRestored, Backup: backup, Problems: r.problems("", cause)}
 	e := &Error{Step: step, Status: res.Status, Err: r.masked(kind, cause)}
 	var rerr error
+	if err := r.d.mark(MarkRestore, backup); err != nil && r.d.Log != nil {
+		r.d.Log.Warn("the put-back could not be marked; the old file is put back all the same",
+			"deployment", r.id, "error_type", fmt.Sprintf("%T", err))
+	}
 	r.d.Step(StepRestore, StepStart)
 	defer func() {
 		if rerr != nil {
@@ -703,6 +706,15 @@ func MarkInterrupted(ctx context.Context, st store.Store, log *slog.Logger) (int
 	n := 0
 	for _, d := range list {
 		if d.Status != store.DeploymentRunning {
+			continue
+		}
+		// One with an open operation is decided from what is there.
+		op, err := st.OperationGet(ctx, d.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return n, err
+		}
+		if err == nil && op.Kind == store.OperationDeployment &&
+			(op.Status == store.OperationRunning || op.Status == store.OperationNeedsAttention) {
 			continue
 		}
 		d.Status, d.Finished = store.DeploymentInterrupted, time.Now().UTC()

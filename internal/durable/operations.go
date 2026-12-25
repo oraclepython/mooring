@@ -32,3 +32,12 @@ func (o Operations) CommitOperation(_ context.Context, keyCut time.Time, expectH
 	}
 	return out, nil
 }
+
+// BeginDeployment is Store.DeploymentBegin run as the followed operation op.ID.
+// It returns once that is saved and keeps Begin's promises, ErrTooLate
+// included; it takes no notice of the context.
+func (o Operations) BeginDeployment(_ context.Context, d store.Deployment, op store.Operation) error {
+	return o.Runner.Begin(KindDeployment, op.ID, func(ctx context.Context, tx store.SQLTx) error {
+		return o.Store.DeploymentBeginIn(ctx, tx, d, op)
+	})
+}

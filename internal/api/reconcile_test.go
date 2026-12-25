@@ -244,6 +244,10 @@ func TestReconcileAfterRestoreUnrecorded(t *testing.T) {
 		t.Fatal("the unrecorded restore is not drift")
 	}
 	old, _ := d.srv.store.Draft(context.Background())
+	// The restore waits for an answer; writes are refused until then.
+	if err := d.srv.pipeline.Acknowledge(context.Background(), d.srv.pipeline.Unresolved()); err != nil {
+		t.Fatal(err)
+	}
 	w := d.reconcile(tag2)
 	body(t, w, 201)
 	revs := d.revisions(t)

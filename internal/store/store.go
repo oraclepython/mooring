@@ -129,6 +129,9 @@ const (
 	// OperationChangeSet is the kind of a change set: changes staged and put
 	// live as one operation.
 	OperationChangeSet = "change-set"
+	// OperationDeployment is the kind of a deployment or a restore; its id is
+	// the deployment's.
+	OperationDeployment = "deployment"
 	// OperationRunning marks an operation whose work is not finished.
 	OperationRunning = "running"
 	// OperationDone marks an operation whose work is stored.
@@ -677,6 +680,14 @@ type Store interface {
 	// at or before idleBefore, or created at or before createdBefore. It
 	// returns how many.
 	SessionPrune(ctx context.Context, idleBefore, createdBefore time.Time) (int, error)
+	// DeploymentBegin stores d, whose ID the caller made (a UUIDv7), and op,
+	// whose ID must be d.ID, in one transaction.
+	DeploymentBegin(ctx context.Context, d Deployment, op Operation) error
+	// DeploymentFinish stores e in one transaction and returns the draft after
+	// it (also when it did not move) and the stored notification.
+	// ErrOperationMoved, and nothing stored, when e.Operation's row is in none
+	// of its From; Adopt's and Rollback's errors when e moves the draft.
+	DeploymentFinish(ctx context.Context, e DeploymentEnd) (Draft, *Notification, error)
 	// DeploymentCreate stores d with a new ID and returns it.
 	DeploymentCreate(ctx context.Context, d Deployment) (Deployment, error)
 	// DeploymentUpdate stores d's Status, Backup, Problems and Finished;

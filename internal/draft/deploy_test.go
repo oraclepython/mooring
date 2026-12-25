@@ -436,6 +436,8 @@ func TestDeployInstallPanics(t *testing.T) {
 func TestDeployPanicAfterRenameIsInterrupted(t *testing.T) {
 	f := setupDeploy(t)
 	f.h.RestartErrs = []error{panicErr{}}
+	// dhcpd does not run on the new file, so the question stays.
+	f.h.WaitErrs = []error{errors.New("down")}
 	func() {
 		defer func() {
 			if recover() == nil {
@@ -460,7 +462,7 @@ func TestDeployPanicAfterRenameIsInterrupted(t *testing.T) {
 // cannot be placed before or after the rename, so it is interrupted too.
 func TestDeployPanicAfterBackupIsInterrupted(t *testing.T) {
 	f := setupDeploy(t)
-	f.h.Release = nil
+	f.h.WaitErrs = []error{errors.New("down")}
 	f.d.Helper = panicAfterTest{f.h}
 	func() {
 		defer func() { _ = recover() }()
@@ -502,6 +504,13 @@ func (failAdopt) Adopt(context.Context, string) (store.Draft, error) {
 
 func (failAdopt) AdoptDeployment(context.Context, string, store.Deployment) (store.Draft, error) {
 	return store.Draft{}, errors.New("disk full")
+}
+
+func (f failAdopt) DeploymentFinish(ctx context.Context, e store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	if e.Adopt {
+		return store.Draft{}, nil, errors.New("disk full")
+	}
+	return f.Store.DeploymentFinish(ctx, e)
 }
 
 // profileOnly resets the fixture's draft and applies an edit that only sets
@@ -1065,7 +1074,16 @@ func TestDeployStatusRefused(t *testing.T) {
 		}
 		drop()
 		read := func() ([]byte, error) { return live.Read(f.d.LivePath(), 0) }
-		if _, err := f.p.Adopt(t.Context(), f.tag, read); err != nil {
+		_, err = f.p.Adopt(t.Context(), f.tag, read)
+		u, ok := errors.AsType[*UnresolvedError](err)
+		if !ok {
+			t.Fatalf("adopt: %v", err)
+		}
+		run, err := f.p.BeginAnswer(t.Context(), u.ID, AnswerFinish, f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := run.Wait(); err != nil {
 			t.Fatal(err)
 		}
 		if d := head(t, f.st); d.BaseID != d.HeadID || len(d.Changes) != 0 {

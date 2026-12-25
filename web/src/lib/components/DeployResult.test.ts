@@ -22,3 +22,8 @@ it('a failed step shows title and step', () => {
 	expect(screen.getByText('Failed at step test')).toBeInTheDocument();
 	expect(screen.queryByText(/Differences between/)).toBeNull();
 });
+
+it('a refusal or an end that waits for an answer links to the question', () => {
+	render(DeployResult, { problem: { status: 409, title: 'deployment_unresolved', operation: 'd 1' } });
+	expect(screen.getByRole('link', { name: 'Open the question' })).toHaveAttribute('href', '/operations/activity/d%201');
+});

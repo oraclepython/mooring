@@ -342,6 +342,7 @@ type Server struct {
 	streams            streamSet   // open event streams by session (leg 19)
 	mux                *http.ServeMux
 	routes             []string
+	open               openDeployments
 	opStore            OperationStore // nil: the store itself (SetOperations)
 	dnsOps             dnsOperations
 	changes            changeSets
@@ -505,6 +506,12 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 		p.OnApplied(s.dnsApplied)
 		p.OnApplied(s.lifecycleApplied)
 		p.OnDeployEnd(s.retentionAfter)
+		s.hookDeployments(p)
+		p.OnDeployEnd(func(kind string) {
+			if kind == draft.KindRestart {
+				s.LookAgain()
+			}
+		})
 	}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {

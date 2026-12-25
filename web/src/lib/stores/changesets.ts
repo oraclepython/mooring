@@ -1,9 +1,12 @@
 import { writable } from 'svelte/store';
 import { api } from '../api/client';
+import type { components } from '../api/schema';
 import { onOpen, onOperationEvent } from './drift';
 
-/** The change sets that wait for an answer: how many, and the newest one's id ('' when none). */
-export const waiting = writable({ total: 0, id: '' });
+type Kind = components['schemas']['OperationItem']['kind'];
+
+/** The operations that wait for an answer: how many, and the id and kind of the one to name: a deployment first, else the newest ('' when none). */
+export const waiting = writable<{ total: number; id: string; kind: Kind | '' }>({ total: 0, id: '', kind: '' });
 
 /** Numbers the reads; an answer older than the latest is dropped. */
 let seq = 0;
@@ -11,9 +14,10 @@ let seq = 0;
 async function refresh(): Promise<void> {
 	const mine = ++seq;
 	try {
-		const { data } = await api.GET('/v1/operations', { params: { query: { kind: 'change-set', status: 'needs_attention' } } });
+		const { data } = await api.GET('/v1/operations', { params: { query: { status: 'needs_attention' } } });
 		if (mine !== seq || !data) return;
-		waiting.set({ total: data.page.total ?? 0, id: data.operations[0]?.id ?? '' });
+		const first = data.operations.find((o) => o.kind === 'deployment') ?? data.operations[0];
+		waiting.set({ total: data.page.total ?? 0, id: first?.id ?? '', kind: first?.kind ?? '' });
 	} catch {
 		// the band stays as it was; the next event or reconnect reads again
 	}
@@ -28,6 +32,6 @@ export function startChangeSets(): () => void {
 		offOpen();
 		offEvent();
 		seq++;
-		waiting.set({ total: 0, id: '' });
+		waiting.set({ total: 0, id: '', kind: '' });
 	};
 }

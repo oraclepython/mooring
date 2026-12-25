@@ -51,8 +51,9 @@ const (
 
 // The kinds of followed operation: the names of their workflows.
 const (
-	KindHostDNS   = "host-dns"
-	KindChangeSet = "change-set"
+	KindHostDNS    = "host-dns"
+	KindChangeSet  = "change-set"
+	KindDeployment = "deployment"
 )
 
 // ErrTooLate is Do's error when the save could not begin in time: nothing was
@@ -200,7 +201,7 @@ func (r *Runner) launch(db *sql.DB) error {
 	dbos.RegisterWorkflow(r.dbos, r.operation, dbos.WithWorkflowName(operationName))
 	// DBOS tells workflows apart by their function's name, so each kind has a
 	// method of its own.
-	for kind, wf := range map[string]dbos.Workflow[string, bool]{KindHostDNS: r.hostDNS, KindChangeSet: r.changeSet} {
+	for kind, wf := range map[string]dbos.Workflow[string, bool]{KindHostDNS: r.hostDNS, KindChangeSet: r.changeSet, KindDeployment: r.deployment} {
 		if f := r.follow[kind]; f.Ready == nil || f.Wait == nil || f.Close == nil {
 			continue
 		}

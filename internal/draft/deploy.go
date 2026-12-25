@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
@@ -74,17 +77,28 @@ const (
 //     deploy.ErrDrift if the live file changed since the drift check;
 //  3. under the lock again, on success: the head becomes the base, the
 //     draft is emptied and the row is set applied, in one transaction
-//     (Store.AdoptDeployment); when the head renders exactly like the base
+//     (Store.DeploymentFinish); when the head renders exactly like the base
 //     (only site-profile data changed) the deployment is record-only: no
 //     file written, no dhcpd -t, no restart, the row is applied with
 //     RecordOnly; a failure there is ErrNotAdopted, the row is returned
 //     applied and saved on its own. On failure the draft is kept.
 //
+// The row is created together with the deployment's operation (kind
+// store.OperationDeployment, the same id), whose DeployState follows the
+// run: the two marks before the actions they name, and each step. The end
+// is one transaction (Store.DeploymentFinish): row, draft, the history
+// entries of p.Entries and the operation, done when applied and failed
+// otherwise. A row left interrupted, and an applied one whose end cannot be
+// stored, leave the operation running; the run's goroutine then decides it
+// as EndDeployment would, before Wait returns.
+//
 // The row is saved at the end of every path after it was created (by step
 // 3 when that succeeds), with the status, backup and secret-masked
 // problems, and returned with Install's *deploy.Error, if any; when that
-// save fails, the error also wraps ErrRowNotRecorded. A panic in Install is recorded as
-// DeploymentFailed with the panic in the problems, then re-raised. Once
+// save fails, the error also wraps ErrRowNotRecorded. A panic in Install is
+// recorded with the panic in the problems, as DeploymentFailed when no mark
+// was stored and as DeploymentInterrupted, then decided, otherwise; it is
+// then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
 func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
 	r, err := p.BeginDeploy(ctx, ifMatch, d)
@@ -100,7 +114,11 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // own goroutine; Run.Wait returns what Deploy would have.
 func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
-		return nil, ErrDeploymentRunning
+		return nil, p.busyErr()
+	}
+	if err := p.unresolvedErr(); err != nil {
+		p.endDeploy(KindExclusive)
+		return nil, err
 	}
 	started := false // the goroutine owns the flag once started
 	defer func() {
@@ -113,22 +131,8 @@ func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.De
 	if err != nil {
 		return nil, err
 	}
-	finish := func(ctx context.Context, row *store.Deployment) error {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		done := appliedRow(*row)
-		nd, err := p.Store.AdoptDeployment(ctx, row.RevisionID, done)
-		if err != nil {
-			// dhcpd serves the new file; only the draft's record lags.
-			row.Problems = append(row.Problems, "the draft could not be emptied onto the deployed revision")
-			return fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
-		}
-		*row = done
-		p.retain(nd)
-		return nil
-	}
 	started = true
-	return p.goInstall(ctx, d, pr, finish), nil
+	return p.goInstall(ctx, d, pr), nil
 }
 
 // Restore returns to the state deployment id installed (architecture
@@ -187,7 +191,11 @@ type restoreTarget func(context.Context) (revID, what string, err error)
 // beginRestore is the body of BeginRestore and BeginRestoreRevision.
 func (p *Pipeline) beginRestore(ctx context.Context, ifMatch string, target restoreTarget, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
-		return nil, ErrDeploymentRunning
+		return nil, p.busyErr()
+	}
+	if err := p.unresolvedErr(); err != nil {
+		p.endDeploy(KindExclusive)
+		return nil, err
 	}
 	started := false // the goroutine owns the flag once started
 	defer func() {
@@ -200,25 +208,8 @@ func (p *Pipeline) beginRestore(ctx context.Context, ifMatch string, target rest
 	if err != nil {
 		return nil, err
 	}
-	finish := func(ctx context.Context, row *store.Deployment) error {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		rb := store.Revision{Model: pr.model, ModelVersion: model.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
-			Summary: "restore of " + pr.what}
-		done := appliedRow(*row)
-		nr, err := p.Store.RollbackDeployment(ctx, pr.expectHead, rb, done)
-		if err != nil {
-			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
-			return fmt.Errorf("%w: deployment %s: %w", ErrRollbackNotRecorded, row.ID, err)
-		}
-		// Rollback made nr both base and head: no read of the draft
-		// that could fail after the restore was recorded.
-		*row = done
-		p.retain(store.Draft{BaseID: nr.ID, HeadID: nr.ID})
-		return nil
-	}
 	started = true
-	return p.goInstall(ctx, d, pr, finish), nil
+	return p.goInstall(ctx, d, pr), nil
 }
 
 // Run is a deployment, restore or restart started by Begin*: Row is the
@@ -257,17 +248,17 @@ func (r *Run) WaitRestart() (RestartResult, error) {
 	return r.rr, r.err
 }
 
-// goInstall runs install on its own goroutine and ends the deploying flag
-// after it, a panic included.
-func (p *Pipeline) goInstall(ctx context.Context, d *deploy.Deployer, pr prepared,
-	finish func(context.Context, *store.Deployment) error) *Run {
-	r := &Run{Row: pr.row, done: make(chan struct{})}
+// goInstall runs install on its own goroutine; endRun follows it, a panic
+// included.
+func (p *Pipeline) goInstall(ctx context.Context, d *deploy.Deployer, pr prepared) *Run {
+	r := &Run{Row: pr.row, done: pr.done}
 	ctx = context.WithoutCancel(ctx)
+	rec := &deployRun{ctx: ctx, store: p.Store, log: p.log(), id: pr.row.ID, state: pr.state}
 	go func() {
 		defer close(r.done)
-		defer p.endDeploy(KindDeployment)
+		defer p.endRun(ctx, d, rec)
 		defer func() { r.pv = recover() }()
-		r.out, r.err = p.install(ctx, d, pr, finish)
+		r.out, r.err = p.install(ctx, d, pr, rec)
 	}()
 	return r
 }
@@ -280,17 +271,33 @@ func appliedRow(row store.Deployment) store.Deployment {
 }
 
 // install runs d.Install for the prepared deployment and finishes it: it
-// calls finish on success (under no lock), updates the row at the end of
-// every path where finish did not save it and re-raises a panic after recording it. See Deploy.
-func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
-	finish func(context.Context, *store.Deployment) error) (out store.Deployment, derr error) {
+// calls finish on success, saves the row and ends the operation at the end of
+// every path where finish did not and re-raises a panic after recording it.
+// See Deploy.
+func (p *Pipeline) install(ctx context.Context, caller *deploy.Deployer, pr prepared, rec *deployRun) (out store.Deployment, derr error) {
 	row := pr.row
 	ctx = context.WithoutCancel(ctx)
+	// The caller's Deployer with the operation's progress added.
+	d := new(*caller)
+	d.Mark = func(mark, backup string) error {
+		if err := rec.mark(mark, backup); err != nil {
+			return err
+		}
+		if caller.Mark != nil {
+			return caller.Mark(mark, backup)
+		}
+		return nil
+	}
+	d.OnStep = func(step, state string) {
+		rec.step(step, state)
+		caller.Step(step, state)
+	}
+	historyStored := false
 	defer func() {
 		v := recover()
 		if v != nil && (row.Status == store.DeploymentRunning || row.Status == "") {
 			row.Status = store.DeploymentFailed
-			if !d.Untouched(row.ID, pr.liveSHA) {
+			if rec.marked() {
 				// The new file may be live: say so, never "failed".
 				row.Status = store.DeploymentInterrupted
 				if d.Log != nil {
@@ -303,17 +310,15 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 		// A finish that succeeded has saved the row with the base.
 		if row.Finished.IsZero() {
 			row.Finished = time.Now().UTC()
-			if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
+			if err := p.saveEnd(ctx, row, rec); err != nil {
 				derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
 			}
 		}
-		if v == nil && row.Status == store.DeploymentApplied {
-			actor, via := ActorOf(ctx)
-			a := Applied{Before: pr.before, After: pr.after, DeploymentID: row.ID, RevisionID: row.RevisionID,
-				Cause: pr.cause, Actor: actor, Via: via}
-			if _, reasons, ok := automaticOf(ctx); ok && pr.cause == CauseLifecycle {
-				a.Automatic, a.Reasons = true, reasons
-			}
+		// With its operation still open it is not recorded: what ends it later
+		// (decide) runs the hooks.
+		if v == nil && row.Status == store.DeploymentApplied && rec.isClosed() {
+			a := appliedOf(row, pr)
+			a.HistoryStored = historyStored
 			if p.runApplied(ctx, a, pr.secrets) {
 				row.Problems = append(row.Problems, HistoryProblem)
 				if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
@@ -326,6 +331,10 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 			panic(v)
 		}
 	}()
+	finish := func(ctx context.Context, row *store.Deployment) (err error) {
+		historyStored, err = p.finish(ctx, row, pr, rec)
+		return err
+	}
 	if pr.recordOnly {
 		row.Status = store.DeploymentApplied
 		return row, p.record(ctx, d, &row, finish)
@@ -352,6 +361,106 @@ func (p *Pipeline) record(ctx context.Context, d *deploy.Deployer, row *store.De
 		d.Step(deploy.StepRecord, deploy.StepOK)
 	}
 	return err
+}
+
+// appliedOf describes the applied deployment row to Entries and the hooks.
+func appliedOf(row store.Deployment, pr prepared) Applied {
+	st := pr.state
+	return Applied{Before: pr.before, After: pr.after, DeploymentID: row.ID, RevisionID: row.RevisionID,
+		Cause: st.Cause, Actor: st.Actor, Via: st.Via, Automatic: st.Automatic, Reasons: st.Reasons}
+}
+
+// entries calls p.Entries without a lock and reports whether it succeeded; a
+// failure or a panic is logged, and the history hooks do their work instead.
+func (p *Pipeline) entries(a Applied, secrets []string) (out []store.HistoryEntry, ok bool) {
+	if p.Entries == nil {
+		return nil, false
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			p.log().Warn("change history entries not built", "deployment", a.DeploymentID,
+				"err", deploy.Mask(fmt.Sprintf("panic: %v", v), secrets))
+			out, ok = nil, false
+		}
+	}()
+	es, err := p.Entries(a)
+	if err != nil {
+		p.log().Warn("change history entries not built", "deployment", a.DeploymentID, "err", deploy.Mask(err.Error(), secrets))
+		return nil, false
+	}
+	return es, true
+}
+
+// finish is the record step of a successful install: row applied, the draft
+// moved, the history entries and the operation done, in one transaction. It
+// reports whether the entries were stored with them. When the transaction
+// fails with entries, it is tried once more without them.
+func (p *Pipeline) finish(ctx context.Context, row *store.Deployment, pr prepared, rec *deployRun) (bool, error) {
+	entries, stored := p.entries(appliedOf(*row, pr), pr.secrets)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	done := appliedRow(*row)
+	e := store.DeploymentEnd{Row: done, ExpectHead: pr.state.ExpectHead, History: entries}
+	restore := pr.state.Mode == modeRestore
+	if restore {
+		e.Rollback = &store.Revision{Model: pr.model, ModelVersion: model.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
+			Summary: "restore of " + pr.state.What}
+	} else {
+		e.Adopt = true
+	}
+	var dr store.Draft
+	op, err := rec.end(done, true)
+	if err == nil {
+		e.Operation = op
+		dr, _, err = p.Store.DeploymentFinish(ctx, e)
+		if err != nil && len(entries) > 0 {
+			p.log().Warn("change history not stored with the deployment", "deployment", row.ID,
+				"err", deploy.Mask(err.Error(), pr.secrets))
+			e.History, stored = nil, false
+			dr, _, err = p.Store.DeploymentFinish(ctx, e)
+		}
+	}
+	if err != nil {
+		// dhcpd serves the new file; only the draft's record lags.
+		if restore {
+			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
+			return false, fmt.Errorf("%w: deployment %s: %w", ErrRollbackNotRecorded, row.ID, err)
+		}
+		row.Problems = append(row.Problems, "the draft could not be emptied onto the deployed revision")
+		return false, fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
+	}
+	rec.close()
+	*row = done
+	p.retain(dr)
+	return stored, nil
+}
+
+// saveEnd saves a row that finish did not: a failed or restored one with the
+// end of its operation. An applied row whose end could not be stored, and an
+// interrupted one, are saved on their own and the operation stays running;
+// so does a failed one when the transaction fails.
+func (p *Pipeline) saveEnd(ctx context.Context, row store.Deployment, rec *deployRun) error {
+	if row.Status != store.DeploymentApplied && row.Status != store.DeploymentInterrupted {
+		op, err := rec.end(row, false)
+		if err == nil {
+			_, _, err = p.Store.DeploymentFinish(ctx, store.DeploymentEnd{Row: row, Operation: op})
+		}
+		if err == nil {
+			rec.close()
+			return nil
+		}
+		p.log().Warn("the deployment's operation could not be ended", "deployment", row.ID,
+			"error_type", fmt.Sprintf("%T", err))
+	}
+	return p.Store.DeploymentUpdate(ctx, row)
+}
+
+// log is p.Log or slog.Default().
+func (p *Pipeline) log() *slog.Logger {
+	if p.Log != nil {
+		return p.Log
+	}
+	return slog.Default()
 }
 
 // RestartResult is how Restart ended.
@@ -390,8 +499,8 @@ func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResu
 // KindRestart and runs the restart on its own goroutine, reporting through
 // d.Step; Run.WaitRestart returns what Restart would have.
 func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, error) {
-	if !p.deploying.CompareAndSwap(false, true) {
-		return nil, ErrDeploymentRunning
+	if err := p.afterLook(ctx, p.claimFree); err != nil {
+		return nil, err
 	}
 	started := false // the goroutine owns the flag once started
 	defer func() {
@@ -528,7 +637,9 @@ func (p *Pipeline) baseChanged(reason string) {
 // the registered hooks.
 func (p *Pipeline) endDeploy(kind string) {
 	p.restarting.Store(false)
+	p.held.Store(false)
 	p.deploying.Store(false)
+	p.wake()
 	p.baseChanged(kind)
 }
 
@@ -536,8 +647,9 @@ func (p *Pipeline) endDeploy(kind string) {
 // it to stand in for a running deployment.
 func (p *Pipeline) SetDeployingForTest(v bool) { p.deploying.Store(v) }
 
-// Deploying reports whether a Deploy, Restore, restart or Exclusive is
-// running: Apply, Reset, Adopt and Reconcile refuse with
+// Deploying reports whether a Deploy, Restore, restart, answer, look or
+// Exclusive is running, or an undecided deployment of an earlier process
+// holds the flag: Apply, Reset, Adopt and Reconcile refuse with
 // ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 
@@ -545,14 +657,14 @@ func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 func (p *Pipeline) Restarting() bool { return p.restarting.Load() }
 
 // ErrRowNotRecorded means the deployment's row could not be updated at the
-// end: the store keeps it running until the next start marks it
-// interrupted, whatever the deployment did. When only the later update that
+// end: its operation stays running and is decided from what is there (see
+// EndDeployment). When only the later update that
 // adds HistoryProblem fails, the row stays as saved, without that line. It
 // is joined to the deployment's own error, if any.
 var ErrRowNotRecorded = errors.New("draft: the deployment's row could not be updated")
 
 // ErrNotAdopted means a deployment was applied (dhcpd serves the new
-// file) but Store.AdoptDeployment failed, so the draft still shows it as
+// file) but Store.DeploymentFinish failed, so the draft still shows it as
 // pending; the row is then saved on its own.
 var ErrNotAdopted = errors.New("draft: deployment applied, but the draft was not adopted")
 
@@ -568,16 +680,15 @@ type prepared struct {
 	rendered []byte
 	liveSHA  string
 	secrets  []string
-	// Restore only: the revision restored, the head the draft must still
-	// have, and what the rollback revision's summary names.
+	// The target revision; a restore copies its rendering's hash.
 	rev        store.Revision
 	model      []byte // the restored model as a current-version document
 	recordOnly bool   // the target renders like the base: nothing is installed
-	// The models before and after, and why (CauseDeploy or CauseRestore).
+	// The models before and after.
 	before, after *model.Model
-	cause         string
-	expectHead    string
-	what          string
+	// The operation's state as it began: mode, cause, actor and the rest.
+	state DeployState
+	done  chan struct{} // closed when the run is over
 }
 
 // prepareDeploy is Deploy's step 1, under the pipeline's lock.
@@ -605,12 +716,11 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	if err != nil {
 		return prepared{}, err
 	}
-	pr, err := p.begin(ctx, d, base, head, dr.BaseID, dr.HeadID)
-	pr.cause = CauseDeploy
+	st := DeployState{Mode: modeDeploy, Cause: CauseDeploy, Base: dr.BaseID, ExpectHead: dr.HeadID}
 	if cause, _, ok := automaticOf(ctx); ok {
-		pr.cause = cause
+		st.Cause = cause
 	}
-	return pr, err
+	return p.begin(ctx, d, base, head, dr.HeadID, st)
 }
 
 // deploymentTarget is Restore's lookup: the applied deployment id, or the
@@ -706,22 +816,22 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch string, lookup re
 	if err != nil {
 		return prepared{}, fmt.Errorf("draft: encode revision %s: %w", revID, err)
 	}
-	pr, err := p.begin(ctx, d, base, target, dr.BaseID, revID)
+	pr, err := p.begin(ctx, d, base, target, revID,
+		DeployState{Mode: modeRestore, Cause: CauseRestore, Base: dr.BaseID, ExpectHead: dr.HeadID, What: what})
 	if err != nil {
 		return prepared{}, err
 	}
 	pr.model = mj
-	pr.cause = CauseRestore
-	pr.expectHead, pr.what = dr.HeadID, what
 	return pr, nil
 }
 
 // begin is the part of both preparations after the preconditions: the
 // drift check of the live file against the base (live.SemanticallyEqual),
 // the render of target (revision targetID) and its stored hash, and the
-// running row; when target's stored hash equals the base revision's (baseID)
-// the row is RecordOnly and the result's recordOnly is set.
-func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *snapshot, baseID, targetID string) (prepared, error) {
+// running row with its operation, begun from st; when target's stored hash
+// equals the base revision's (st.Base) the row is RecordOnly and the
+// result's recordOnly is set. Beginning is its last act.
+func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *snapshot, targetID string, st DeployState) (prepared, error) {
 	b, err := d.ReadLive()
 	if err != nil {
 		return prepared{}, err
@@ -742,21 +852,47 @@ func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *
 	if hex.EncodeToString(sum[:]) != rev.RenderedSHA256 {
 		return prepared{}, fmt.Errorf("draft: the rendering of revision %s differs from its stored rendered_sha256", targetID)
 	}
-	baseRev, err := p.Store.Revision(ctx, baseID)
+	baseRev, err := p.Store.Revision(ctx, st.Base)
 	if err != nil {
 		return prepared{}, err
 	}
 	recordOnly := rev.RenderedSHA256 != "" && rev.RenderedSHA256 == baseRev.RenderedSHA256
-	row, err := p.Store.DeploymentCreate(ctx, store.Deployment{RevisionID: targetID, Status: store.DeploymentRunning,
-		RenderedSHA256: rev.RenderedSHA256, RecordOnly: recordOnly, Started: time.Now().UTC()})
-	if err != nil {
-		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
-	}
 	ls := sha256.Sum256(b)
 	secrets := slices.Collect(maps.Values(live.KeySecrets(base.model)))
 	secrets = append(secrets, slices.Collect(maps.Values(live.KeySecrets(target.model)))...)
-	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev, recordOnly: recordOnly,
-		before: base.model, after: target.model}, nil
+	st.Actor, st.Via = ActorOf(ctx)
+	if _, reasons, ok := automaticOf(ctx); ok && st.Cause == CauseLifecycle {
+		st.Automatic, st.Reasons = true, reasons
+	}
+	st.OldSHA256, st.NewSHA256, st.RecordOnly = hex.EncodeToString(ls[:]), rev.RenderedSHA256, recordOnly
+	st.Steps = []DeployStep{}
+	result, err := json.Marshal(st)
+	if err != nil {
+		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
+	}
+	row := store.Deployment{ID: uuid.NewV7().String(), RevisionID: targetID, Status: store.DeploymentRunning,
+		RenderedSHA256: rev.RenderedSHA256, RecordOnly: recordOnly, Started: time.Now().UTC()}
+	op := store.Operation{ID: row.ID, Kind: store.OperationDeployment, Status: store.OperationRunning,
+		Subject: targetID, Result: result, CreatedAt: row.Started}
+	beginOp := p.Store.DeploymentBegin
+	if p.Ops != nil {
+		beginOp = p.Ops.BeginDeployment
+	}
+	// Before the operation exists, so that EndDeployment waits for this run.
+	done := p.addRun(row.ID)
+	stored := false
+	defer func() {
+		if !stored {
+			p.dropRun(row.ID)
+			close(done)
+		}
+	}()
+	if err := beginOp(ctx, row, op); err != nil {
+		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
+	}
+	stored = true
+	return prepared{row: row, rendered: rendered, liveSHA: st.OldSHA256, secrets: secrets, rev: rev, recordOnly: recordOnly,
+		before: base.model, after: target.model, state: st, done: done}, nil
 }
 
 // maskedErr keeps err's chain (errors.Is, errors.As) with a masked text.

@@ -63,15 +63,22 @@ func stamp(es []store.HistoryEntry, f func(*store.HistoryEntry)) error {
 	return nil
 }
 
-// recordHistory is the pipeline's OnApplied hook: it computes the entries
-// from a.Before to a.After and stores them in one transaction.
+// recordHistory is the pipeline's OnApplied hook: it stores the entries from
+// a.Before to a.After in one transaction.
 func (s *Server) recordHistory(ctx context.Context, a draft.Applied) error {
-	es, err := computeEntries(a.Before, a.After)
-	if err != nil {
+	es, err := s.historyEntries(a)
+	if err != nil || len(es) == 0 {
 		return err
 	}
-	if len(es) == 0 {
-		return nil
+	return s.store.RecordHistory(ctx, es)
+}
+
+// historyEntries are the entries from a.Before to a.After (the pipeline's
+// Entries).
+func (s *Server) historyEntries(a draft.Applied) ([]store.HistoryEntry, error) {
+	es, err := computeEntries(a.Before, a.After)
+	if err != nil || len(es) == 0 {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	if err := stamp(es, func(e *store.HistoryEntry) {
@@ -83,15 +90,18 @@ func (s *Server) recordHistory(ctx context.Context, a draft.Applied) error {
 			}
 		}
 	}); err != nil {
-		return err
+		return nil, err
 	}
-	return s.store.RecordHistory(ctx, es)
+	return es, nil
 }
 
 // historyHook is the OnApplied hook: recordHistory, plus a hook-failed gap
 // when it fails or panics (leg 21, B-150). The error is still returned, so
 // the deployment keeps its problem line.
 func (s *Server) historyHook(ctx context.Context, a draft.Applied) (err error) {
+	if a.HistoryStored {
+		return nil
+	}
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("panic in history hook: %v", v)
@@ -270,6 +280,14 @@ func (s *Server) HistoryCheckUnrecorded(ctx context.Context) error {
 	}
 	for _, d := range deps {
 		if d.Status != store.DeploymentApplied || !d.Finished.After(newest) {
+			continue
+		}
+		// An open one is still to be recorded.
+		_, _, open, err := s.deploymentOp(ctx, d.ID)
+		if err != nil {
+			return fmt.Errorf("history check: %w", err)
+		}
+		if open {
 			continue
 		}
 		if err := s.checkUnrecorded(ctx, d.ID, "", store.HistoryQuery{DeploymentID: d.ID}, store.HistoryGap{

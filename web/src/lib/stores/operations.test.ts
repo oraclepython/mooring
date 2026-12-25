@@ -153,3 +153,45 @@ it("an answer that comes after its console was closed is dropped", async () => {
   await load;
   expect(get(operation)).toBeNull();
 });
+
+const stored = [{ step: "restart", state: "failed", at: "2026-12-25T10:00:00Z" }];
+
+it.each(["interrupted", "running"])(
+  "after a restart of the API an unresolved deployment (row %s) shows its stored steps and the question",
+  async (status) => {
+    GET.mockImplementation(async (path: string) =>
+      path === "/v1/deployments/{id}"
+        ? { data: { id: "u1", status, operation: "u1", steps: stored, problems: ["dhcpd does not run"] } }
+        : { data: { id: "u1", status: "needs_attention" } },
+    );
+    operation.set({ id: "u1", kind: "deployment", steps: [] });
+    await loadOperation("u1", "deployment");
+    expect(get(operation)?.steps).toEqual(stored);
+    expect(get(operation)?.result).toEqual({
+      http_status: 409,
+      body: {
+        title: "This deployment waits for your answer",
+        operation: "u1",
+        problems: ["dhcpd does not run"],
+      },
+    });
+  },
+);
+
+it("an open deployment that only runs has no result yet", async () => {
+  GET.mockImplementation(async (path: string) =>
+    path === "/v1/deployments/{id}"
+      ? { data: { id: "u2", status: "running", operation: "u2", steps: stored } }
+      : { data: { id: "u2", status: "running" } },
+  );
+  operation.set({ id: "u2", kind: "deployment", steps: [] });
+  await loadOperation("u2", "deployment");
+  expect(get(operation)?.result).toBeUndefined();
+});
+
+it("an ended deployment with stored steps and no result shows its row as the result", async () => {
+  GET.mockResolvedValue({ data: { id: "u3", status: "applied", steps: stored } });
+  operation.set({ id: "u3", kind: "deployment", steps: [] });
+  await loadOperation("u3", "deployment");
+  expect(get(operation)?.result?.http_status).toBe(201);
+});

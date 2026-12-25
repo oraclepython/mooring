@@ -149,15 +149,30 @@ type Pipeline struct {
 	// nil: no site profile.
 	Profile profile.Profile
 	// Log logs history failures; nil uses slog.Default().
-	Log         *slog.Logger
+	Log *slog.Logger
+	// Ops begins a deployment's row and operation; nil uses
+	// Store.DeploymentBegin.
+	Ops interface {
+		BeginDeployment(context.Context, store.Deployment, store.Operation) error
+	}
+	// Entries builds the history entries stored with an applied deployment's
+	// end; nil: none. It is called without the pipeline's lock.
+	Entries     func(Applied) ([]store.HistoryEntry, error)
 	mu          sync.Mutex
 	hookMu      sync.Mutex                             // guards applied (runApplied runs under mu in a reconcile)
 	deployEnd   []func(string)                         // OnDeployEnd hooks
 	deployStart []func(string)                         // OnDeployStart hooks
 	applied     []func(context.Context, Applied) error // OnApplied hooks
 	deploying   atomic.Bool                            // a Deploy, Restore or restart is running
+	held        atomic.Bool                            // deploying is only held for an undecided deployment
+	open        openState                              // deployments that have not ended
 	restarting  atomic.Bool                            // the running operation is a restart
 	snaps       map[string]*snapshot                   // decoded revisions by ID
+	// Attention makes the notification of a deployment that needs attention;
+	// nil: none. Told is called after the commit of every change of an
+	// operation's status that deciding or an answer makes.
+	Attention func(row store.Deployment, st DeployState) *store.Notification
+	Told      func(id, status string, n *store.Notification)
 }
 
 // analyze runs the core semantic checks and the site profile's: core is
@@ -214,7 +229,10 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
-		return Result{}, ErrDeploymentRunning
+		return Result{}, p.busyErr()
+	}
+	if err := p.unresolvedErr(); err != nil {
+		return Result{}, err
 	}
 	pr, err := p.check(ctx, ifMatch, desc, edit)
 	if err != nil {
@@ -506,7 +524,10 @@ func (p *Pipeline) Adopt(ctx context.Context, ifMatch string, read func() ([]byt
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
-		return Result{}, ErrDeploymentRunning
+		return Result{}, p.busyErr()
+	}
+	if err := p.unresolvedErr(); err != nil {
+		return Result{}, err
 	}
 	if ifMatch == "" {
 		return Result{}, ErrNoPrecondition

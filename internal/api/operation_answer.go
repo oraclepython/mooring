@@ -1,7 +1,8 @@
 package api
 
-// Operations are listed and read, and a change set that needs attention is
-// answered by a person or closed when the draft has moved past it.
+// Operations are listed and read, a change set that needs attention is
+// answered by a person or closed when the draft has moved past it, and an
+// answer to a deployment is handed on (deployment_answer.go).
 
 import (
 	"context"
@@ -31,7 +32,8 @@ const (
 	reasonDiscardedOtherwise = "discarded_otherwise"
 )
 
-// The answers to a change set that needs attention.
+// The answers to a change set that needs attention. acknowledge is also one of
+// a deployment's (draft.AnswerAcknowledge).
 const (
 	answerDeploy      = "deploy"
 	answerDiscard     = "discard"
@@ -89,6 +91,14 @@ func itemOfOperation(op store.Operation) operationItem {
 		it.Title = steps("Batch", r.storedBatch)
 	case store.OperationChangeSet:
 		it.Title, it.Stage, it.Reason = steps("Change set", r.Answer.storedBatch), r.Stage, r.Reason
+	case store.OperationDeployment:
+		it.Title = "Deployment"
+		if st, err := draft.StateOfDeployment(op); err == nil {
+			it.Reason = st.Reason
+			if st.Mode == "restore" {
+				it.Title = "Restore of " + st.What
+			}
+		}
 	case store.OperationDNSRecords:
 		it.Title = "DNS records"
 		switch r.Action {
@@ -117,8 +127,9 @@ func (s *Server) handleOperations(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	kind, status := q.Get("kind"), q.Get("status")
-	if q.Has("kind") && !slices.Contains([]string{store.OperationBatch, store.OperationDNSRecords, store.OperationChangeSet}, kind) {
-		s.fail(w, r, invalidQuery("kind", "kind must be batch, dns-records or change-set"))
+	if q.Has("kind") && !slices.Contains([]string{store.OperationBatch, store.OperationDNSRecords, store.OperationChangeSet,
+		store.OperationDeployment}, kind) {
+		s.fail(w, r, invalidQuery("kind", "kind must be batch, dns-records, change-set or deployment"))
 		return
 	}
 	if q.Has("status") && !slices.Contains([]string{store.OperationRunning, store.OperationDone, store.OperationFailed,
@@ -184,6 +195,8 @@ func (s *Server) operationDetail(ctx context.Context, op store.Operation) (any, 
 		return changeSetDetail{changeSetView: v, Title: item.Title, Actions: actionsOf(op.Status, v.Reason)}, nil
 	case store.OperationDNSRecords:
 		return s.dnsRecordsDetail(ctx, op, item)
+	case store.OperationDeployment:
+		return s.deploymentDetail(ctx, op, item)
 	}
 	return batchDetail{operationItem: item, Answer: stdjson.RawMessage(op.Result)}, nil
 }
@@ -272,17 +285,17 @@ func readAnswer(r *http.Request) (string, error) {
 	}
 	if err := decodeStrict(raw, &req); err != nil {
 		return "", &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "body",
-			Code: "invalid_body", Message: `the body must be {"action": "deploy", "discard" or "acknowledge"}`}}}
+			Code: "invalid_body", Message: `the body must be {"action": "deploy", "discard", "acknowledge", "finish" or "put_back"}`}}}
 	}
-	if !slices.Contains([]string{answerDeploy, answerDiscard, answerAcknowledge}, req.Action) {
-		return "", invalidQuery("action", "action must be deploy, discard or acknowledge")
+	if !slices.Contains([]string{answerDeploy, answerDiscard, answerAcknowledge, draft.AnswerFinish, draft.AnswerPutBack}, req.Action) {
+		return "", invalidQuery("action", "action must be deploy, discard, acknowledge, finish or put_back")
 	}
 	return req.Action, nil
 }
 
 // handleResolveOperation is POST /v1/operations/{id}/resolve: a person's
-// answer to a change set that needs attention. It takes no If-Match, as the
-// operation names its revision.
+// answer to a change set or a deployment that needs attention. It takes no
+// If-Match, as the operation names its revision.
 func (s *Server) handleResolveOperation(w http.ResponseWriter, r *http.Request) {
 	action, err := readAnswer(r)
 	if err != nil {
@@ -294,6 +307,10 @@ func (s *Server) handleResolveOperation(w http.ResponseWriter, r *http.Request) 
 	defer s.changes.answering.Unlock()
 	op, ok := s.operationOrFail(w, r)
 	if !ok {
+		return
+	}
+	if op.Kind == store.OperationDeployment && op.Status == store.OperationNeedsAttention {
+		s.resolveDeployment(w, r, op, action)
 		return
 	}
 	var st changeSetState
@@ -309,8 +326,7 @@ func (s *Server) handleResolveOperation(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, errOperationNotOpen)
 		return
 	case !slices.Contains(actions, action):
-		s.fail(w, r, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "action_not_possible",
-			Message: "the operation does not take this answer"}}})
+		s.fail(w, r, errActionNotPossible)
 		return
 	}
 	d, err := s.store.Draft(r.Context())
@@ -418,6 +434,10 @@ func (s *Server) resolveDeploy(w http.ResponseWriter, r *http.Request, id string
 	}
 	if s.pipeline.Deploying() {
 		s.fail(w, r, draft.ErrDeploymentRunning)
+		return
+	}
+	if id := s.pipeline.Unresolved(); id != "" {
+		s.fail(w, r, &draft.UnresolvedError{ID: id})
 		return
 	}
 	// Stored first: a number is used up also when its save fails.

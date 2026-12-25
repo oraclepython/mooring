@@ -78,7 +78,7 @@ it('the filters are selects with the words', async () => {
 	render(List);
 	expect(await screen.findByText('No operations.')).toBeInTheDocument();
 	const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole('option').map((o) => [o.getAttribute('value'), o.textContent]);
-	expect(options('Kind')).toEqual([['', 'All'], ['batch', 'Batch'], ['dns-records', 'DNS records'], ['change-set', 'Change set']]);
+	expect(options('Kind')).toEqual([['', 'All'], ['batch', 'Batch'], ['dns-records', 'DNS records'], ['change-set', 'Change set'], ['deployment', 'Deployment']]);
 	expect(options('Status')).toEqual([['', 'All'], ['running', 'Running'], ['done', 'Done'], ['failed', 'Failed'], ['cancelled', 'Cancelled'], ['needs_attention', 'Needs attention']]);
 });
 
@@ -315,4 +315,123 @@ it.each([
 	FakeES.last.emit('operation', { id: 'op-1' });
 	expect(await screen.findByText('Records left')).toBeInTheDocument();
 	expect(screen.getByText('None', { selector: 'dd' })).toBeInTheDocument();
+});
+
+// ---- deployments and restores
+const stepAt = '2026-12-25T10:00:30Z';
+const asking = (more: object = {}) => ({
+	id: 'op-1', kind: 'deployment', status: 'needs_attention', stage: '', created, title: 'Deployment of 2 changes', mode: 'deploy',
+	deployment: 'op-1', deployment_status: 'interrupted', revision: 'r1', reason: 'not_loaded',
+	steps: [{ step: 'restart', state: 'failed', at: stepAt }], problems: ['dhcpd did not start'], via: 'session', actor: 'u-1',
+	actions: ['finish', 'put_back', 'acknowledge'], ...more
+});
+
+it('a waiting deployment shows its steps with times, why it asks, its problems, links, who and the answers', async () => {
+	show(() => asking());
+	expect(await screen.findByRole('heading', { name: 'Deployment of 2 changes' })).toBeInTheDocument();
+	expect(screen.getByText('Needs attention')).toBeInTheDocument();
+	expect(screen.getByRole('list', { name: 'Steps' })).toHaveTextContent(`restart ${fmtTime(stepAt, null)}`);
+	expect(screen.getByText('The file is in place, but dhcpd does not run on it.')).toBeInTheDocument();
+	expect(screen.getByText('dhcpd did not start')).toBeInTheDocument();
+	expect(screen.getByText('Web page')).toHaveAttribute('title', 'u-1');
+	expect(screen.getByRole('link', { name: 'Deployment' })).toHaveAttribute('href', '/operations/deployments/op-1/details');
+	expect(screen.getByRole('link', { name: 'Drift page' })).toHaveAttribute('href', '/operations/drift');
+	expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Finish the deployment', 'Put the old file back', 'I have dealt with it']);
+	expect(screen.queryByText('Working…')).toBeNull();
+});
+
+it.each([
+	['not_loaded', 'The file is in place, but dhcpd does not run on it.'],
+	['other_file', 'dhcpd.conf is neither the file from before nor the new one. Somebody changed it.'],
+	['unreadable', 'dhcpd.conf could not be read.'],
+	['helper_silent', 'The helper does not answer, so Mooring cannot tell whether dhcpd runs. It looks again when dhcpd or the helper is back.'],
+	['not_recorded', 'dhcpd runs on the file, but Mooring could not store that.']
+])('why it asks: %s', async (reason, words) => {
+	show(() => asking({ reason }));
+	expect(await screen.findByText(words)).toBeInTheDocument();
+});
+
+it.each([
+	['deploy', 'Finish the deployment', 'finish', 'dhcpd is restarted on the file that is live now. DHCP is not served for a few seconds. Go on?'],
+	['restore', 'Finish the restore', 'finish', 'dhcpd is restarted on the file that is live now. DHCP is not served for a few seconds. Go on?'],
+	['deploy', 'Put the old file back', 'put_back', 'The file from before this deployment replaces dhcpd.conf, and dhcpd restarts. Your draft is kept. Go on?'],
+	['deploy', 'I have dealt with it', 'acknowledge', 'Mooring asks no more and keeps the deployment as interrupted. The drift page shows what differs. Go on?']
+])('%s: "%s" asks first, then sends %s', async (mode, label, action, question) => {
+	const calls = show(() => asking({ mode }), () => Response.json(asking(), { status: 202 }));
+	await fireEvent.click(await screen.findByRole('button', { name: label }));
+	const dialog = screen.getByRole('dialog');
+	expect(within(dialog).getByText(question)).toBeInTheDocument();
+	await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+	expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+	await fireEvent.click(screen.getByRole('button', { name: label }));
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }));
+	await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body])).toEqual([['/v1/operations/op-1/resolve', { action }]]));
+});
+
+it('while an answer runs the buttons are off and the steps go on live', async () => {
+	show(() => asking({ answering: 'finish' }));
+	expect(await screen.findByText('Working…')).toBeInTheDocument();
+	for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled();
+	const later = '2026-12-25T10:02:00Z';
+	FakeES.last.emit('deploy-step', { id: 'other', kind: 'deployment', step: 'elsewhere', state: 'ok', at: later });
+	FakeES.last.emit('deploy-step', { id: 'op-1', kind: 'deployment', step: 'restart', state: 'ok', at: later });
+	FakeES.last.emit('deploy-step', { id: 'op-1', kind: 'deployment', step: 'verify', state: 'start', at: later });
+	await waitFor(() => expect(screen.getByRole('list', { name: 'Steps' })).toHaveTextContent('verify'));
+	expect(within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem').map((li) => li.className.split(' ')[0])).toEqual(['ok', 'start']);
+	expect(screen.queryByText(/elsewhere/)).toBeNull();
+});
+
+const result = (http_status: number, body: object, id = 'op-1') => FakeES.last.emit('deploy-result', { id, kind: 'deployment', status: 'x', http_status, body });
+
+it.each([
+	[200, 'The old file is back; dhcpd runs on it.'],
+	[201, 'Applied; dhcpd runs on the file.']
+])('an answer that ends %s is a success', async (status, words) => {
+	show(() => asking({ status: 'done', actions: [] }));
+	await screen.findByText('Done');
+	result(status, {}, 'other');
+	result(status, {});
+	expect(await screen.findByRole('status')).toHaveTextContent(words);
+});
+
+it.each([
+	['the question stays', { title: 'Conflict', operation: 'op-1', errors: [{ code: 'deployment_unresolved', message: 'still waits' }], problems: ['restart failed again'] }, /still waits/, 'restart failed again'],
+	['another end', { title: 'The deployment ended as failed', errors: [{ code: 'not_applied', message: 'ended as failed' }], problems: ['bad line'] }, /ended as failed/, 'bad line']
+])('an answer that is refused at its end, %s, shows why', async (_, body, message, line) => {
+	show(() => asking());
+	await screen.findByText('Needs attention');
+	result(409, body);
+	expect(await screen.findByText(line)).toBeInTheDocument();
+	expect(screen.getAllByText(message).length).toBeGreaterThan(0);
+	// this is the question: no link to itself
+	expect(screen.queryByRole('link', { name: 'Open the question' })).toBeNull();
+});
+
+it.each([
+	['something else was deployed or adopted since; closed without a look', 'Closed without an answer: something else was deployed or adopted since.'],
+	['closed by hand', 'Closed by hand.']
+])('a closed question, row says "%s"', async (line, words) => {
+	show(
+		() => asking({ status: 'cancelled', actions: [] }),
+		(c) => (c.path === '/v1/deployments/op-1' ? Response.json({ id: 'op-1', problems: ['x', line] }) : new Response(null, { status: 500 }))
+	);
+	expect(await screen.findByText(words)).toBeInTheDocument();
+	expect(screen.queryByText('The file is in place, but dhcpd does not run on it.')).toBeNull();
+	expect(screen.queryByRole('link', { name: 'Drift page' })).toBeNull();
+	expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('the page works when the row and the state cannot be read', async () => {
+	show(() => ({ id: 'op-1', kind: 'deployment', status: 'needs_attention', stage: '', created, title: 'Deployment', deployment: 'op-1', steps: [], problems: [], actions: [] }));
+	expect(await screen.findByRole('heading', { name: 'Deployment' })).toBeInTheDocument();
+	expect(screen.queryByRole('link', { name: 'Deployment' })).toBeNull();
+	expect(screen.getByRole('link', { name: 'Drift page' })).toBeInTheDocument();
+	expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('the list and its filter name the kind Deployment', async () => {
+	serve(() => listed([{ id: 'op-9', kind: 'deployment', status: 'done', stage: '', created, finished, title: 'Restore of r1' }]));
+	render(List);
+	expect(await screen.findByText('Restore of r1')).toBeInTheDocument();
+	expect(within(screen.getByLabelText('Kind')).getByRole('option', { name: 'Deployment' })).toHaveValue('deployment');
 });

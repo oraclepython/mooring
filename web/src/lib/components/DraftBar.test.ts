@@ -195,21 +195,24 @@ it('live updates: stopped shows an alert with Reconnect', () => {
 });
 
 import { waiting } from '../stores/changesets';
-it('no change set waits: no band', () => {
-	waiting.set({ total: 0, id: '' });
+it('nothing waits: no band', () => {
+	waiting.set({ total: 0, id: '', kind: '' });
 	render(DraftBar);
-	expect(screen.queryByText(/need(s)? your answer/)).toBeNull();
+	expect(screen.queryByText(/your answer/)).toBeNull();
 });
-it('one change set needs an answer: the band links to its page', () => {
-	waiting.set({ total: 1, id: 'op-1' });
+it.each([
+	['change-set', 'A change set needs your answer'],
+	['deployment', 'A deployment waits for your answer']
+] as const)('one waiting %s: its own words and the link to its page', (kind, words) => {
+	waiting.set({ total: 1, id: 'op-1', kind });
 	render(DraftBar);
-	expect(screen.getByText('A change set needs your answer')).toBeInTheDocument();
+	expect(screen.getByText(words)).toBeInTheDocument();
 	expect(screen.getByRole('link', { name: 'Answer' })).toHaveAttribute('href', '/operations/activity/op-1');
 });
-it('several change sets need an answer: the band links to the filtered list', () => {
-	waiting.set({ total: 3, id: 'op-1' });
+it('several waiting operations: the band counts them and links to the filtered list', () => {
+	waiting.set({ total: 3, id: 'op-1', kind: 'deployment' });
 	render(DraftBar);
-	expect(screen.getByText('3 change sets need your answer')).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: 'Answer' })).toHaveAttribute('href', '/operations/activity?kind=change-set&status=needs_attention');
-	waiting.set({ total: 0, id: '' });
+	expect(screen.getByText('3 operations wait for your answer')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Answer' })).toHaveAttribute('href', '/operations/activity?status=needs_attention');
+	waiting.set({ total: 0, id: '', kind: '' });
 });

@@ -38,7 +38,10 @@ func (p *Pipeline) Reconcile(ctx context.Context, ifMatch string, read func() ([
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
-		return Result{}, nil, ErrDeploymentRunning
+		return Result{}, nil, p.busyErr()
+	}
+	if err := p.unresolvedErr(); err != nil {
+		return Result{}, nil, err
 	}
 	if ifMatch == "" {
 		return Result{}, nil, ErrNoPrecondition
