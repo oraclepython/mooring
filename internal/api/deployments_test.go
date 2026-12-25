@@ -328,6 +328,13 @@ func (adoptFails) AdoptDeployment(context.Context, string, store.Deployment) (st
 	return store.Draft{}, errors.New("disk full")
 }
 
+func (s adoptFails) DeploymentFinish(ctx context.Context, e store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	if e.Adopt {
+		return store.Draft{}, nil, errors.New("disk full")
+	}
+	return s.Store.DeploymentFinish(ctx, e)
+}
+
 func TestDeployUnrecorded(t *testing.T) {
 	d := newDepFixture(t)
 	d.srv.pipeline.Store = adoptFails{d.srv.pipeline.Store}
@@ -781,6 +788,13 @@ func (rollbackFails) RollbackDeployment(context.Context, string, store.Revision,
 	return store.Revision{}, errors.New("disk full")
 }
 
+func (s rollbackFails) DeploymentFinish(ctx context.Context, e store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	if e.Rollback != nil {
+		return store.Draft{}, nil, errors.New("disk full")
+	}
+	return s.Store.DeploymentFinish(ctx, e)
+}
+
 // TestRestoreUnrecorded: a restore whose rollback revision cannot be
 // recorded is deploy_unrecorded at step rollback, and does not send the
 // operator to /v1/live/adopt, which cannot fix it.
@@ -921,6 +935,14 @@ func (s draftFailsAfterRollback) RollbackDeployment(ctx context.Context, head st
 	return r, err
 }
 
+func (s draftFailsAfterRollback) DeploymentFinish(ctx context.Context, e store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	d, n, err := s.Store.DeploymentFinish(ctx, e)
+	if err == nil && e.Rollback != nil {
+		s.rolled.Store(true)
+	}
+	return d, n, err
+}
+
 func (s draftFailsAfterRollback) Draft(ctx context.Context) (store.Draft, error) {
 	if s.rolled.Load() {
 		return store.Draft{}, store.ErrNotFound // the worst answer: it would read as 404
@@ -969,6 +991,10 @@ func (updateFails) AdoptDeployment(context.Context, string, store.Deployment) (s
 
 func (updateFails) RollbackDeployment(context.Context, string, store.Revision, store.Deployment) (store.Revision, error) {
 	return store.Revision{}, errors.New("disk full")
+}
+
+func (updateFails) DeploymentFinish(context.Context, store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	return store.Draft{}, nil, errors.New("disk full")
 }
 
 // TestDeployRowNotUpdated: the deployment succeeds but its row cannot be

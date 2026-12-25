@@ -354,7 +354,7 @@ func TestChangeSetRefusals(t *testing.T) {
 		}
 		<-started
 		refused(t, f.post(tag, csOps), 409, "deployment_running", "")
-		if n := f.query(t, "SELECT count(*) FROM operations"); n != 0 {
+		if n := f.query(t, "SELECT count(*) FROM operations WHERE kind != 'deployment'"); n != 0 {
 			t.Errorf("%d operations stored", n)
 		}
 		close(release)
@@ -368,7 +368,7 @@ func TestChangeSetRefusals(t *testing.T) {
 		calls := len(f.h.CallList())
 		refused(t, f.post(tag, csOps), 409, "draft_not_empty",
 			"the draft has pending changes; deploy or reset it before a change set, so no work is lost")
-		if now := f.draftNow(t); now.HeadID != before.HeadID || f.query(t, "SELECT count(*) FROM operations") != 0 {
+		if now := f.draftNow(t); now.HeadID != before.HeadID || f.query(t, "SELECT count(*) FROM operations WHERE kind != 'deployment'") != 0 {
 			t.Errorf("something was stored: %+v", now)
 		}
 		if len(f.deployments(t)) != rows || len(f.h.CallList()) != calls {
@@ -450,7 +450,7 @@ func TestChangeSetRepeatedKey(t *testing.T) {
 	if m["id"] != id || m["repeated"] != true || m["status"] != "done" || m["finished"] == nil {
 		t.Errorf("when done: %v", m)
 	}
-	if n, ds := f.query(t, "SELECT count(*) FROM operations"), f.deployments(t); n != 1 || len(ds) != 1 {
+	if n, ds := f.query(t, "SELECT count(*) FROM operations WHERE kind != 'deployment'"), f.deployments(t); n != 1 || len(ds) != 1 {
 		t.Errorf("%d operations, deployments %+v", n, ds)
 	}
 	other := f.post(f.tag, strings.Replace(csOps, "set.example", "other.example", 1), "Idempotency-Key", "K1")

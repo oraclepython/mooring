@@ -504,6 +504,13 @@ func (failAdopt) AdoptDeployment(context.Context, string, store.Deployment) (sto
 	return store.Draft{}, errors.New("disk full")
 }
 
+func (f failAdopt) DeploymentFinish(ctx context.Context, e store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	if e.Adopt {
+		return store.Draft{}, nil, errors.New("disk full")
+	}
+	return f.Store.DeploymentFinish(ctx, e)
+}
+
 // profileOnly resets the fixture's draft and applies an edit that only sets
 // profile data: the rendering stays the base's.
 func (f *deployFixture) profileOnly(t *testing.T) string {

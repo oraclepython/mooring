@@ -149,7 +149,15 @@ type Pipeline struct {
 	// nil: no site profile.
 	Profile profile.Profile
 	// Log logs history failures; nil uses slog.Default().
-	Log         *slog.Logger
+	Log *slog.Logger
+	// Ops begins a deployment's row and operation; nil uses
+	// Store.DeploymentBegin.
+	Ops interface {
+		BeginDeployment(context.Context, store.Deployment, store.Operation) error
+	}
+	// Entries builds the history entries stored with an applied deployment's
+	// end; nil: none. It is called without the pipeline's lock.
+	Entries     func(Applied) ([]store.HistoryEntry, error)
 	mu          sync.Mutex
 	hookMu      sync.Mutex                             // guards applied (runApplied runs under mu in a reconcile)
 	deployEnd   []func(string)                         // OnDeployEnd hooks

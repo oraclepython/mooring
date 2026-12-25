@@ -3,7 +3,6 @@ package draft
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"maps"
 	"slices"
 
@@ -21,6 +20,9 @@ type Applied struct {
 	Actor, Via               string            // from WithActor; "" when none
 	Automatic                bool              // from WithAutomatic: Mooring's own deployment
 	Reasons                  map[string]string // from WithAutomatic: entity id → reason
+	// HistoryStored is true when Pipeline.Entries' entries were stored with
+	// the deployment's end: a history hook has nothing left to write.
+	HistoryStored bool
 }
 
 const (
@@ -79,10 +81,7 @@ func automaticOf(ctx context.Context) (cause string, reasons map[string]string, 
 // runApplied calls every OnApplied hook and reports whether any failed;
 // each failure is logged at ERROR, masked.
 func (p *Pipeline) runApplied(ctx context.Context, a Applied, secrets []string) (problem bool) {
-	log := p.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := p.log()
 	p.hookMu.Lock()
 	hooks := slices.Clone(p.applied)
 	p.hookMu.Unlock()
