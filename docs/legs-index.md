@@ -50,13 +50,13 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Nothing in progress |
+| [N18](02.legs-index/N18-dbos-status-view.md) | DBOS status view, read-only (B-208): leg 33, in progress |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N18](02.legs-index/N18-dbos-status-view.md) | DBOS status view, read-only (B-208) |
+| — | Nothing chosen; see the backlog timeline |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
