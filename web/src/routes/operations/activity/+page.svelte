@@ -4,6 +4,7 @@
 	import { mooring } from '../../../lib/stores/mooring';
 	import { fmtTime } from '../../../lib/time';
 	import { api, problemOf } from '../../../lib/api/client';
+	import EnginePanel from '../../../lib/components/EnginePanel.svelte';
 	import ListPage from '../../../lib/components/ListPage.svelte';
 	import { readQuery, writeQuery } from '../../../lib/listquery';
 	import { KIND_OPTIONS, LIST_FILTERS, STATUS_OPTIONS, STATUS_WORDS } from '../../../lib/operationwords';
@@ -49,4 +50,6 @@
 	};
 </script>
 
-<ListPage title="Activity" noun="operations" {fields} {columns} {load} {rowHref} {format} />
+{#snippet intro()}<EnginePanel {changes} />{/snippet}
+
+<ListPage title="Activity" noun="operations" {intro} {fields} {columns} {load} {rowHref} {format} />

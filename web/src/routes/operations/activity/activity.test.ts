@@ -37,11 +37,23 @@ afterEach(() => {
 });
 
 type Call = { method: string; path: string; search: string; body: unknown };
+const idle = () => Response.json({ checked: created, open: [], open_total: 0, problems: [], problems_total: 0 });
+// the panel's reads are answered by `engine` and counted apart: `calls` holds what the pages ask for
+let engineReads = 0;
+let engine: () => Response = idle;
+beforeEach(() => {
+	engineReads = 0;
+	engine = idle;
+});
 function serve(answer: (c: Call) => Response | Promise<Response>) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
+		if (u.pathname === '/v1/engine') {
+			engineReads++;
+			return engine();
+		}
 		const c = { method: req.method, path: u.pathname, search: u.search, body: text ? JSON.parse(text) : null };
 		calls.push(c);
 		return answer(c);
@@ -53,6 +65,24 @@ const finished = '2026-12-25T10:01:00Z';
 const listed = (operations: unknown[]) => Response.json({ operations, page: { total: operations.length, offset: 0, limit: 25 } });
 
 // ---- the list
+it('shows the DBOS panel above the filter and reads it again on an operation event', async () => {
+	serve(() => listed([]));
+	render(List);
+	const panel = await screen.findByText(/^Background work: nothing open/);
+	expect(panel.compareDocumentPosition(screen.getByRole('combobox', { name: 'Kind' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	const before = engineReads;
+	FakeES.last.emit('operation', { id: 'op-1', kind: 'batch', status: 'done', stage: '' });
+	await waitFor(() => expect(engineReads).toBe(before + 1));
+});
+
+it('the list stays usable when DBOS cannot be read', async () => {
+	engine = () => Response.json({ title: 'DBOS is not set up' }, { status: 503 });
+	serve(() => listed([{ id: 'op-1', kind: 'batch', status: 'done', stage: '', created, title: 'Batch of 1 step' }]));
+	render(List);
+	expect(await screen.findByText('DBOS is not set up')).toBeInTheDocument();
+	expect(await screen.findByRole('link', { name: fmtTime(created, null) })).toHaveAttribute('href', '/operations/activity/op-1');
+});
+
 it('lists started, what, status in words and ended; a row links to its page', async () => {
 	pg.url = new URL('http://x/operations/activity?kind=change-set&status=needs_attention');
 	const calls = serve(() =>
