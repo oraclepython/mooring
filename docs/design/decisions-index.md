@@ -796,6 +796,10 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 32-24 | An open deployment that newer work has overtaken closes as cancelled, without a look or a question | Claude's call | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
 | 32-25 | While a question is open the dhcpd gate is closed: DNS jobs and the lifecycle clock wait | Claude's call | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
 | 32-26 | Both answers look first; an answer that comes during a look waits for it | Claude's call | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
+| 33-1 | The DBOS status view only reads: `GET /v1/engine`, nothing is resumed, cancelled or deleted | Claude → Dan | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
+| 33-3 | A failed workflow is no problem by itself (a refused batch leaves one); only when its operation still runs | Claude's call | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
+| 33-6 | A problem counts only when a second comparison right after finds it too | Claude's call | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
+| 33-9 | One check two minutes after a start notifies of leftovers, not again for the same | Claude → Dan | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
 
 ## Tracking and process (2026-12-11/12)
 

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Mooring: sonnet subagents, briefs per skill `mooring-brief`.
 
-**Progress:** approved by Dan, 2026-12-25 ("looks, proceed"); in progress. Merge and ns10 upgrade under Dan's standing approval of 2026-12-18.
+**Progress:** approved by Dan, 2026-12-25 ("looks, proceed"); done 2026-12-25 (PR #275, ns10 b9cad95); results in the [notes §3](../design/leg-33-dbos-status.md#3-results-2026-12-25). Merge and ns10 upgrade under Dan's standing approval of 2026-12-18.
 
 **Goal:** see from Mooring whether DBOS has anything open or left over.
 
