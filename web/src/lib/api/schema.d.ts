@@ -19744,10 +19744,6 @@ export interface components {
             /** @description the staged batch's answer, secrets masked */
             answer: components["schemas"]["Batch"] & components["schemas"]["WriteResult"];
             repeated?: boolean;
-            /** @description one line; GET and resolve only */
-            title?: string;
-            /** @description what resolve takes now; empty when none. GET and resolve only */
-            actions?: ("deploy" | "discard" | "acknowledge")[];
         };
         Deployment: {
             id: string;
@@ -20964,7 +20960,12 @@ export interface components {
                 left: string[];
             };
         };
-        ChangeSetOperationDetail: components["schemas"]["OperationView"] & Record<string, never>;
+        ChangeSetOperationDetail: components["schemas"]["OperationView"] & {
+            /** @description one line about it */
+            title: string;
+            /** @description what resolve takes now; empty when none */
+            actions: ("deploy" | "discard" | "acknowledge")[];
+        };
         OperationDetail: components["schemas"]["ChangeSetOperationDetail"] | components["schemas"]["BatchOperationDetail"] | components["schemas"]["DNSRecordsOperationDetail"];
         ResolveRequest: {
             /** @enum {string} */

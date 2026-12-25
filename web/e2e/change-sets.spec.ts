@@ -16,7 +16,7 @@ test('change set: stage and deploy, done, the deployment, an empty draft, Activi
 	await addToBatch(page);
 	await openTab(page, 'Batch');
 	await page.getByRole('button', { name: 'Stage and deploy' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Stage these 1 steps and deploy them now? dhcpd restarts.' });
+	const dialog = page.getByRole('dialog', { name: 'Stage this step and deploy it now? dhcpd restarts.' });
 	await dialog.getByRole('button', { name: 'Stage and deploy' }).click();
 
 	await expect(page).toHaveURL(/\/operations\/activity\/[^/?]+$/);

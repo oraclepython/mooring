@@ -1,6 +1,7 @@
 import { groupSteps } from '../../../lib/batchgroups';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import { goto } from '$app/navigation';
@@ -631,4 +632,67 @@ it('a lost key secret blocks Stage and deploy', async () => {
 	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: DEPLOY }));
 	expect(await screen.findByText(/holds a key secret that was not kept/)).toBeInTheDocument();
 	expect(posts).toHaveLength(0);
+});
+
+it('one step is asked about as one step', async () => {
+	clean();
+	clear();
+	queue({ ...ops[0] });
+	scripted();
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	expect(screen.getByRole('dialog', { name: 'Stage this step and deploy it now? dhcpd restarts.' })).toBeInTheDocument();
+});
+
+const ASK_AGAIN = 'Ask again for the change set whose answer was lost?';
+const changed = async () => {
+	draft.set({ changes: 2, warnings: 0 });
+	await tick();
+};
+
+it.each([false, true])('a lost change-set answer can be asked for again while the draft has changes (reload: %s)', async (reload) => {
+	clean();
+	const posts = scripted(lose, () => accepted(200, { repeated: true }));
+	let page = render(Page);
+	const first = await deploy(posts);
+	await screen.findByText(LOST_DEPLOY);
+	await changed();
+	if (reload) {
+		page.unmount();
+		page = render(Page);
+	}
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeEnabled());
+	expect(screen.queryByText(CHANGED)).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	const dialog = screen.getByRole('dialog', { name: ASK_AGAIN });
+	await fireEvent.click(within(dialog).getByRole('button', { name: DEPLOY }));
+	await waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/activity/op-1'));
+	expect(posts[1].key).toBe(first.key);
+	expect(get(batch)).toEqual([]);
+});
+
+it('a lost answer opens the button for exactly the queue it was made for, and not for Stage', async () => {
+	clean();
+	const posts = scripted(lose);
+	render(Page);
+	await deploy(posts);
+	await screen.findByText(LOST_DEPLOY);
+	await changed();
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeEnabled());
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'c' } });
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled());
+	expect(screen.getByText(CHANGED)).toBeInTheDocument();
+});
+
+it('asking again with an unused key: the refusal is shown and the attempt ends', async () => {
+	clean();
+	const posts = scripted(lose, () => Response.json({ status: 409, title: 'refused', errors: [{ code: 'draft_not_empty', message: 'the draft has pending changes' }] }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }));
+	render(Page);
+	await deploy(posts);
+	await screen.findByText(LOST_DEPLOY);
+	await changed();
+	await deploy(posts);
+	expect(await screen.findByText('the draft has pending changes')).toBeInTheDocument();
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled());
+	expect(screen.getByText(CHANGED)).toBeInTheDocument();
 });

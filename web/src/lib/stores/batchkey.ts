@@ -19,12 +19,19 @@ function read(kind: Kind): Attempt | null {
 	}
 }
 
+const queueOf = (ops: BatchOp[]) => JSON.stringify(ops.map(strip));
+
+/** attemptOpen is true when the kind's attempt without an answer was made for exactly these ops; it creates nothing. */
+export function attemptOpen(kind: Kind, ops: BatchOp[]): boolean {
+	return read(kind)?.queue === queueOf(ops);
+}
+
 /**
  * attemptKey is the key for this press of the kind's button: the kept one when it was made for exactly this queue
  * (a retry), else a new one, stored before the request is sent. A secretRef is part of the compared text; a secret never is.
  */
 export function attemptKey(kind: Kind, ops: BatchOp[]): string {
-	const queue = JSON.stringify(ops.map(strip));
+	const queue = queueOf(ops);
 	const old = read(kind);
 	if (old?.queue === queue) return old.key;
 	const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');

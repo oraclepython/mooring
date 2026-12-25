@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
-	import { attemptDone, attemptKey } from '../../../lib/stores/batchkey';
+	import { attemptDone, attemptKey, attemptOpen } from '../../../lib/stores/batchkey';
 	import { batch, clear, legacy, remove } from '../../../lib/stores/batch';
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../../lib/stores/batch';
@@ -27,8 +27,19 @@
 	let sending = false;
 	let confirmClear = $state(false);
 	let confirmDeploy = $state(false);
-	// A change set is staged and deployed at once, so it must not take changes already in the draft with it.
-	const canDeploy = $derived(!busy && $batch.length > 0 && $draft.changes === 0);
+	let attempts = $state(0); // bumped after a request: the kept attempts are in storage, which tells nobody
+	// A change set whose answer was lost may be in: the API knows its key, so asking again is safe.
+	const again = $derived.by(() => {
+		void attempts;
+		return $batch.length > 0 && attemptOpen('change-set', $batch);
+	});
+	// A change set is staged and deployed at once, so a new one must not take changes already in the draft with it.
+	const canDeploy = $derived(!busy && $batch.length > 0 && ($draft.changes === 0 || again));
+	const question = $derived(
+		again ? 'Ask again for the change set whose answer was lost?'
+		: $batch.length === 1 ? 'Stage this step and deploy it now? dhcpd restarts.'
+		: `Stage these ${$batch.length} steps and deploy them now? dhcpd restarts.`
+	);
 	let results = $state<Result[]>([]);
 	let dry = $state<DryRun | null>(null);
 	let staged = $state(false);
@@ -138,6 +149,7 @@
 		} catch {
 			general = { status: 0, title: LOST[mode] };
 		} finally {
+			attempts++;
 			busy = false;
 			sending = false;
 		}
@@ -191,7 +203,7 @@
 	<button disabled={!canDeploy} onclick={() => (confirmDeploy = true)}>Stage and deploy</button>
 	<button class="danger" disabled={!$batch.length} onclick={() => (confirmClear = true)}>Clear</button>
 </div>
-{#if $draft.changes > 0}<p class="muted">The draft has changes: deploy or reset it first. <a href="/operations/draft/diff">Draft</a></p>{/if}
+{#if $draft.changes > 0 && !again}<p class="muted">The draft has changes: deploy or reset it first. <a href="/operations/draft/diff">Draft</a></p>{/if}
 
 {#if stale}
 	<div class="problems" role="alert">The draft changed elsewhere — reload. Your queue is kept. <button onclick={() => { reset(); void refreshDraft(); }}>Reload</button></div>
@@ -241,7 +253,7 @@
 	</section>
 {/if}
 {#if confirmDeploy}
-	<Confirm message={`Stage these ${$batch.length} steps and deploy them now? dhcpd restarts.`} confirmLabel="Stage and deploy" disabled={!canDeploy} onconfirm={() => { confirmDeploy = false; void send('deploy'); }} oncancel={() => (confirmDeploy = false)} />
+	<Confirm message={question} confirmLabel="Stage and deploy" disabled={!canDeploy} onconfirm={() => { confirmDeploy = false; void send('deploy'); }} oncancel={() => (confirmDeploy = false)} />
 {/if}
 {#if confirmClear}
 	<Confirm message="Remove all steps from the batch?" confirmLabel="Clear batch" onconfirm={() => { clear(); reset(); confirmClear = false; }} oncancel={() => (confirmClear = false)} />

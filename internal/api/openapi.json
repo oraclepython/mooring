@@ -25703,22 +25703,6 @@
      },
      "repeated": {
       "type": "boolean"
-     },
-     "title": {
-      "type": "string",
-      "description": "one line; GET and resolve only"
-     },
-     "actions": {
-      "type": "array",
-      "items": {
-       "type": "string",
-       "enum": [
-        "deploy",
-        "discard",
-        "acknowledge"
-       ]
-      },
-      "description": "what resolve takes now; empty when none. GET and resolve only"
      }
     }
    },
@@ -29855,7 +29839,25 @@
       "required": [
        "title",
        "actions"
-      ]
+      ],
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "one line about it"
+       },
+       "actions": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "deploy",
+          "discard",
+          "acknowledge"
+         ]
+        },
+        "description": "what resolve takes now; empty when none"
+       }
+      }
      }
     ]
    },

@@ -98,7 +98,7 @@ it('the list reads again on the event operation and after a reconnect', async ()
 // ---- the page
 const SECRET = 'c2VjcmV0LXZhbHVl';
 const changeSet = (extra: object = {}) => ({
-	id: 'op-1', kind: 'change-set', status: 'running', stage: 'staged', created, actor: 'dan', via: 'web', revision: 'r1',
+	id: 'op-1', kind: 'change-set', status: 'running', stage: 'staged', created, actor: 'tok-1', via: 'session', revision: 'r1',
 	problems: [], dns: { zones: [], waiting: 0, left: [] }, title: 'Change set of 2 steps', actions: [],
 	answer: {
 		etag: '"d2"', changed: true, pre_existing: [],
@@ -123,7 +123,6 @@ it('a change set shows title, status, times, who, results, warnings and effects'
 	expect(screen.getByText('Done', { selector: '.chip' })).toBeInTheDocument();
 	expect(screen.getByText(fmtTime(created, null))).toBeInTheDocument();
 	expect(screen.getByText(fmtTime(finished, null))).toBeInTheDocument();
-	expect(screen.getByText('dan (web)')).toBeInTheDocument();
 	expect(screen.getByText('host b added')).toBeInTheDocument();
 	expect(screen.getByText(/no reverse zone/)).toBeInTheDocument();
 	expect(screen.getByRole('heading', { name: 'Effects' })).toBeInTheDocument();
@@ -171,14 +170,14 @@ it('a failed change set shows the problem, its lines and the way to the draft', 
 });
 
 it('the DNS part shows zones, waiting jobs and records left', async () => {
-	show(() => changeSet({ status: 'running', stage: 'dns', dns: { zones: ['a.example', 'b.example'], waiting: 2, left: ['x.a.example A'] } }));
+	show(() => changeSet({ status: 'done', stage: 'dns', dns: { zones: ['a.example', 'b.example'], waiting: 2, left: ['x.a.example A'] } }));
 	expect(await screen.findByText('a.example, b.example')).toBeInTheDocument();
 	expect(screen.getByText('2 jobs waiting')).toBeInTheDocument();
 	expect(screen.getByText('x.a.example A')).toBeInTheDocument();
 });
 
 const NOT_DEPLOYED = 'Mooring stopped before the deployment began. The change is in the draft; nothing was deployed.';
-const INTERRUPTED = 'Mooring stopped during the deployment. Check the live file and dhcpd before anything else.';
+const INTERRUPTED = 'The deployment did not end cleanly. Check the live file and dhcpd before anything else.';
 const open = (reason: string, actions: string[]) => changeSet({ status: 'needs_attention', stage: reason === 'interrupted' ? 'deploying' : 'staged', reason, actions });
 
 it.each([
@@ -262,7 +261,7 @@ it('a gone operation says so, with the way back to the list as it was', async ()
 const records = (host: object, dns: object, extra: object = {}) => ({ id: 'op-1', kind: 'dns-records', status: 'running', stage: '', created, title: 'Remove the DNS records of a', host, action: 'remove', dns, ...extra });
 
 it('DNS records: the host links to its reservation when it exists; zones, waiting and left', async () => {
-	show(() => records({ id: 'host=0a', name: 'a' }, { zones: ['a.example'], waiting: 1, left: ['a.a.example A'] }), (c) => (c.path === '/v1/reservations/host=0a' ? Response.json({ id: 'host=0a' }) : new Response(null, { status: 500 })));
+	show(() => records({ id: 'host=0a', name: 'a' }, { zones: ['a.example'], waiting: 1, left: ['a.a.example A'] }, { status: 'done' }), (c) => (c.path === '/v1/reservations/host=0a' ? Response.json({ id: 'host=0a' }) : new Response(null, { status: 500 })));
 	expect(await screen.findByRole('link', { name: 'a' })).toHaveAttribute('href', '/network/reservations/host=0a/general');
 	expect(screen.getByText('Remove')).toBeInTheDocument();
 	expect(screen.getByText('a.example')).toBeInTheDocument();
@@ -275,7 +274,7 @@ it('DNS records: a host that is gone has no link, and ended jobs have their word
 	expect(await screen.findByText('None listed: every job has ended.')).toBeInTheDocument();
 	await waitFor(() => expect(calls.some((c) => c.path === '/v1/reservations/host=0a')).toBe(true));
 	expect(screen.queryByRole('link', { name: 'a' })).toBeNull();
-	expect(screen.getByText('No record is left.')).toBeInTheDocument();
+	expect(screen.getByText('None', { selector: 'dd' })).toBeInTheDocument();
 });
 
 it('a batch shows its results, warnings and effects', async () => {
@@ -291,4 +290,29 @@ it('only what the page names is shown of the stored answer: no secret', async ()
 	show(() => changeSet({ answer }));
 	await screen.findByText('key k added');
 	expect(document.body.innerHTML).not.toContain(SECRET);
+});
+
+it.each([
+	['session', 'Web page'],
+	['bearer', 'API token'],
+	['lifecycle', 'lifecycle']
+])('by whom: via %s reads %s, the id only as the title', async (via, words) => {
+	show(() => changeSet({ actor: 'tok-1', via }));
+	const by = await screen.findByText(words, { selector: 'dd' });
+	expect(by).toHaveAttribute('title', 'tok-1');
+	expect(document.body.textContent).not.toContain('tok-1');
+});
+
+it.each([
+	['a change set', (status: string, left: string[]) => changeSet({ status, stage: 'dns', dns: { zones: ['a.example'], waiting: 0, left } })],
+	['DNS records work', (status: string, left: string[]) => records({ id: 'host=0a', name: 'a' }, { zones: [], waiting: 0, left }, { status })]
+])('records left of %s: no row while running, None once ended without any', async (_, of) => {
+	let status = 'running';
+	show(() => of(status, []), () => new Response(null, { status: 404 }));
+	await screen.findByText('Zones');
+	expect(screen.queryByText('Records left')).toBeNull();
+	status = 'done';
+	FakeES.last.emit('operation', { id: 'op-1' });
+	expect(await screen.findByText('Records left')).toBeInTheDocument();
+	expect(screen.getByText('None', { selector: 'dd' })).toBeInTheDocument();
 });

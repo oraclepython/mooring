@@ -17,14 +17,13 @@
 	import StatusChip from './StatusChip.svelte';
 
 	type Schemas = components['schemas'];
-	type View = Schemas['OperationView'] & { title: string; actions: NonNullable<Schemas['OperationView']['actions']> };
-	// The generated ChangeSetOperationDetail types every field as never; OperationView is its real shape.
-	type Operation = View | Schemas['BatchOperationDetail'] | Schemas['DNSRecordsOperationDetail'];
+	type View = Schemas['ChangeSetOperationDetail'];
+	type Operation = Schemas['OperationDetail'];
 	type Action = View['actions'][number];
 
 	const NEEDS: Partial<Record<NonNullable<View['reason']>, string>> = {
 		not_deployed: 'Mooring stopped before the deployment began. The change is in the draft; nothing was deployed.',
-		interrupted: 'Mooring stopped during the deployment. Check the live file and dhcpd before anything else.'
+		interrupted: 'The deployment did not end cleanly. Check the live file and dhcpd before anything else.'
 	};
 	const CLOSED: Partial<Record<NonNullable<View['reason']>, string>> = {
 		deployed_otherwise: 'Deployed from the draft page.',
@@ -32,6 +31,8 @@
 		discarded_otherwise: 'The draft was reset or replaced.',
 		acknowledged: 'Checked by a person.'
 	};
+	// who asked, by the way they came in; the id is not for reading
+	const BY: Record<string, string> = { session: 'Web page', bearer: 'API token' };
 	const LABELS: Record<Action, string> = { deploy: 'Deploy', discard: 'Discard', acknowledge: 'I have checked it' };
 	// the answers that are asked about before they are sent
 	const QUESTIONS: Partial<Record<Action, string>> = {
@@ -64,7 +65,7 @@
 			gone = response.status === 404;
 			problem = gone ? null : problemOf(response, error);
 			if (gone) op = null;
-			else if (data) op = data as unknown as Operation;
+			else if (data) op = data;
 		});
 	});
 
@@ -117,7 +118,7 @@
 		<dt>Kind</dt><dd>{KIND_WORDS[op.kind]}</dd>
 		<dt>Started</dt><dd>{fmtTime(op.created, $mooring)}</dd>
 		{#if op.finished}<dt>Ended</dt><dd>{fmtTime(op.finished, $mooring)}</dd>{/if}
-		{#if change?.actor}<dt>By</dt><dd>{change.actor}{change.via ? ` (${change.via})` : ''}</dd>{/if}
+		{#if change?.via}<dt>By</dt><dd title={change.actor}>{BY[change.via] ?? change.via}</dd>{/if}
 	</dl>
 {/if}
 
@@ -150,7 +151,7 @@
 		<h2>DNS records</h2>
 		<dl>
 			<dt>Zones</dt><dd>{change.dns.zones.join(', ') || 'No zone changed.'}</dd>
-			{@render waitingAndLeft(change.dns)}
+			{@render waitingAndLeft(change.dns, change.status === 'running')}
 		</dl>
 	{/if}
 {/if}
@@ -162,14 +163,17 @@
 		<dt>Action</dt><dd>{records.action === 'remove' ? 'Remove' : records.action === 'restore' ? 'Restore' : ''}</dd>
 		<!-- the API lists the zones of the waiting jobs only -->
 		<dt>Zones</dt><dd>{records.dns.zones.join(', ') || (records.dns.waiting ? 'None listed: no waiting job is for a whole zone.' : 'None listed: every job has ended.')}</dd>
-		{@render waitingAndLeft(records.dns)}
+		{@render waitingAndLeft(records.dns, records.status === 'running')}
 	</dl>
 {/if}
 
-{#snippet waitingAndLeft(dns: { waiting: number; left: string[] })}
+{#snippet waitingAndLeft(dns: { waiting: number; left: string[] }, running: boolean)}
 	<dt>Jobs</dt><dd>{dns.waiting} {dns.waiting === 1 ? 'job' : 'jobs'} waiting</dd>
-	<dt>Records left</dt>
-	<dd>{#if dns.left.length}<ul>{#each dns.left as r}<li><code>{r}</code></li>{/each}</ul>{:else}No record is left.{/if}</dd>
+	<!-- what is left is known only once it has ended -->
+	{#if !running}
+		<dt>Records left</dt>
+		<dd>{#if dns.left.length}<ul>{#each dns.left as r}<li><code>{r}</code></li>{/each}</ul>{:else}None{/if}</dd>
+	{/if}
 {/snippet}
 
 {#if answer}
