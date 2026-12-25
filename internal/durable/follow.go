@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
@@ -20,10 +21,25 @@ const (
 	closedPanicMsg      = "telling of the operation's end panicked"
 )
 
-// hostDNS is the workflow of Begin: it saves the operation id, waits for its
-// outside work and saves the outcome. When ctx ends it stays open and the next
-// start takes it up again.
-func (r *Runner) hostDNS(ctx dbos.Context, id string) (saved bool, err error) {
+// hostDNS and changeSet are the workflows of their kinds.
+func (r *Runner) hostDNS(ctx dbos.Context, id string) (bool, error) {
+	return r.followed(ctx, r.follow[KindHostDNS], id)
+}
+
+func (r *Runner) changeSet(ctx dbos.Context, id string) (bool, error) {
+	return r.followed(ctx, r.follow[KindChangeSet], id)
+}
+
+// operationID is the operation of the workflow id, which Again gave a suffix.
+func operationID(id string) string {
+	op, _, _ := strings.Cut(id, ".")
+	return op
+}
+
+// followed is the workflow of Begin and Again: it saves, waits for the
+// operation's outside work and saves the outcome. id is the workflow's. When ctx
+// ends it stays open and the next start takes it up again.
+func (r *Runner) followed(ctx dbos.Context, f Follow, id string) (saved bool, err error) {
 	defer func() {
 		// DBOS records no outcome of a workflow that returns this.
 		if ctx.Err() != nil {
@@ -37,13 +53,13 @@ func (r *Runner) hostDNS(ctx dbos.Context, id string) (saved bool, err error) {
 	if err != nil || !saved {
 		return saved, err
 	}
-	if err := r.ready(ctx); err != nil {
+	if err := ready(ctx, f); err != nil {
 		return true, err
 	}
 	// The retries are inside the step: DBOS records only the end.
 	waited := false
 	if _, err := dbos.RunAsStep(ctx, func(c context.Context) (bool, error) {
-		err := r.await(c, id)
+		err := r.await(c, f, id)
 		waited = err == nil
 		return true, err
 	}, dbos.WithStepName("wait")); err != nil {
@@ -55,18 +71,18 @@ func (r *Runner) hostDNS(ctx dbos.Context, id string) (saved bool, err error) {
 		// close's number.
 		r.failed(waitStepFailedMsg, id, err)
 		if !waited {
-			if err := r.await(ctx, id); err != nil {
+			if err := r.await(ctx, f, id); err != nil {
 				return true, err
 			}
 		}
 	}
-	return true, r.closeOperation(ctx, id)
+	return true, r.closeOperation(ctx, f, id)
 }
 
-// ready blocks until Follow may be called.
-func (r *Runner) ready(ctx context.Context) error {
+// ready blocks until f may be called.
+func ready(ctx context.Context, f Follow) error {
 	select {
-	case <-r.follow.Ready:
+	case <-f.Ready:
 		return ctx.Err()
 	case <-ctx.Done():
 		return ctx.Err()
@@ -83,10 +99,10 @@ func (r *Runner) pause(ctx context.Context) error {
 	}
 }
 
-// await calls Follow.Wait until it succeeds or ctx ends.
-func (r *Runner) await(ctx context.Context, id string) error {
+// await calls f.Wait until it succeeds or ctx ends.
+func (r *Runner) await(ctx context.Context, f Follow, id string) error {
 	for {
-		err := r.guard(func() error { return r.follow.Wait(ctx, id) })
+		err := r.guard(func() error { return f.Wait(ctx, operationID(id)) })
 		if err == nil {
 			return nil
 		}
@@ -100,25 +116,25 @@ func (r *Runner) await(ctx context.Context, id string) error {
 	}
 }
 
-// closeOperation saves the outcome of id in the step "close", a new one for
-// each try.
-func (r *Runner) closeOperation(ctx dbos.Context, id string) error {
+// closeOperation saves the outcome of the workflow id in the step "close", a new
+// one for each try.
+func (r *Runner) closeOperation(ctx dbos.Context, f Follow, id string) error {
 	for {
-		if err := r.ready(ctx); err != nil {
+		if err := ready(ctx, f); err != nil {
 			return err
 		}
 		var ran bool
 		var cause error
 		closed, err := dbos.RunAsTransaction(ctx, r.source, func(c context.Context, tx dbos.Tx) (bool, error) {
 			ran = true
-			if cause = r.guard(func() error { return r.follow.Close(c, dbos.SQLTx(tx), id) }); cause != nil {
+			if cause = r.guard(func() error { return f.Close(c, dbos.SQLTx(tx), operationID(id)) }); cause != nil {
 				return false, errCloseNotSaved
 			}
 			return true, nil
 		}, dbos.WithStepName("close"))
 		// closed is also true when a stop came right after the commit.
 		if closed && ran {
-			r.tellClosed(id)
+			r.tellClosed(f, id)
 		}
 		if err == nil || closed {
 			return err
@@ -137,8 +153,8 @@ func (r *Runner) closeOperation(ctx dbos.Context, id string) error {
 	}
 }
 
-func (r *Runner) tellClosed(id string) {
-	if r.follow.Closed == nil {
+func (r *Runner) tellClosed(f Follow, id string) {
+	if f.Closed == nil {
 		return
 	}
 	defer func() {
@@ -147,7 +163,7 @@ func (r *Runner) tellClosed(id string) {
 			r.log.Error(closedPanicMsg, "id", id, "stack", string(debug.Stack()))
 		}
 	}()
-	r.follow.Closed(id)
+	f.Closed(operationID(id))
 }
 
 // panicked is the error of a Wait or Close that panicked. It holds the stack

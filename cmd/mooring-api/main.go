@@ -483,12 +483,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	var handler *api.Server
 	follow := make(chan struct{})
 	ops, err := durable.Start(ctx, durable.Config{DB: st.DB(), Log: log,
-		Follow: durable.Follow{Ready: follow,
+		Follow: map[string]durable.Follow{durable.KindHostDNS: {Ready: follow,
 			Wait: func(c context.Context, id string) error { return handler.DNSRecordsWait(c, id) },
 			Close: func(c context.Context, tx store.SQLTx, id string) error {
 				return handler.DNSRecordsClose(c, tx, id)
 			},
-			Closed: func(id string) { handler.DNSRecordsClosed(id) }},
+			Closed: func(id string) { handler.DNSRecordsClosed(id) }}},
 		Abandoned: func(c context.Context, tx store.SQLTx, id string) error {
 			return st.CancelOperationIn(c, tx, store.Operation{ID: id, Kind: store.OperationBatch, CreatedAt: time.Now()})
 		}})
