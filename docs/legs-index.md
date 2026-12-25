@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Nothing in progress |
+| [N19](02.legs-index/N19-pages-on-every-list.md) | Pages on every long list (B-212): leg 34, in progress |
 
 ## Next (not approved; Dan chooses)
 

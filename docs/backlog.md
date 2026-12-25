@@ -49,6 +49,7 @@ or two groups are also listed as **Next** in the legs index.
 | N16 | done 2026-12-24 (leg 28) | **Deployment details: path, file, differences** ✅ | B-201 | Dan, 2026-12-24. One slice. |
 | N17 | done 2026-12-25 (legs 29 to 32) | **Durable operations: DNS records, deployments and change sets on DBOS** ✅ | B-203 | Dan, 2026-12-24. Slices A and B (leg 29), C (leg 30), E (leg 31) and D (leg 32). |
 | N18 | done 2026-12-25 (leg 33) | **DBOS status view** ✅ | B-208 | Dan, 2026-12-25, after leg 32. Read-only. |
+| N19 | from 2026-12-25 (leg 34) | **Pages on every long list** | B-212 | Dan, 2026-12-25. Small to medium. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197, B-199, B-202, B-204, B-205, B-206, B-207, B-209, B-210, B-211 | Known and harmless today; each entry says why it was parked. |
@@ -277,6 +278,7 @@ Housekeeping items (B-053) are in the legs index.
 | [B-183](01.legs-backlog/B-183-schema-test-thin-coverage.md) | Schema test sees many lists empty | done in leg-25 (three lists, the rest closed, decision 11; PR #220) |
 | [B-184](01.legs-backlog/B-184-22d-review-minors.md) | Leg 22d review minors (batch) | done in leg-25 (rest closed, leg-25 decision 9; PR #220) |
 | [B-185](01.legs-backlog/B-185-22f-review-minors.md) | Leg 22f review minors (blocks editor) | done in leg-25 (PRs #216, #220) |
+| [B-212](01.legs-backlog/B-212-pages-on-every-list.md) | Pages on every long list | open |
 
 ## Process
 
