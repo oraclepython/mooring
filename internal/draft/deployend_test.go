@@ -1,11 +1,14 @@
 package draft
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -29,6 +32,7 @@ const (
 	notInstalledLine       = "the new file was not installed"
 	finishedLine           = "finished after a restart of Mooring"
 	closedLine             = "closed by hand"
+	supersededText         = "something else was deployed or adopted since; closed without a look"
 	otherText              = "# written by someone else\ndefault-lease-time 60;\n"
 )
 
@@ -384,7 +388,7 @@ func TestDecide(t *testing.T) {
 		s.before = s.draft(t)
 		s.load(t)
 		s.untouched(t, func() { s.end(t) })
-		s.check(t, asks(ReasonNotRecorded))
+		s.checkSuperseded(t, store.DeploymentInterrupted)
 	})
 	t.Run("record fails", func(t *testing.T) {
 		s := leave(t, left{mark: deploy.MarkInstall, file: "new"})
@@ -1240,5 +1244,302 @@ func TestNoSecretAfterStop(t *testing.T) {
 		if v != "" && strings.Contains(all, v) {
 			t.Errorf("secret %d leaked", i)
 		}
+	}
+}
+
+// adoptSince is what an older Mooring does after a rollback to it: the draft's
+// base moves while our operation stays open.
+func (s *stopped) adoptSince(t *testing.T) {
+	t.Helper()
+	if _, err := s.st.Adopt(context.Background(), s.draft(t).HeadID); err != nil {
+		t.Fatal(err)
+	}
+	s.before = s.draft(t)
+}
+
+// checkClosed asserts an operation closed without a look, and that writes are
+// possible again.
+func (s *stopped) checkClosed(t *testing.T) {
+	t.Helper()
+	op, err := s.st.OperationGet(context.Background(), s.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op.Status != store.OperationCancelled || op.FinishedAt == nil {
+		t.Errorf("operation %s finished %v", op.Status, op.FinishedAt)
+	}
+	if s.p.Unresolved() != "" || s.p.Deploying() || s.p.Running() {
+		t.Errorf("unresolved %q flag %v running %v", s.p.Unresolved(), s.p.Deploying(), s.p.Running())
+	}
+	if !slices.Equal(*s.told, []string{store.OperationCancelled}) {
+		t.Errorf("told %v", *s.told)
+	}
+	if len(s.h.CallList()) != 0 || len(*s.applied) != 0 || len(s.history(t)) != s.entries {
+		t.Errorf("calls %v hooks %v", s.h.CallList(), *s.applied)
+	}
+	if d := s.draft(t); d.BaseID != s.before.BaseID || d.HeadID != s.before.HeadID {
+		t.Errorf("draft %+v, was %+v", d, s.before)
+	}
+	if _, err := s.p.Apply(context.Background(), ETag(s.before.HeadID), desc(), setLease(900)); err != nil {
+		t.Errorf("a write: %v", err)
+	}
+}
+
+// checkSuperseded is checkClosed for a base that moved.
+func (s *stopped) checkSuperseded(t *testing.T, status store.DeploymentStatus) {
+	t.Helper()
+	row := s.rowNow(t)
+	if row.Status != status || row.Finished.IsZero() || !slices.Contains(row.Problems, supersededText) {
+		t.Errorf("row %s finished %v problems %q, want %s", row.Status, row.Finished, row.Problems, status)
+	}
+	s.checkClosed(t)
+}
+
+func TestSuperseded(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		left left
+		row  store.DeploymentStatus
+	}{
+		"running row": {left{mark: deploy.MarkInstall, file: "new"}, store.DeploymentInterrupted},
+		"no mark":     {left{file: "old"}, store.DeploymentInterrupted},
+		"interrupted row": {left{mark: deploy.MarkInstall, file: "old", status: store.DeploymentInterrupted},
+			store.DeploymentInterrupted},
+		"applied row": {left{mark: deploy.MarkInstall, file: "new", status: store.DeploymentApplied}, store.DeploymentApplied},
+		"failed row":  {left{mark: deploy.MarkInstall, file: "old", status: store.DeploymentFailed}, store.DeploymentFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := leave(t, c.left)
+			s.adoptSince(t)
+			s.load(t)
+			s.untouched(t, func() { s.end(t) })
+			s.checkSuperseded(t, c.row)
+			if n := s.notes(t); len(n) != 0 {
+				t.Errorf("notifications %+v", n)
+			}
+		})
+	}
+	// A question that was open when the process began.
+	open := func(t *testing.T) *stopped {
+		s := unresolved(t, ReasonNotLoaded)
+		p := s.restarted(t)
+		s.applied, s.told = appliedLog(p), hooked(p)
+		if p.Unresolved() != s.id {
+			t.Fatalf("unresolved %q", p.Unresolved())
+		}
+		s.adoptSince(t)
+		return s
+	}
+	t.Run("an open question, relook", func(t *testing.T) {
+		s := open(t)
+		s.untouched(t, func() {
+			if err := s.p.Relook(ctx, s.d); err != nil {
+				t.Fatal(err)
+			}
+		})
+		s.checkSuperseded(t, store.DeploymentInterrupted)
+		if n := s.notes(t); len(n) != 1 {
+			t.Errorf("notifications %+v", n)
+		}
+	})
+	for _, answer := range []string{AnswerFinish, AnswerPutBack, AnswerAcknowledge} {
+		t.Run("an open question, "+answer, func(t *testing.T) {
+			s := open(t)
+			ends := make(chan string, 1)
+			s.p.OnDeployEnd(func(kind string) { ends <- kind })
+			s.untouched(t, func() {
+				if err := s.answerErr(answer); !errors.Is(err, ErrAnswer) {
+					t.Errorf("err %v", err)
+				}
+			})
+			if kind := <-ends; kind != KindDeployment {
+				t.Errorf("end hooks %q", kind)
+			}
+			s.checkSuperseded(t, store.DeploymentInterrupted)
+		})
+	}
+	t.Run("the draft cannot be read", func(t *testing.T) {
+		s := leave(t, left{mark: deploy.MarkInstall, file: "new"})
+		broken := errors.New("disk broke")
+		s.load(t)
+		s.p.Store = failing{Store: s.st, draft: broken}
+		if err := s.p.EndDeployment(ctx, s.id, s.d); !errors.Is(err, broken) {
+			t.Errorf("err %v", err)
+		}
+		if op, _ := s.operation(t, s.id); op.Status != store.OperationRunning || !s.p.Deploying() {
+			t.Errorf("operation %s flag %v", op.Status, s.p.Deploying())
+		}
+	})
+}
+
+// answerErr is the refusal of an answer.
+func (s *stopped) answerErr(answer string) error {
+	if answer == AnswerAcknowledge {
+		return s.p.Acknowledge(context.Background(), s.id)
+	}
+	run, err := s.p.BeginAnswer(context.Background(), s.id, answer, s.d)
+	if run != nil {
+		_, _ = run.Wait()
+	}
+	return err
+}
+
+// failing fails single reads.
+type failing struct {
+	store.Store
+	draft, deployment error
+	revision          string // the revision that cannot be read
+	garbled           bool   // it is read, and cannot be decoded
+}
+
+func (f failing) Draft(ctx context.Context) (store.Draft, error) {
+	if f.draft != nil {
+		return store.Draft{}, f.draft
+	}
+	return f.Store.Draft(ctx)
+}
+
+func (f failing) DeploymentGet(ctx context.Context, id string) (store.Deployment, error) {
+	if f.deployment != nil {
+		return store.Deployment{}, f.deployment
+	}
+	return f.Store.DeploymentGet(ctx, id)
+}
+
+func (f failing) Revision(ctx context.Context, id string) (store.Revision, error) {
+	if id != f.revision {
+		return f.Store.Revision(ctx, id)
+	}
+	if !f.garbled {
+		return store.Revision{}, errors.New("cannot read")
+	}
+	r, err := f.Store.Revision(ctx, id)
+	r.Model = []byte("{")
+	return r, err
+}
+
+// ways are the ways an open deployment is come upon: by DBOS while it runs,
+// and by a look or an answer while it asks.
+var ways = []string{"end", "relook", AnswerPutBack, AnswerAcknowledge}
+
+// come leaves a deployment, breaks it, and comes upon it in the way named.
+func come(t *testing.T, way string, breakIt func(*stopped)) (*stopped, *bytes.Buffer) {
+	t.Helper()
+	var s *stopped
+	if way == "end" {
+		s = leave(t, left{mark: deploy.MarkInstall, file: "new"})
+	} else {
+		s = unresolved(t, ReasonNotLoaded)
+	}
+	p := s.restarted(t)
+	s.applied, s.told = appliedLog(p), hooked(p)
+	s.before, s.entries = s.draft(t), len(s.history(t))
+	logs := new(bytes.Buffer)
+	p.Log = slog.New(slog.NewTextHandler(logs, nil))
+	breakIt(s)
+	s.untouched(t, func() {
+		var err error
+		switch way {
+		case "end":
+			err = p.EndDeployment(context.Background(), s.id, s.d)
+		case "relook":
+			err = p.Relook(context.Background(), s.d)
+		default:
+			if err = s.answerErr(way); errors.Is(err, ErrAnswer) {
+				err = nil
+			} else {
+				t.Errorf("answer: %v", err)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	return s, logs
+}
+
+func (s *stopped) warned(t *testing.T, logs *bytes.Buffer) {
+	t.Helper()
+	if l := logs.String(); strings.Count(l, "level=WARN") != 1 || !strings.Contains(l, s.id) || !strings.Contains(l, "error_type=") {
+		t.Errorf("log %q", l)
+	}
+}
+
+func TestOpenWithoutRow(t *testing.T) {
+	for _, way := range ways {
+		t.Run(way, func(t *testing.T) {
+			s, logs := come(t, way, func(s *stopped) {
+				db, err := sql.Open("sqlite", "file:"+filepath.Join(s.dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.Close()
+				if _, err := db.Exec(`DELETE FROM deployments WHERE id = ?`, s.id); err != nil {
+					t.Fatal(err)
+				}
+			})
+			s.checkClosed(t)
+			s.warned(t, logs)
+		})
+	}
+	t.Run("another read error", func(t *testing.T) {
+		s := leave(t, left{mark: deploy.MarkInstall, file: "new"})
+		broken := errors.New("disk broke")
+		s.load(t)
+		s.p.Store = failing{Store: s.st, deployment: broken}
+		if err := s.p.EndDeployment(context.Background(), s.id, s.d); !errors.Is(err, broken) {
+			t.Errorf("err %v", err)
+		}
+		if op, _ := s.operation(t, s.id); op.Status != store.OperationRunning || !s.p.Deploying() {
+			t.Errorf("operation %s flag %v", op.Status, s.p.Deploying())
+		}
+	})
+}
+
+func TestOpenUndecodable(t *testing.T) {
+	for _, way := range ways {
+		t.Run(way, func(t *testing.T) {
+			s, logs := come(t, way, func(s *stopped) {
+				op, err := s.st.OperationGet(context.Background(), s.id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.st.OperationUpdate(context.Background(), store.OperationUpdate{ID: s.id, From: []string{op.Status},
+					Status: op.Status, Result: []byte(`[]`)}); err != nil {
+					t.Fatal(err)
+				}
+			})
+			s.checkClosed(t)
+			s.warned(t, logs)
+			if op, _ := s.st.OperationGet(context.Background(), s.id); string(op.Result) != `[]` {
+				t.Errorf("result %s", op.Result)
+			}
+		})
+	}
+}
+
+func TestRevisionUnreadableAsks(t *testing.T) {
+	for _, c := range []struct {
+		name                     string
+		restore, garbled, ofBase bool
+	}{
+		{"target", false, false, false}, {"target garbled", false, true, false},
+		{"base", false, false, true}, {"restore target", true, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := leave(t, left{restore: c.restore, mark: deploy.MarkInstall, file: "new"})
+			s.load(t)
+			id := s.row.RevisionID
+			if c.ofBase {
+				id = s.before.BaseID
+			}
+			s.p.Store = failing{Store: s.st, revision: id, garbled: c.garbled}
+			s.untouched(t, func() { s.end(t) })
+			s.check(t, asks(ReasonNotRecorded))
+			_, err := s.p.Apply(context.Background(), ETag(s.before.HeadID), desc(), setLease(900))
+			if _, ok := errors.AsType[*UnresolvedError](err); !ok {
+				t.Errorf("a write: %v", err)
+			}
+		})
 	}
 }

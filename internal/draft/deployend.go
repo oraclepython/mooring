@@ -53,6 +53,7 @@ const (
 	lineNotInstalled = "the new file was not installed"
 	lineFinished     = "finished after a restart of Mooring"
 	lineClosed       = "closed by hand"
+	lineSuperseded   = "something else was deployed or adopted since; closed without a look"
 )
 
 // answerWait is the wait for dhcpd in Relook and the answers.
@@ -255,11 +256,10 @@ func (p *Pipeline) EndDeployment(ctx context.Context, id string, d *deploy.Deplo
 		p.setPending(id, false)
 		return nil
 	}
-	o, err := p.openDeployment(ctx, op)
-	if err != nil {
-		return err
+	o, changed, err := p.openDeployment(ctx, op)
+	if o != nil {
+		changed, err = p.decide(ctx, o, d, 0, nil)
 	}
-	changed, err := p.decide(ctx, o, d, 0, nil)
 	if changed {
 		kind = KindDeployment
 	}
@@ -285,11 +285,10 @@ func (p *Pipeline) Relook(ctx context.Context, d *deploy.Deployer) error {
 		p.setWaiting(id, false)
 		return nil
 	}
-	o, err := p.openDeployment(ctx, op)
-	if err != nil {
-		return err
+	o, changed, err := p.openDeployment(ctx, op)
+	if o != nil {
+		changed, err = p.decide(ctx, o, d, answerWait, nil)
 	}
-	changed, err := p.decide(ctx, o, d, answerWait, nil)
 	if changed {
 		kind = KindDeployment
 	}
@@ -313,25 +312,30 @@ func DeployActions(st DeployState) []string {
 }
 
 // waitingDeployment loads the unresolved deployment id when answer fits it.
-func (p *Pipeline) waitingDeployment(ctx context.Context, id, answer string) (*openDeployment, error) {
+// One that newer work has superseded, or that cannot be answered any more, is
+// closed instead: ErrAnswer, with closed set.
+func (p *Pipeline) waitingDeployment(ctx context.Context, id, answer string) (o *openDeployment, closed bool, err error) {
 	if id == "" || id != p.Unresolved() {
-		return nil, ErrAnswer
+		return nil, false, ErrAnswer
 	}
 	op, err := p.Store.OperationGet(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if op.Status != store.OperationNeedsAttention {
-		return nil, ErrAnswer
+		return nil, false, ErrAnswer
 	}
-	o, err := p.openDeployment(ctx, op)
-	if err != nil {
-		return nil, err
+	o, closed, err = p.openDeployment(ctx, op)
+	if o != nil {
+		closed, err = p.supersede(ctx, o)
 	}
-	if !slices.Contains(DeployActions(o.rec.state), answer) {
-		return nil, ErrAnswer
+	switch {
+	case err != nil:
+		return nil, false, err
+	case closed || !slices.Contains(DeployActions(o.rec.state), answer):
+		return nil, closed, ErrAnswer
 	}
-	return o, nil
+	return o, false, nil
 }
 
 // BeginAnswer starts finish or put_back for the unresolved deployment id, like BeginDeploy; Acknowledge closes it.
@@ -342,13 +346,17 @@ func (p *Pipeline) BeginAnswer(ctx context.Context, id, answer string, d *deploy
 	if !p.claim() {
 		return nil, ErrDeploymentRunning
 	}
+	kind := KindExclusive
 	started := false // the goroutine owns the flag once started
 	defer func() {
 		if !started {
-			p.release(KindExclusive)
+			p.release(kind)
 		}
 	}()
-	o, err := p.waitingDeployment(ctx, id, answer)
+	o, closed, err := p.waitingDeployment(ctx, id, answer)
+	if closed {
+		kind = KindDeployment
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -428,22 +436,19 @@ func (p *Pipeline) Acknowledge(ctx context.Context, id string) error {
 	}
 	kind := KindExclusive
 	defer func() { p.release(kind) }()
-	o, err := p.waitingDeployment(ctx, id, AnswerAcknowledge)
+	o, closed, err := p.waitingDeployment(ctx, id, AnswerAcknowledge)
+	if closed {
+		kind = KindDeployment
+	}
 	if err != nil {
 		return err
 	}
 	row := o.row
 	row.Problems = append(row.Problems, lineClosed)
-	u, err := o.rec.update(store.OperationCancelled, new(time.Now().UTC()))
-	if err != nil {
+	if err := p.cancel(ctx, o, row, time.Now().UTC()); err != nil {
 		return err
 	}
-	if _, _, err := p.Store.DeploymentFinish(context.WithoutCancel(ctx), store.DeploymentEnd{Row: row, Operation: u}); err != nil {
-		return err
-	}
-	o.row = row
 	kind = KindDeployment
-	p.closed(o, store.OperationCancelled)
 	return nil
 }
 
@@ -456,16 +461,27 @@ type openDeployment struct {
 	look    deploy.FileState // what the last look found
 }
 
-func (p *Pipeline) openDeployment(ctx context.Context, op store.Operation) (*openDeployment, error) {
+// The deployment of op. Without its row, or with a state that cannot be
+// decoded, there is nothing to decide, ever: the operation is cancelled and o
+// is nil, with closed set.
+func (p *Pipeline) openDeployment(ctx context.Context, op store.Operation) (o *openDeployment, closed bool, err error) {
+	if op.Kind != store.OperationDeployment {
+		return nil, false, fmt.Errorf("draft: operation %s is not a deployment", op.ID)
+	}
 	st, err := StateOfDeployment(op)
 	if err != nil {
-		return nil, err
+		closed, err = p.abandon(ctx, op, err)
+		return nil, closed, err
 	}
 	row, err := p.Store.DeploymentGet(ctx, op.ID)
-	if err != nil {
-		return nil, fmt.Errorf("draft: deployment %s: %w", op.ID, err)
+	if errors.Is(err, store.ErrNotFound) {
+		closed, err = p.abandon(ctx, op, err)
+		return nil, closed, err
 	}
-	o := &openDeployment{row: row, rec: &deployRun{ctx: context.WithoutCancel(ctx), store: p.Store, log: p.log(), id: op.ID,
+	if err != nil {
+		return nil, false, fmt.Errorf("draft: deployment %s: %w", op.ID, err)
+	}
+	o = &openDeployment{row: row, rec: &deployRun{ctx: context.WithoutCancel(ctx), store: p.Store, log: p.log(), id: op.ID,
 		status: op.Status, state: st}}
 	// The row of a run that stopped before its end does not name the backup.
 	o.row.Backup = cmp.Or(o.row.Backup, st.Backup)
@@ -475,16 +491,74 @@ func (p *Pipeline) openDeployment(ctx context.Context, op store.Operation) (*ope
 			o.secrets = append(o.secrets, slices.Collect(maps.Values(live.KeySecrets(m)))...)
 		}
 	}
-	return o, nil
+	return o, false, nil
+}
+
+// abandon cancels op, its result as it is, because of cause.
+func (p *Pipeline) abandon(ctx context.Context, op store.Operation, cause error) (bool, error) {
+	done, err := p.Store.OperationUpdate(context.WithoutCancel(ctx), store.OperationUpdate{ID: op.ID, From: []string{op.Status},
+		Status: store.OperationCancelled, Result: op.Result, FinishedAt: new(time.Now().UTC())})
+	if err == nil && !done {
+		err = store.ErrOperationMoved
+	}
+	if err != nil {
+		return false, err
+	}
+	p.log().Warn("an open deployment cannot be decided and is closed", "deployment", op.ID,
+		"error_type", fmt.Sprintf("%T", cause))
+	p.forget(op.ID, store.OperationCancelled)
+	return true, nil
+}
+
+// supersede closes o, without a look, when the draft's base is no longer the
+// one it began on: something else was deployed, restored or adopted since
+// (an older Mooring, after a rollback to it). It reports whether it did.
+func (p *Pipeline) supersede(ctx context.Context, o *openDeployment) (bool, error) {
+	dr, err := p.Store.Draft(ctx)
+	if err != nil {
+		return false, err
+	}
+	if dr.BaseID == o.rec.state.Base {
+		return false, nil
+	}
+	row := o.row
+	if row.Status == store.DeploymentRunning {
+		row.Status = store.DeploymentInterrupted
+	}
+	now := time.Now().UTC()
+	if row.Finished.IsZero() {
+		row.Finished = now
+	}
+	row.Problems = append(slices.Clone(row.Problems), lineSuperseded)
+	return true, p.cancel(ctx, o, row, now)
+}
+
+// cancel ends o's operation as cancelled and saves row with it.
+func (p *Pipeline) cancel(ctx context.Context, o *openDeployment, row store.Deployment, at time.Time) error {
+	u, err := o.rec.update(store.OperationCancelled, &at)
+	if err != nil {
+		return err
+	}
+	if _, _, err := p.Store.DeploymentFinish(context.WithoutCancel(ctx), store.DeploymentEnd{Row: row, Operation: u}); err != nil {
+		return err
+	}
+	o.row = row
+	p.closed(o, store.OperationCancelled)
+	return nil
 }
 
 // closed notes that the operation of o has ended with status. It comes before
 // the flag is released.
 func (p *Pipeline) closed(o *openDeployment, status string) {
 	o.rec.close()
-	p.setPending(o.row.ID, false)
-	p.setWaiting(o.row.ID, false)
-	p.told(o.row.ID, status, nil)
+	p.forget(o.row.ID, status)
+}
+
+// forget drops the ended operation id and tells of it.
+func (p *Pipeline) forget(id, status string) {
+	p.setPending(id, false)
+	p.setWaiting(id, false)
+	p.told(id, status, nil)
 }
 
 func (p *Pipeline) told(id, status string, n *store.Notification) {
@@ -498,6 +572,9 @@ func (p *Pipeline) told(id, status string, n *store.Notification) {
 // nil, are the problems of an answer's repair. It never changes the live file
 // and never restarts dhcpd.
 func (p *Pipeline) decide(ctx context.Context, o *openDeployment, d *deploy.Deployer, wait time.Duration, repair []string) (bool, error) {
+	if superseded, err := p.supersede(ctx, o); superseded || err != nil {
+		return superseded && err == nil, err
+	}
 	row, st := o.row, o.rec.state
 	kept := context.WithoutCancel(ctx)
 	// An applied row lacks only its record. A put-back a person chose since
@@ -575,30 +652,15 @@ func (p *Pipeline) endAs(ctx context.Context, o *openDeployment, row store.Deplo
 
 // finishStopped records o as a run records an applied deployment, then runs
 // the OnApplied hooks. ok is false, with no error, when it cannot be recorded:
-// the base moved or the record failed.
+// a revision cannot be read or the record failed.
 func (p *Pipeline) finishStopped(ctx context.Context, o *openDeployment) (changed, ok bool, err error) {
 	st := o.rec.state
-	dr, err := p.Store.Draft(ctx)
+	pr, err := p.stopped(ctx, o)
 	if err != nil {
-		return false, false, err
-	}
-	if dr.BaseID != st.Base {
+		// No error: it would hold the writes for as long as it stays.
+		p.log().Warn("a stopped deployment's revisions cannot be read", "deployment", o.row.ID,
+			"error_type", fmt.Sprintf("%T", err))
 		return false, false, nil
-	}
-	pr := prepared{secrets: o.secrets, state: st}
-	if pr.before, _, err = p.Revision(ctx, st.Base); err != nil {
-		return false, false, err
-	}
-	if pr.after, _, err = p.Revision(ctx, o.row.RevisionID); err != nil {
-		return false, false, err
-	}
-	if st.Mode == modeRestore {
-		if pr.rev, err = p.Store.Revision(ctx, o.row.RevisionID); err != nil {
-			return false, false, err
-		}
-		if pr.model, err = pr.after.MarshalJSON(); err != nil {
-			return false, false, fmt.Errorf("draft: encode revision %s: %w", o.row.RevisionID, err)
-		}
 	}
 	row := o.row
 	row.Problems = append(slices.Clone(row.Problems), lineFinished)
@@ -622,6 +684,25 @@ func (p *Pipeline) finishStopped(ctx context.Context, o *openDeployment) (change
 		o.row = row
 	}
 	return true, true, nil
+}
+
+// stopped is what finish needs of o, read back from its revisions.
+func (p *Pipeline) stopped(ctx context.Context, o *openDeployment) (pr prepared, err error) {
+	st := o.rec.state
+	pr = prepared{secrets: o.secrets, state: st}
+	if pr.before, _, err = p.Revision(ctx, st.Base); err != nil {
+		return pr, err
+	}
+	if pr.after, _, err = p.Revision(ctx, o.row.RevisionID); err != nil {
+		return pr, err
+	}
+	if st.Mode == modeRestore {
+		if pr.rev, err = p.Store.Revision(ctx, o.row.RevisionID); err != nil {
+			return pr, err
+		}
+		pr.model, err = pr.after.MarshalJSON()
+	}
+	return pr, err
 }
 
 // ask stores that o waits for a person because of reason. The same reason
@@ -686,9 +767,9 @@ func (p *Pipeline) endRun(ctx context.Context, d *deploy.Deployer, rec *deployRu
 	}
 	var o *openDeployment
 	if err == nil {
-		o, err = p.openDeployment(ctx, op)
+		o, _, err = p.openDeployment(ctx, op)
 	}
-	if err == nil {
+	if o != nil {
 		_, err = p.decide(ctx, o, d, 0, nil)
 	}
 	if err != nil {
