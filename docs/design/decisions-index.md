@@ -754,6 +754,8 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 27-6 | Nothing is removed while a deployment is recorded later than the clock; notified once a day | Claude's call | [leg-27 §2](leg-27-deployment-retention.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 27-7 | Backups of an interrupted deployment are found by their name and go with its record | Claude's call | [leg-27 §2](leg-27-deployment-retention.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 27-8 | Dates read "30 Dec 2026, 08:07:05 EST": 24-hour, padded, timezone always shown, sorted by the moment; stored in UTC | Dan, 2026-12-24 | [leg-27 §2](leg-27-deployment-retention.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 27-9 | Automatic clean-ups keep the current deployment and the `deployment_keep` (default 10) before it past the hard limit too (corrects 27-1) | Dan, 2026-12-24 | [B-200](../01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md) |
+| 27-10 | Clean up now keeps no minimum past the hard limit | Claude's call | [B-200](../01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md) |
 
 ## Leg 28: deployment details (2026-12-24)
 

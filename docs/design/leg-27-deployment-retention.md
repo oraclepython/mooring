@@ -30,7 +30,7 @@ Item: N15 (B-198). Design: [`2026-12-24-deployment-retention-design.md`](2026-12
 ## 3. Left open by the review of 27c
 
 - The end of a hold right after a reconcile can record the drift as put back by an edit (the label only; preserved copies have it too).
-- A clock that is years ahead at boot makes every deployment older than the hard limit, and all go; the live file and the preserved copies stay. Sparing the newest 11 on unattended runs would prevent it, against Dan's "no minimum": his decision.
+- A clock that is years ahead at boot makes every deployment older than the hard limit, and all go; the live file and the preserved copies stay. Sparing the newest 11 on unattended runs would prevent it, against Dan's "no minimum": his decision. Decided and done 2026-12-24 (PR #245): they are spared; the button still has no minimum.
 
 Both are in the backlog: [B-199](../01.legs-backlog/B-199-leg-27-review-minors.md), [B-200](../01.legs-backlog/B-200-clean-up-with-a-clock-far-ahead.md).
 
