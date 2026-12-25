@@ -108,10 +108,14 @@ type deploymentView struct {
 	DDNSFailures    *int   `json:"ddns_failures,omitempty"`
 	DDNSTruncated   bool   `json:"ddns_failures_truncated,omitempty"`
 	DDNSUnavailable string `json:"ddns_failures_unavailable,omitempty"`
-	// Steps and Result belong to an asynchronous operation still in the
-	// server's ring of the last 20; never stored.
+	// Result belongs to an asynchronous operation or an answer still in the
+	// server's ring of the last 20; never stored. Steps come from there too,
+	// else from the stored operation.
 	Steps  []opStep  `json:"steps,omitempty"`
 	Result *opResult `json:"result,omitempty"`
+	// Operation is set by GET /v1/deployments/{id} only, while the
+	// deployment's operation runs or needs attention.
+	Operation string `json:"operation,omitempty"`
 	// Older and Newer are the neighbours in the list's order, set by GET
 	// /v1/deployments/{id} only and absent at the ends.
 	Older string `json:"older,omitempty"`
@@ -157,6 +161,7 @@ var deployTitles = map[string]string{
 	"already_current":       "This revision is already deployed",
 	"ddns_log_failed":       "The DNS update log could not be read",
 	"deploy_failed":         "The deployment failed",
+	"not_applied":           "The deployment was not applied",
 	"deploy_unrecorded":     "The deployment ran but could not be recorded",
 	"deployment_running":    "A deployment or restart is already running",
 	"dhcpd_not_ready":       "dhcpd restarted but is not ready",
@@ -467,8 +472,20 @@ func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 	if i+1 < len(list) {
 		v.Older = list[i+1].ID
 	}
-	if op := s.ops.get(d.ID); op != nil && op.Kind == "deployment" {
-		_, v.Steps, v.Result, _ = op.snapshot()
+	op, found, open, err := s.deploymentOp(r.Context(), d.ID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	if open {
+		v.Operation = op.ID
+	}
+	if console := s.ops.get(d.ID); console != nil && console.Kind == "deployment" {
+		_, v.Steps, v.Result, _ = console.snapshot()
+	} else if found {
+		if st, err := draft.StateOfDeployment(op); err == nil {
+			v.Steps = storedSteps(st)
+		}
 	}
 	if r.URL.Query().Get("ddns") == "1" {
 		if err := s.deploymentDDNS(r.Context(), &v, d); err != nil {

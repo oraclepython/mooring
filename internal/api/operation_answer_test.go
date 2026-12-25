@@ -121,20 +121,20 @@ func TestOperationsList(t *testing.T) {
 	op, st := f.ended(t, cs)
 
 	items, page, raw := f.listed(t, "")
-	if got, want := column(items, "id"), []string{cs, csBare, restore, dnsBare, dns, bare, batch}; !slices.Equal(got, want) {
+	if got, want := column(items, "id"), []string{st.Deployment, cs, csBare, restore, dnsBare, dns, bare, batch}; !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
-	if got, want := column(items, "title"), []string{"Change set of 1 step", "Change set", "Restore the DNS records of h2",
+	if got, want := column(items, "title"), []string{"Deployment", "Change set of 1 step", "Change set", "Restore the DNS records of h2",
 		"DNS records", "Remove the DNS records of h1", "Batch", "Batch of 2 steps"}; !slices.Equal(got, want) {
 		t.Errorf("titles %q, want %q", got, want)
 	}
-	if got, want := column(items, "stage"), []string{"dns", "", "", "", "", "", ""}; !slices.Equal(got, want) {
+	if got, want := column(items, "stage"), []string{"", "dns", "", "", "", "", "", ""}; !slices.Equal(got, want) {
 		t.Errorf("stages %q", got)
 	}
-	if page["total"] != float64(7) || page["limit"] != nil || page["offset"] != float64(0) {
+	if page["total"] != float64(8) || page["limit"] != nil || page["offset"] != float64(0) {
 		t.Errorf("page %v", page)
 	}
-	first := items[0]
+	first := items[1]
 	if first["kind"] != "change-set" || first["status"] != "done" || first["created"] == nil || first["finished"] == nil || first["answer"] != nil {
 		t.Errorf("item %v", first)
 	}
@@ -143,7 +143,6 @@ func TestOperationsList(t *testing.T) {
 			t.Errorf("the list holds %q", leak)
 		}
 	}
-	_ = st
 
 	items, page, _ = f.listed(t, "?kind=dns-records")
 	if got := column(items, "id"); !slices.Equal(got, []string{restore, dnsBare, dns}) || page["total"] != float64(3) {
@@ -153,8 +152,8 @@ func TestOperationsList(t *testing.T) {
 	if got := column(items, "id"); !slices.Equal(got, []string{bare}) {
 		t.Errorf("status: %v", got)
 	}
-	items, page, _ = f.listed(t, "?limit=2&offset=1")
-	if got := column(items, "id"); !slices.Equal(got, []string{csBare, restore}) || page["total"] != float64(7) || page["limit"] != float64(2) || page["offset"] != float64(1) {
+	items, page, _ = f.listed(t, "?limit=2&offset=2")
+	if got := column(items, "id"); !slices.Equal(got, []string{csBare, restore}) || page["total"] != float64(8) || page["limit"] != float64(2) || page["offset"] != float64(2) {
 		t.Errorf("paged: %v %v", got, page)
 	}
 	for _, status := range []string{"running", "done", "failed", "cancelled", "needs_attention"} {

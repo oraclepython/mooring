@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -50,6 +51,9 @@ type operation struct {
 	Result    *opResult
 	restartAt time.Time
 	hub       *events.Hub
+	// earlier are the steps stored before an answer began: shown, not
+	// published again.
+	earlier []opStep
 }
 
 // operations is the ring of the last opsKept operations, newest last.
@@ -70,7 +74,8 @@ func (o *operations) add(op *operation) {
 func (o *operations) get(id string) *operation {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	for _, op := range o.list {
+	// Newest first: an answer has its deployment's id.
+	for _, op := range slices.Backward(o.list) {
 		if op.ID == id {
 			return op
 		}
@@ -112,7 +117,7 @@ func (op *operation) setID(id string) {
 func (op *operation) snapshot() (status string, steps []opStep, result *opResult, finished *time.Time) {
 	op.mu.Lock()
 	defer op.mu.Unlock()
-	steps = append([]opStep(nil), op.Steps...)
+	steps = append(slices.Clone(op.earlier), op.Steps...)
 	if op.Result != nil {
 		r := *op.Result
 		result = &r

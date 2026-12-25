@@ -16,6 +16,9 @@ import (
 // server sees them, the durable workflow's part, and the looks. Nothing here
 // replaces the live file or restarts dhcpd.
 
+// answerReadWait bounds the read of an operation after its answer.
+const answerReadWait = 5 * time.Second
+
 // deploymentOps begins a deployment's row and operation (durable.Operations).
 type deploymentOps interface {
 	BeginDeployment(context.Context, store.Deployment, store.Operation) error
@@ -32,6 +35,8 @@ type openDeployments struct {
 	moved   chan struct{}   // closed when a deployment's operation may have changed
 	looking bool
 	again   bool
+
+	answers map[string]string // the answer that runs, by deployment id
 
 	noHelper sync.Once
 }

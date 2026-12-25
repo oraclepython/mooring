@@ -78,7 +78,7 @@ it('the filters are selects with the words', async () => {
 	render(List);
 	expect(await screen.findByText('No operations.')).toBeInTheDocument();
 	const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole('option').map((o) => [o.getAttribute('value'), o.textContent]);
-	expect(options('Kind')).toEqual([['', 'All'], ['batch', 'Batch'], ['dns-records', 'DNS records'], ['change-set', 'Change set']]);
+	expect(options('Kind')).toEqual([['', 'All'], ['batch', 'Batch'], ['dns-records', 'DNS records'], ['change-set', 'Change set'], ['deployment', 'Deployment']]);
 	expect(options('Status')).toEqual([['', 'All'], ['running', 'Running'], ['done', 'Done'], ['failed', 'Failed'], ['cancelled', 'Cancelled'], ['needs_attention', 'Needs attention']]);
 });
 

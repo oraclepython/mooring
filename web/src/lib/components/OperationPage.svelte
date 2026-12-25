@@ -51,7 +51,7 @@
 
 	const change = $derived(op?.kind === 'change-set' ? op : null);
 	const records = $derived(op?.kind === 'dns-records' ? op : null);
-	const answer = $derived(op?.kind === 'dns-records' ? undefined : op?.answer);
+	const answer = $derived(op?.kind === 'change-set' || op?.kind === 'batch' ? op.answer : undefined);
 	const listHref = $derived('/operations/activity' + listFrom(page.url, LIST_FILTERS, $mooring?.settings.page_size ?? 25));
 	const title = $derived(op?.title ?? 'Operation');
 
