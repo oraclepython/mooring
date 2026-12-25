@@ -81,6 +81,8 @@ func newLookHelper(t *testing.T, wait string) *lookHelper {
 					case waitNot:
 						resp = helperproto.Response{Output: "dhcpd has not started since the file was written"}
 					}
+				case helperproto.OpStatus:
+					resp.Status = &helperproto.TargetStatus{Running: true, Ready: true, StartedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 				case helperproto.OpRestart:
 					resp.Time = time.Now().UTC().Format(time.RFC3339Nano)
 				}
@@ -404,6 +406,8 @@ func TestStartEndsDeployment(t *testing.T) {
 			s := l.serve(t, map[string]string{"MOORING_HELPER_SOCKET": h.sock, "MOORING_HELPER_EVENTS_SOCKET": events})
 			s.until(t, "it asks", func() bool { return l.status(t) == store.OperationNeedsAttention })
 			s.until(t, "the looks are over", func() bool { code, _ := s.do(t, "POST", "/api/v1/draft/validate", ""); return code == 200 })
+			// DNS jobs wait too: the base may not be what dhcpd serves.
+			s.until(t, "the gate waits for the answer", func() bool { return s.gate(t) == "deploying" })
 			h.answer(waitReady)
 			started()
 			rows := 1
@@ -411,6 +415,7 @@ func TestStartEndsDeployment(t *testing.T) {
 				rows = 2
 			}
 			l.wantFinished(t, s, rows)
+			s.until(t, "the gate opens", func() bool { return s.gate(t) == "" })
 			if ns := l.notes(t); len(ns) != 1 || ns[0].Severity != "error" || ns[0].Title != title {
 				t.Errorf("notes %+v", ns)
 			}
@@ -459,6 +464,25 @@ func eventsSocket(t *testing.T) (sock string, started func()) {
 		}
 	}()
 	return sock, func() { send <- struct{}{} }
+}
+
+// gate is why the dhcpd gate is closed, or "".
+func (s *served) gate(t *testing.T) string {
+	t.Helper()
+	code, b := s.do(t, "GET", "/api/v1/dns", "")
+	var v struct {
+		Gate struct {
+			Open   bool   `json:"open"`
+			Reason string `json:"reason"`
+		} `json:"gate"`
+	}
+	if err := json.Unmarshal([]byte(b), &v); code != 200 || err != nil {
+		t.Fatalf("gate: %d %v %s", code, err, b)
+	}
+	if v.Gate.Open != (v.Gate.Reason == "") {
+		t.Fatalf("gate %+v", v.Gate)
+	}
+	return v.Gate.Reason
 }
 
 // TestLookAgain: a restart of dhcpd, and the events stream connecting, make

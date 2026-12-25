@@ -928,7 +928,9 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 		LastDeployment: func(c context.Context) (store.Deployment, bool, error) {
 			return st.DeploymentLatestApplied(c)
 		},
-		Deploying:  pipe.Deploying,
+		// Also while a deployment waits for an answer: the base may not be what
+		// dhcpd serves, and DNS jobs go by the base.
+		Deploying:  func() bool { return pipe.Deploying() || pipe.Unresolved() != "" },
 		Restarting: pipe.Restarting,
 		OnChange:   handler.GateChanged,
 		Log:        log,
