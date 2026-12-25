@@ -40,7 +40,7 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		}
 		steps = s.mergeSteps(ops, nil)
 	}
-	res, b, err := s.pipeline.Reconcile(r.Context(), tag, s.readLive, steps)
+	res, b, err := s.reconcile(r.Context(), tag, steps)
 	if b != nil {
 		noteLiveSHA256(r, b)
 	}

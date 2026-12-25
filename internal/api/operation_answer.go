@@ -5,12 +5,15 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	stdjson "encoding/json"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/dnsrec"
@@ -336,11 +339,38 @@ func (s *Server) handleResolveOperation(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		status := store.OperationCancelled
-		if parents.descends(d.BaseID, st.Revision) {
+		live := parents.carries(d.BaseID, st)
+		if !live {
+			// The draft did not adopt it; the live file may hold it all the same.
+			if live, err = s.liveHolds(r.Context(), st.Deployment); err != nil {
+				s.failStore(w, r, err)
+				return
+			}
+		}
+		if live {
 			status = store.OperationDone
 		}
 		s.resolveClosed(w, r, op.ID, st, status, reasonAcknowledged)
 	}
+}
+
+// liveHolds reports whether the live file is what the deployment id installed.
+// A live file that cannot be read does not count.
+func (s *Server) liveHolds(ctx context.Context, id string) (bool, error) {
+	row, err := s.store.DeploymentGet(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	b, err := s.readLive()
+	if err != nil {
+		s.log.Warn("live file not read for the acknowledge", "err_type", errType(err))
+		return false, nil
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]) == row.RenderedSHA256, nil
 }
 
 // resolveClosed ends the change set id as answered.
@@ -459,6 +489,62 @@ func (p revisionParents) descends(id, from string) bool {
 	return false
 }
 
+// carries reports whether id holds the change set's change by descent: it is,
+// or comes after, the staged revision or the head that replayed it.
+func (p revisionParents) carries(id string, st changeSetState) bool {
+	return p.descends(id, st.Revision) || p.descends(id, st.Replayed)
+}
+
+// reconcile is Pipeline.Reconcile. When it replayed a pending draft on a new
+// base, the change sets that need attention learn the new head before anyone
+// else decides about them. The pipeline's lock is taken after answering, as in
+// a discard.
+func (s *Server) reconcile(ctx context.Context, tag string, steps draft.MergeSteps) (draft.Result, []byte, error) {
+	s.changes.answering.Lock()
+	defer s.changes.answering.Unlock()
+	res, live, err := s.pipeline.Reconcile(ctx, tag, s.readLive, steps)
+	if err == nil && !res.NoChange && res.Draft.HeadID != res.Draft.BaseID {
+		// tag named the old head, or the reconcile had been refused.
+		if merr := s.noteReplayed(context.WithoutCancel(ctx), strings.Trim(tag, `"`), res.Draft.HeadID); merr != nil {
+			s.log.Error("open change sets not marked after the reconcile", "err_type", errType(merr))
+		}
+	}
+	return res, live, err
+}
+
+// noteReplayed stores newHead as Replayed on every change set that needs
+// attention and whose change oldHead held: it is still pending. The caller
+// holds answering.
+func (s *Server) noteReplayed(ctx context.Context, oldHead, newHead string) error {
+	open, _, err := s.store.OperationPage(ctx, store.OperationQuery{Kind: store.OperationChangeSet, Status: store.OperationNeedsAttention})
+	if err != nil || len(open) == 0 {
+		return err
+	}
+	parents, err := s.parents(ctx)
+	if err != nil {
+		return err
+	}
+	for _, op := range open {
+		st, err := stateOfChangeSet(op)
+		if err != nil {
+			return err
+		}
+		if !parents.carries(oldHead, st) {
+			continue
+		}
+		st.Replayed = newHead
+		result, err := json.Marshal(st)
+		if err != nil {
+			return err
+		}
+		if _, err := s.store.OperationUpdate(ctx, store.OperationUpdate{ID: op.ID,
+			From: []string{store.OperationNeedsAttention}, Status: store.OperationNeedsAttention, Result: result}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // draftMoved tells RunChangeSets to look again. It never blocks and reads
 // nothing: it may run under the pipeline's lock.
 func (s *Server) draftMoved() {
@@ -484,7 +570,9 @@ func (s *Server) RunChangeSets(ctx context.Context) {
 }
 
 // settleChangeSets closes every change set that needs attention and whose
-// revision was deployed or discarded by the ordinary means.
+// question the ordinary means have answered. One whose deployment was
+// interrupted is closed only by a later deployment; else by a person's
+// acknowledge.
 func (s *Server) settleChangeSets(ctx context.Context) error {
 	s.changes.answering.Lock()
 	defer s.changes.answering.Unlock()
@@ -509,18 +597,24 @@ func (s *Server) settleChangeSets(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		status, reason := store.OperationCancelled, reasonDiscardedOtherwise
-		switch {
-		case parents.descends(d.BaseID, st.Revision):
-			status, reason = store.OperationDone, reasonDeployedOtherwise
-			i := slices.IndexFunc(rows, func(row store.Deployment) bool {
-				return row.Status == store.DeploymentApplied && parents.descends(row.RevisionID, st.Revision)
+		deployed := parents.carries(d.BaseID, st)
+		other := -1 // an applied deployment of the change that is not its own
+		if deployed {
+			other = slices.IndexFunc(rows, func(row store.Deployment) bool {
+				return row.Status == store.DeploymentApplied && row.ID != st.Deployment && parents.carries(row.RevisionID, st)
 			})
-			if i >= 0 {
-				st.Deployment = rows[i].ID
-			}
-		case parents.descends(d.HeadID, st.Revision):
+		}
+		status, reason := store.OperationDone, reasonDeployedOtherwise
+		switch {
+		case other >= 0:
+			st.Deployment = rows[other].ID
+		case st.Reason != reasonNotDeployed:
 			continue
+		case deployed:
+		case d.HeadID != d.BaseID:
+			continue
+		default:
+			status, reason = store.OperationCancelled, reasonDiscardedOtherwise
 		}
 		if _, err := s.closeChangeSet(ctx, op.ID, st, status, reason); err != nil {
 			return err
