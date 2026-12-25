@@ -40,6 +40,7 @@ listing the collection, e.g. `GET /api/v1/reservations?name=printer`.
 | GET | `/api/v1/deployments/{id}/diff?against=before\|live` | Line difference to that file, from the one before it or from the live file |
 | GET | `/api/v1/operations?kind=&status=` | Operations: batches, DNS records work, change sets, deployments and restores (`kind=deployment`) |
 | GET | `/api/v1/operations/{id}` | One operation, with the answers it waits for; of a deployment also its steps, status and the answer that runs |
+| GET | `/api/v1/engine` | What DBOS has open and what is left over (`problems`); 503 `engine_unavailable` if DBOS cannot be read |
 | GET | `/api/v1/revisions`, `/api/v1/revisions/{id}` | Revision history |
 | GET | `/api/v1/history`, `/api/v1/history/{id}` | Change history |
 | GET | `/api/v1/leases`, `/api/v1/leases/history`, `/api/v1/leases/{id}` | Current and ended leases |

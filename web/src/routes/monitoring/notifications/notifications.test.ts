@@ -22,3 +22,9 @@ it('a change-set notification links to its operation, others do not', async () =
 	expect(screen.getByRole('link', { name: 'records left' })).toHaveAttribute('href', '/operations/activity/op-3');
 	expect(screen.queryByRole('link', { name: 'something else' })).toBeNull();
 });
+
+it('the left-over work notification links to the Activity page', async () => {
+	vi.stubGlobal('fetch', async () => Response.json({ items: [note('1', 'engine-leftovers', 'work left over', '')], next: '', unread: 1 }));
+	render(Page);
+	expect(await screen.findByRole('link', { name: 'work left over' })).toHaveAttribute('href', '/operations/activity');
+});

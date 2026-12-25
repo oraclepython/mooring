@@ -21,7 +21,7 @@
 <ul class="notes">
 	{#each $notifications as n (n.id)}
 		<li class="{sev(n.severity)} {n.read_at ? 'read' : 'unread'}">
-			{#if n.type.startsWith('change-set-') && n.entity}<a href={`/operations/activity/${encodeURIComponent(n.entity)}`}><strong>{n.title}</strong></a>{:else}<strong>{n.title}</strong>{/if} <span class="muted">{n.type} · {local(n.time)}</span>
+			{#if n.type.startsWith('change-set-') && n.entity}<a href={`/operations/activity/${encodeURIComponent(n.entity)}`}><strong>{n.title}</strong></a>{:else if n.type === 'engine-leftovers'}<a href="/operations/activity"><strong>{n.title}</strong></a>{:else}<strong>{n.title}</strong>{/if} <span class="muted">{n.type} · {local(n.time)}</span>
 			{#if !n.read_at}<button onclick={async () => (actionFailed = !(await markRead(n.id)))}>Mark read</button>{/if}
 		</li>
 	{/each}

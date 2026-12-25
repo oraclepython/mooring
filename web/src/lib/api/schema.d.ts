@@ -18816,6 +18816,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/engine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What DBOS has open or left over */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EngineStatus"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description engine_unavailable: DBOS could not be read, so it is not known whether anything is left over */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/operations": {
         parameters: {
             query?: never;
@@ -19094,6 +19155,47 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        EngineStatus: {
+            /** Format: date-time */
+            checked: string;
+            /** @description the workflows that have not ended, oldest first */
+            open: components["schemas"]["EngineWorkflow"][];
+            open_total: number;
+            /** @description what does not fit Mooring's operations, at most one per workflow or operation */
+            problems: components["schemas"]["EngineProblem"][];
+            problems_total: number;
+        };
+        EngineWorkflow: {
+            /** @description <operation> or <operation>.<n> */
+            id: string;
+            operation: string;
+            /** @description the operation exists */
+            operation_known: boolean;
+            /** @enum {string} */
+            kind: "batch" | "dns-records" | "change-set" | "deployment" | "other";
+            /** @enum {string} */
+            status: "pending" | "enqueued" | "delayed" | "suspended" | "recovery_used_up";
+            /** Format: date-time */
+            started: string;
+        };
+        EngineProblem: {
+            /** @enum {string} */
+            code: "other_version" | "not_followed_kind" | "suspended" | "recovery_used_up" | "operation_gone" | "operation_ended" | "no_workflow";
+            message: string;
+            /** @description absent for no_workflow */
+            workflow?: string;
+            operation: string;
+            operation_known: boolean;
+            /** @enum {string} */
+            kind: "batch" | "dns-records" | "change-set" | "deployment" | "other";
+            /**
+             * @description absent for no_workflow
+             * @enum {string}
+             */
+            status?: "pending" | "enqueued" | "delayed" | "suspended" | "recovery_used_up";
+            /** Format: date-time */
+            since: string;
+        };
         DnsStatus: {
             /** @enum {string} */
             writes: "on" | "off";
