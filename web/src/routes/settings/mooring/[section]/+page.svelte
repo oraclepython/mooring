@@ -55,7 +55,7 @@
 	let note = $state('');
 	let confirm = $state(false);
 	let checking = $state(false); // the preview of new retention rules is read
-	// what the rules would remove (behind: it cannot be counted), waiting for Save
+	// what is due under the rules (behind: it cannot be counted), waiting for Save
 	let due = $state<{ count: number; behind: boolean; body: MooringPatch; etag: string } | null>(null);
 	let hostRows = $state<{ name: string; value: string; env: string }[]>([]);
 	let hostProblem = $state<Problem | null>(null);
@@ -147,7 +147,7 @@
 		else if (!emptyFields().length && ('deployment_days' in body || 'deployment_keep' in body || 'deployment_max_months' in body)) void preview(body);
 		else void run(false);
 	}
-	/** preview saves body, asking first when its retention rules remove deployments now. */
+	/** preview saves body, asking first when deployments are due under its retention rules. */
 	async function preview(body: MooringPatch) {
 		if (checking || !$mooring) return;
 		const etag = $mooring.etag; // the save is of what was previewed
@@ -222,7 +222,7 @@
 {/if}
 {#if due}
 	<Confirm
-		message={`${due.behind ? "What these rules remove cannot be counted now: a deployment is recorded later than the server's clock. They apply once the clock has passed it." : `These rules remove ${due.count === 1 ? '1 deployment now, with its' : `${due.count} deployments now, with their`} backup files.`} This cannot be undone. Preserved copies stay.`}
+		message={`${due.behind ? "What these rules remove cannot be counted now: a deployment is recorded later than the server's clock. Saving removes nothing; they apply once the clock has passed it." : `Under these rules ${due.count === 1 ? '1 deployment is due for removal, with its' : `${due.count} deployments are due for removal, with their`} backup files. Saving removes nothing: ${due.count === 1 ? 'it goes' : 'they go'} at the next automatic clean-up, which also follows every deployment or restore, or sooner with Clean up now.`} Preserved copies stay.`}
 		confirmLabel="Save"
 		onconfirm={() => { const d = due; due = null; void run(false, d?.body, d?.etag); }}
 		oncancel={() => (due = null)}

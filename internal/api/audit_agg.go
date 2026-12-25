@@ -103,8 +103,8 @@ var auditHour = time.Hour
 // the loop; nothing is polled).
 //
 // The loop also removes the expired deployments (retentionPass): at start, on
-// the sweep's tick and when signalled by the end of an operation or a change
-// of the retention rules.
+// the sweep's tick and when signalled by the end of an operation. A change of
+// the retention rules waits for one of these.
 func (s *Server) RunAudit(ctx context.Context) {
 	// sweep1 runs one deletion on its own deadline, so one failing or slow
 	// never stops the others
@@ -145,7 +145,6 @@ func (s *Server) RunAudit(ctx context.Context) {
 		default:
 		}
 	})
-	s.retentionOnSettings()
 	prune()
 	s.retentionPass(ctx)
 	flush := time.NewTicker(auditFlushEvery)
