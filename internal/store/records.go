@@ -99,18 +99,11 @@ func (s *SQLite) DNSRecordsLeftIn(ctx context.Context, tx SQLTx, action, hostID 
 	if err != nil {
 		return nil, err
 	}
-	text := func(typ, name, value, detail string) string {
-		s := typ + " " + name + " → " + value
-		if detail != "" {
-			s += ": " + detail
-		}
-		return s
-	}
 	var out []string
 	if action == "restore" {
 		for _, f := range findings {
 			if slices.Contains(wanted, DNSWanted{Zone: f.Zone, Name: f.Name, Type: f.Type, Value: f.Value}) {
-				out = append(out, text(f.Type, f.Name, f.Value, f.Detail))
+				out = append(out, recordText(f.Type, f.Name, f.Value, f.Detail))
 			}
 		}
 	} else {
@@ -126,7 +119,69 @@ func (s *SQLite) DNSRecordsLeftIn(ctx context.Context, tx SQLTx, action, hostID 
 			}); i >= 0 {
 				detail = findings[i].Detail
 			}
-			out = append(out, text(r.Type, r.Name, r.Value, detail))
+			out = append(out, recordText(r.Type, r.Name, r.Value, detail))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// recordText describes a record, with what a finding says of it.
+func recordText(typ, name, value, detail string) string {
+	s := typ + " " + name + " → " + value
+	if detail != "" {
+		s += ": " + detail
+	}
+	return s
+}
+
+// DNSJobsFor implements Store.
+func (s *SQLite) DNSJobsFor(ctx context.Context, kind string, targets []string) ([]string, error) {
+	// The queue has one row per kind and target: it is filtered here, so any
+	// number of targets will do.
+	jobs, err := s.client.DNSJob.Query().Where(dnsjob.Kind(kind)).
+		Order(ent.Asc(dnsjob.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	wanted := map[string]bool{"": true}
+	for _, t := range targets {
+		wanted[t] = true
+	}
+	var out []string
+	for _, j := range jobs {
+		if wanted[j.Target] {
+			out = append(out, j.ID)
+		}
+	}
+	return out, nil
+}
+
+// DNSRecordsOpenIn describes, sorted, those of the records that an open
+// finding says are not done.
+func (s *SQLite) DNSRecordsOpenIn(ctx context.Context, tx SQLTx, records []DNSWanted) ([]string, error) {
+	etx, err := joinTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// The records are matched here, so any number of them will do.
+	findings, err := etx.DNSFinding.Query().
+		Where(dnsfinding.ResolvedAtIsNil(),
+			dnsfinding.KindIn("would_write", "would_remove", "update_refused", "changed_meanwhile")).
+		Order(ent.Desc(dnsfinding.FieldLastSeen), ent.Desc(dnsfinding.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open := make(map[DNSWanted]bool, len(records))
+	for _, r := range records {
+		open[r] = true
+	}
+	var out []string
+	for _, f := range findings {
+		r := DNSWanted{Zone: f.Zone, Name: f.Name, Type: f.Type, Value: f.Value}
+		if open[r] {
+			delete(open, r) // the newest finding of a record speaks for it
+			out = append(out, recordText(f.Type, f.Name, f.Value, f.Detail))
 		}
 	}
 	slices.Sort(out)

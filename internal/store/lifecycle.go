@@ -580,6 +580,15 @@ func (s *SQLite) NotificationAdd(ctx context.Context, n Notification) (Notificat
 	return out, nil
 }
 
+// NotificationAddIn is NotificationAdd in the caller's transaction.
+func (s *SQLite) NotificationAddIn(ctx context.Context, tx SQLTx, n Notification) (Notification, error) {
+	etx, err := joinTx(ctx, tx)
+	if err != nil {
+		return Notification{}, err
+	}
+	return notificationAddTx(ctx, etx, n)
+}
+
 func notificationAddTx(ctx context.Context, tx *ent.Tx, n Notification) (Notification, error) {
 	id, err := newID()
 	if err != nil {

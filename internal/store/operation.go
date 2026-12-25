@@ -113,9 +113,10 @@ func operationAddTx(ctx context.Context, tx *ent.Tx, op Operation) error {
 	}
 	c.SetSubject(op.Subject)
 	switch {
+	case op.Status == OperationNeedsAttention: // still open
 	case op.FinishedAt != nil:
 		c.SetFinishedAt(op.FinishedAt.UTC())
-	case op.Status == OperationDone || op.Status == OperationCancelled:
+	case op.Status == OperationDone || op.Status == OperationCancelled || op.Status == OperationFailed:
 		c.SetFinishedAt(op.CreatedAt.UTC())
 	}
 	err := c.Exec(ctx)
@@ -193,8 +194,79 @@ func (s *SQLite) OperationsRunning(ctx context.Context, kind string) ([]Operatio
 	return out, nil
 }
 
-// OperationPrune implements Store. It never deletes a running row.
+// OperationUpdate implements Store.
+func (s *SQLite) OperationUpdate(ctx context.Context, u OperationUpdate) (bool, error) {
+	var done bool
+	err := s.tx(ctx, func(tx *ent.Tx) (err error) {
+		done, err = operationUpdateTx(ctx, tx, u)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return done, nil
+}
+
+// OperationUpdateIn applies u in the caller's transaction and reports whether
+// it did: false, and nothing written, when the operation is missing or in
+// another status.
+func (s *SQLite) OperationUpdateIn(ctx context.Context, tx SQLTx, u OperationUpdate) (bool, error) {
+	etx, err := joinTx(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	return operationUpdateTx(ctx, etx, u)
+}
+
+func operationUpdateTx(ctx context.Context, tx *ent.Tx, u OperationUpdate) (bool, error) {
+	c := tx.Operation.Update().
+		Where(operation.ID(u.ID), operation.StatusIn(u.From...)).SetStatus(u.Status)
+	if u.Result != nil {
+		c.SetResult(u.Result)
+	} else {
+		c.ClearResult()
+	}
+	if u.FinishedAt != nil {
+		c.SetFinishedAt(u.FinishedAt.UTC())
+	} else {
+		c.ClearFinishedAt()
+	}
+	n, err := c.Save(ctx)
+	return n > 0, err
+}
+
+// OperationPage implements Store.
+func (s *SQLite) OperationPage(ctx context.Context, q OperationQuery) ([]Operation, int, error) {
+	query := s.client.Operation.Query()
+	if q.Kind != "" {
+		query.Where(operation.Kind(q.Kind))
+	}
+	if q.Status != "" {
+		query.Where(operation.Status(q.Status))
+	}
+	total, err := query.Clone().Count(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	query.Order(ent.Desc(operation.FieldCreatedAt), ent.Desc(operation.FieldID)).Offset(q.Offset)
+	if q.Limit > 0 {
+		query.Limit(q.Limit)
+	}
+	rows, err := query.All(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Operation, len(rows))
+	for i, r := range rows {
+		out[i] = fromOperation(r)
+	}
+	return out, total, nil
+}
+
+// OperationPrune implements Store. It never deletes a row that is running or
+// needs attention.
 func (s *SQLite) OperationPrune(ctx context.Context, before time.Time) (int, error) {
 	return s.client.Operation.Delete().
-		Where(operation.CreatedAtLT(before.UTC()), operation.StatusNEQ(OperationRunning)).Exec(ctx)
+		Where(operation.CreatedAtLT(before.UTC()),
+			operation.StatusNotIn(OperationRunning, OperationNeedsAttention)).Exec(ctx)
 }
