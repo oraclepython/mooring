@@ -52,13 +52,13 @@ async function run(o: Opts) {
 }
 
 it('says the rules, with a link to change them', async () => {
-	expect(await lineShown({})).toBe('Deployments older than 90 days are removed; the current one and the 10 before it stay. After 12 months all are removed. Change');
+	expect(await lineShown({})).toBe('Deployments older than 90 days are removed; the current one and the 10 before it stay. After 12 months Clean up now removes all; automatic clean-ups still keep the current one and the 10 before it. Change');
 	expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/settings/mooring/retention');
 });
 
 it('says one day and one month in the singular', async () => {
 	expect(await lineShown({ preview: { would_remove: 0, days: 1, keep: 1, max_months: 1 } })).toBe(
-		'Deployments older than 1 day are removed; the current one and the 1 before it stay. After 1 month all are removed. Change'
+		'Deployments older than 1 day are removed; the current one and the 1 before it stay. After 1 month Clean up now removes all; automatic clean-ups still keep the current one and the 1 before it. Change'
 	);
 });
 
@@ -67,7 +67,9 @@ it('keep 0 names only the current one', async () => {
 });
 
 it('leaves out the normal rule at 0 days', async () => {
-	expect(await lineShown({ preview: { ...rules, days: 0 } })).toBe('After 12 months all are removed. Change');
+	expect(await lineShown({ preview: { ...rules, days: 0 } })).toBe('After 12 months Clean up now removes all; automatic clean-ups still keep the current one and the 10 before it. Change');
+	cleanup();
+	expect(await lineShown({ preview: { ...rules, days: 0, keep: 0 } })).toBe('After 12 months Clean up now removes all; automatic clean-ups still keep the current one. Change');
 });
 
 it('leaves out the hard limit at 0 months', async () => {

@@ -585,7 +585,9 @@ are 30 days, keep 10 and 6 months.
   than the days goes, unless it is the current one or one of the `keep` applied
   ones before it.
 - **Hard limit** (`deployment_max_months`): a deployment older than the months
-  goes, whatever it is, the current one included.
+  goes. The clean-ups Mooring runs by itself still keep the current one and the
+  `keep` before it, so a wrong clock cannot remove them all; **Clean up now**
+  removes them too, the current one included.
 
 The clean-up runs at Mooring's start, every `audit_prune_hours`, after a
 deployment or restore, after these three settings are saved, and on
@@ -600,8 +602,8 @@ does not name them, go with it too. A deployment it cannot remove stays, is logg
 (`deployment not removed by retention`), is notified once a day and is tried
 again at the next run.
 
-`GET /v1/deployments/retention` says how many deployments a run would remove
-now. Saving rules that remove some asks first, with that count.
+`GET /v1/deployments/retention` says how many deployments **Clean up now** would
+remove; with `?automatic=true`, how many Mooring would by itself. Saving rules that remove some asks first, with that count.
 
 ## 8b. Drift and reconcile (each reconcile needs Dan's go)
 

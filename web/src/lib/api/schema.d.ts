@@ -18118,6 +18118,8 @@ export interface paths {
                     keep?: number;
                     /** @description Instead of the saved deployment_max_months; 0: no hard limit */
                     max_months?: number;
+                    /** @description true: the clean-ups Mooring runs by itself, which keep the newest deployment_keep + 1 applied deployments past the hard limit too; false (the default): POST /v1/deployments/cleanup, which does not */
+                    automatic?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -18134,7 +18136,7 @@ export interface paths {
                         "application/json": components["schemas"]["DeploymentRetention"];
                     };
                 };
-                /** @description invalid_range: days, keep or max_months */
+                /** @description invalid_range: days, keep or max_months; invalid_value: automatic */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -18178,7 +18180,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Remove the expired deployments and their backups now, under the saved retention rules (Mooring also does it on its own). It takes no parameters and no body. History, revisions, preserved copies and the live file stay. A deployment that cannot be removed is listed in failed and stays */
+        /** Remove the expired deployments and their backups now, under the saved retention rules (Mooring also does it on its own, but then keeps the newest deployment_keep + 1 applied ones past the hard limit). It takes no parameters and no body. History, revisions, preserved copies and the live file stay. A deployment that cannot be removed is listed in failed and stays */
         post: {
             parameters: {
                 query?: never;
@@ -20214,9 +20216,9 @@ export interface components {
             leases_safety_net_seconds: number;
             /** @description Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule. */
             deployment_days: number;
-            /** @description Applied deployments kept besides the current one, however old, until the hard limit. */
+            /** @description Applied deployments kept besides the current one, however old. The hard limit removes them only in a clean-up a person asks for. */
             deployment_keep: number;
-            /** @description Months after which a deployment goes whatever it is; 0: no hard limit. */
+            /** @description Months after which a deployment goes; the clean-ups Mooring runs by itself still keep the current one and the deployment_keep before it. 0: no hard limit. */
             deployment_max_months: number;
         };
         MooringSettingsOrigin: {
@@ -20284,9 +20286,9 @@ export interface components {
             leases_safety_net_seconds?: number;
             /** @description Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule. */
             deployment_days?: number;
-            /** @description Applied deployments kept besides the current one, however old, until the hard limit. */
+            /** @description Applied deployments kept besides the current one, however old. The hard limit removes them only in a clean-up a person asks for. */
             deployment_keep?: number;
-            /** @description Months after which a deployment goes whatever it is; 0: no hard limit. */
+            /** @description Months after which a deployment goes; the clean-ups Mooring runs by itself still keep the current one and the deployment_keep before it. 0: no hard limit. */
             deployment_max_months?: number;
         };
         MooringSettingsResponse: {

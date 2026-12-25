@@ -38,7 +38,7 @@
 			{ key: 'lease_history_days', label: 'Lease history (days, 0 keeps all)', kind: 'number' },
 			{ key: 'audit_retention_days', label: 'Audit log and drift events (days, 0 keeps all)', kind: 'number' },
 			{ key: 'deployment_days', label: 'Keep deployments (days, 0 = no normal rule)', kind: 'number' },
-			{ key: 'deployment_keep', label: 'Always keep before the current one (deployments, until the hard limit)', kind: 'number' },
+			{ key: 'deployment_keep', label: 'Always keep before the current one (deployments)', kind: 'number' },
 			{ key: 'deployment_max_months', label: 'Hard limit (months, 0 = none)', kind: 'number' },
 			{ key: 'audit_prune_hours', label: 'Audit clean-up interval (hours)', kind: 'number' }
 		] },
@@ -153,7 +153,7 @@
 		const etag = $mooring.etag; // the save is of what was previewed
 		checking = true;
 		note = '';
-		const query = { days: Number(form.deployment_days), keep: Number(form.deployment_keep), max_months: Number(form.deployment_max_months) };
+		const query = { days: Number(form.deployment_days), keep: Number(form.deployment_keep), max_months: Number(form.deployment_max_months), automatic: true };
 		let answer: { would_remove: number; clock_behind: boolean } | null = null;
 		try {
 			const { data, response, error } = await api.GET('/v1/deployments/retention', { params: { query } });
