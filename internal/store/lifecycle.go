@@ -177,11 +177,12 @@ func hostEnsureTx(ctx context.Context, tx *ent.Tx, hostID string, since time.Tim
 	return fromHostLifecycle(r), nil
 }
 
-// HostLifecycleRetrack restarts tracking: TrackedSince = since, LastSeen and StaleMarked cleared.
+// HostLifecycleRetrack restarts tracking: TrackedSince = since, LastSeen cleared.
+// StaleMarked stays: the engine clears it, so the DNS records are restored (#261).
 func (s *SQLite) HostLifecycleRetrack(ctx context.Context, hostID string, since time.Time) error {
 	return s.tx(ctx, func(tx *ent.Tx) error {
 		n, err := tx.HostLifecycle.Update().Where(hostlifecycle.ID(hostID)).SetTrackedSince(since.UTC()).
-			ClearLastSeen().ClearStaleMarked().Save(ctx)
+			ClearLastSeen().Save(ctx)
 		if err != nil {
 			return err
 		}

@@ -142,7 +142,8 @@ func TestHostLifecycleEnsureKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs, _ := s.HostLifecycles(ctx)
-	if len(hs) != 1 || !hs[0].TrackedSince.Equal(since) || hs[0].LastSeen != nil || hs[0].StaleMarked != nil {
+	// the stale mark stays: only the engine clears it (#261)
+	if len(hs) != 1 || !hs[0].TrackedSince.Equal(since) || hs[0].LastSeen != nil || hs[0].StaleMarked == nil || !hs[0].StaleMarked.Equal(mk) {
 		t.Fatalf("after retrack = %+v", hs)
 	}
 	if err := s.HostMarkStale(ctx, "h", &mk); err != nil {

@@ -230,10 +230,15 @@ func (s *Server) markStale(ctx context.Context, r LifecycleRow, now time.Time) b
 
 func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
 	const failed = "stale mark not cleared"
-	active := r.Status.State == lifecycle.Active
+	// tracked anew: the mark is older than the tracking it now belongs to
+	retracked := r.Host.Tracked && r.Host.LastSeen == nil && r.StaleMarked != nil && r.StaleMarked.Before(r.Host.TrackedSince)
+	active := r.Status.State == lifecycle.Active || retracked
 	zones := s.transitionZones(ctx, r.Host.ID)
 	reason, title := "untracked", r.Host.Name+" is active again"
-	if active {
+	switch {
+	case retracked:
+		reason = "tracked again"
+	case active:
 		reason = "seen again"
 	}
 	if len(zones) > 0 {
