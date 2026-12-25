@@ -83,14 +83,20 @@ func openDB(t *testing.T, dir string) *store.SQLite {
 
 func startOn(t *testing.T, st *store.SQLite) env {
 	t.Helper()
-	return startWith(t, st, Follow{})
+	return startKinds(t, st, nil)
 }
 
+// startWith starts with f as the only followed kind, host-dns.
 func startWith(t *testing.T, st *store.SQLite, f Follow) env {
+	t.Helper()
+	return startKinds(t, st, map[string]Follow{"host-dns": f})
+}
+
+func startKinds(t *testing.T, st *store.SQLite, follow map[string]Follow) env {
 	t.Helper()
 	e := env{st: st, log: &syncBuffer{}, ab: &abandoned{}}
 	log := slog.New(slog.NewJSONHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	r, err := Start(t.Context(), Config{DB: st.DB(), Log: log, Abandoned: e.ab.close, Follow: f})
+	r, err := Start(t.Context(), Config{DB: st.DB(), Log: log, Abandoned: e.ab.close, Follow: follow})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +352,9 @@ func TestChild(t *testing.T) {
 	if at, ok := strings.CutPrefix(mode, "begin-"); ok {
 		childBegin(t, at)
 	}
+	if at, ok := strings.CutPrefix(mode, "again-"); ok {
+		childAgain(t, at)
+	}
 	e := startOn(t, openDB(t, os.Getenv(childDir)))
 	err := e.r.Do("op1", func(ctx context.Context, tx store.SQLTx) error {
 		if err := insert("op1")(ctx, tx); err != nil {
@@ -383,7 +392,7 @@ func childBegin(t *testing.T, at string) {
 		close(f.ready)
 	}
 	e := startWith(t, openDB(t, os.Getenv(childDir)), f.follow())
-	err := e.r.Begin("op1", func(ctx context.Context, tx store.SQLTx) error {
+	err := e.r.Begin("host-dns", "op1", func(ctx context.Context, tx store.SQLTx) error {
 		if err := insert("op1")(ctx, tx); err != nil {
 			return err
 		}
@@ -800,6 +809,21 @@ type follower struct {
 	closed func(id string)
 
 	waits, closes, closeds atomic.Int32
+
+	mu  sync.Mutex
+	ids []string // what each of the functions was called with
+}
+
+func (f *follower) saw(what, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ids = append(f.ids, what+" "+id)
+}
+
+func (f *follower) seen() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.ids)
 }
 
 func newFollower() *follower {
@@ -825,14 +849,17 @@ func (f *follower) follow() Follow {
 		Ready: f.ready,
 		Wait: func(ctx context.Context, id string) error {
 			f.waits.Add(1)
+			f.saw("wait", id)
 			return f.wait(ctx, id)
 		},
 		Close: func(ctx context.Context, tx store.SQLTx, id string) error {
 			f.closes.Add(1)
+			f.saw("close", id)
 			return f.close(ctx, tx, id)
 		},
 		Closed: func(id string) {
 			f.closeds.Add(1)
+			f.saw("closed", id)
 			f.closed(id)
 		},
 	}
@@ -898,7 +925,7 @@ func stop(t *testing.T, e env) {
 func begin(t *testing.T, e env, id string) {
 	t.Helper()
 	done := make(chan error, 1)
-	go func() { done <- e.r.Begin(id, insert(id)) }()
+	go func() { done <- e.r.Begin("host-dns", id, insert(id)) }()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -921,7 +948,7 @@ func TestBegin(t *testing.T) {
 	if got := status(t, e.st.DB(), "op1"); got != "PENDING" {
 		t.Errorf("status %q", got)
 	}
-	if err := e.r.Begin("op1", insert("again")); err == nil {
+	if err := e.r.Begin("host-dns", "op1", insert("again")); err == nil {
 		t.Error("an open id was accepted")
 	}
 	noJobs(t, e)
@@ -938,7 +965,7 @@ func TestBeginSaveFails(t *testing.T) {
 	mooring := column(t, st.DB(), "SELECT name FROM sqlite_master WHERE type = 'table'")
 	f := readyFollower()
 	e := startWith(t, st, f.follow())
-	err := e.r.Begin("op1", func(ctx context.Context, tx store.SQLTx) error {
+	err := e.r.Begin("host-dns", "op1", func(ctx context.Context, tx store.SQLTx) error {
 		if err := insert("op1")(ctx, tx); err != nil {
 			return err
 		}
@@ -963,7 +990,7 @@ func TestBeginSaveFails(t *testing.T) {
 
 func TestBeginWithoutFollow(t *testing.T) {
 	e := start(t)
-	if err := e.r.Begin("op1", insert("op1")); err == nil {
+	if err := e.r.Begin("host-dns", "op1", insert("op1")); err == nil {
 		t.Error("accepted")
 	}
 	wantRows(t, e)
@@ -1344,5 +1371,330 @@ func TestWaitStepRefused(t *testing.T) {
 	// One for the refused step, one for the failed Wait outside it.
 	if len(got) != 2 || !strings.Contains(got[0], waitStepFailedMsg) || !strings.Contains(got[1], waitFailedMsg) {
 		t.Errorf("ERROR lines: %v", got)
+	}
+}
+
+// prefixed is a ready follower whose Close writes prefix and the id.
+func prefixed(prefix string) *follower {
+	f := readyFollower()
+	f.close = func(ctx context.Context, tx store.SQLTx, id string) error {
+		return insert(prefix+" "+id)(ctx, tx)
+	}
+	return f
+}
+
+// records is all DBOS keeps of the workflow id.
+func records(t *testing.T, db *sql.DB, id string) []string {
+	t.Helper()
+	return column(t, db, "SELECT status || ' ' || name || ' ' || updated_at || ' ' || recovery_attempts FROM workflow_status WHERE workflow_uuid = '"+id+
+		"' UNION ALL SELECT function_id || ' ' || function_name || ' ' || COALESCE(output, '') || ' ' || completed_at_epoch_ms FROM operation_outputs WHERE workflow_uuid = '"+id+"'")
+}
+
+// nothingStored fails if the database holds an operation or a row of a save.
+func nothingStored(t *testing.T, e env) {
+	t.Helper()
+	wantRows(t, e)
+	if got := column(t, e.st.DB(), "SELECT workflow_uuid FROM workflow_status"); len(got) != 0 {
+		t.Errorf("workflows %v", got)
+	}
+	noJobs(t, e)
+}
+
+func TestTwoKinds(t *testing.T) {
+	dns, set := prefixed("dns"), prefixed("set")
+	dnsRelease, setRelease := make(chan struct{}), make(chan struct{})
+	dns.wait, set.wait = block(dnsRelease), block(setRelease)
+	set.ready = make(chan struct{})
+	e := startKinds(t, openDB(t, t.TempDir()), map[string]Follow{"host-dns": dns.follow(), "change-set": set.follow()})
+	begin(t, e, "op1")
+	if err := e.r.Begin("change-set", "op2", insert("op2")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "host-dns's Wait", func() bool { return dns.waits.Load() == 1 })
+	time.Sleep(200 * time.Millisecond) // no event says that nothing happens
+	if got := set.calls(); got != [3]int32{} {
+		t.Errorf("before its Ready: wait, close, closed: %v", got)
+	}
+	close(set.ready)
+	until(t, "change-set's Wait", func() bool { return set.waits.Load() == 1 })
+	got := column(t, e.st.DB(), "SELECT workflow_uuid || ' ' || name || ' ' || status FROM workflow_status ORDER BY workflow_uuid")
+	if want := []string{"op1 host-dns PENDING", "op2 change-set PENDING"}; !slices.Equal(got, want) {
+		t.Errorf("open %v", got)
+	}
+	close(setRelease)
+	succeeded(t, e, "op2")
+	if got := status(t, e.st.DB(), "op1"); got != "PENDING" {
+		t.Errorf("the other kind's status %q", got)
+	}
+	wantRows(t, e, "op1", "op2", "set op2")
+	close(dnsRelease)
+	succeeded(t, e, "op1")
+	wantRows(t, e, "dns op1", "op1", "op2", "set op2")
+	if got, want := dns.seen(), []string{"wait op1", "close op1", "closed op1"}; !slices.Equal(got, want) {
+		t.Errorf("host-dns %v", got)
+	}
+	if got, want := set.seen(), []string{"wait op2", "close op2", "closed op2"}; !slices.Equal(got, want) {
+		t.Errorf("change-set %v", got)
+	}
+	if got := steps(t, e.st.DB(), "op2"); !slices.Equal(got, []string{"0 save", "1 wait", "2 close"}) {
+		t.Errorf("steps %v", got)
+	}
+}
+
+func TestAgain(t *testing.T) {
+	f := readyFollower()
+	f.wait = func(context.Context, string) error {
+		if f.waits.Load() == 2 {
+			return secretError{}
+		}
+		return nil
+	}
+	e := startKinds(t, openDB(t, t.TempDir()), map[string]Follow{"change-set": f.follow()})
+	e.r.retryWait = 10 * time.Millisecond
+	if err := e.r.Begin("change-set", "op1", insert("op1")); err != nil {
+		t.Fatal(err)
+	}
+	succeeded(t, e, "op1")
+	first := records(t, e.st.DB(), "op1")
+	if err := e.r.Again("change-set", "op1", 2, insert("op1 again")); err != nil {
+		t.Fatal(err)
+	}
+	succeeded(t, e, "op1.2")
+	wantRows(t, e, "closed op1", "closed op1", "op1", "op1 again")
+	want := []string{"wait op1", "close op1", "closed op1", "wait op1", "wait op1", "close op1", "closed op1"}
+	if got := f.seen(); !slices.Equal(got, want) {
+		t.Errorf("calls %v", got)
+	}
+	if got := steps(t, e.st.DB(), "op1.2"); !slices.Equal(got, []string{"0 save", "1 wait", "2 close"}) {
+		t.Errorf("steps %v", got)
+	}
+	if l := e.log.String(); !strings.Contains(l, `"msg":"`+waitFailedMsg+`","id":"op1.2"`) {
+		t.Errorf("the log does not name the workflow: %s", l)
+	}
+	for _, n := range []int{2, 1, 0, -1} {
+		if err := e.r.Again("change-set", "op1", n, insert("refused")); err == nil {
+			t.Errorf("n = %d was accepted", n)
+		}
+	}
+	wantRows(t, e, "closed op1", "closed op1", "op1", "op1 again")
+	if got := records(t, e.st.DB(), "op1"); len(first) != 4 || !slices.Equal(got, first) {
+		t.Errorf("the first workflow's records %v, were %v", got, first)
+	}
+	if got := column(t, e.st.DB(), "SELECT workflow_uuid FROM workflow_status ORDER BY workflow_uuid"); !slices.Equal(got, []string{"op1", "op1.2"}) {
+		t.Errorf("workflows %v", got)
+	}
+}
+
+// childAgain closes op1 under Begin, takes it up again and dies at the point at.
+func childAgain(t *testing.T, at string) {
+	var armed atomic.Bool
+	die := func(where string) {
+		if armed.Load() && at == where {
+			os.Exit(9)
+		}
+	}
+	f := readyFollower()
+	f.wait = func(ctx context.Context, _ string) error {
+		die("in-wait")
+		if armed.Load() && at == "after-save" {
+			<-ctx.Done() // the workflow gets no further
+		}
+		return ctx.Err()
+	}
+	f.close = func(ctx context.Context, tx store.SQLTx, id string) error {
+		if err := insert("closed "+id)(ctx, tx); err != nil {
+			return err
+		}
+		die("in-close")
+		return nil
+	}
+	f.closed = func(string) { die("after-close") }
+	e := startKinds(t, openDB(t, os.Getenv(childDir)), map[string]Follow{"change-set": f.follow()})
+	if err := e.r.Begin("change-set", "op1", insert("op1")); err != nil {
+		t.Fatal(err)
+	}
+	succeeded(t, e, "op1")
+	until(t, "Closed", func() bool { return f.closeds.Load() == 1 })
+	armed.Store(true)
+	err := e.r.Again("change-set", "op1", 2, func(ctx context.Context, tx store.SQLTx) error {
+		if err := insert("op1 again")(ctx, tx); err != nil {
+			return err
+		}
+		die("in-save")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	die("after-save")
+	<-t.Context().Done() // the workflow ends the process
+}
+
+func TestAgainKilled(t *testing.T) {
+	first := []string{"closed op1", "op1"}
+	both := []string{"closed op1", "closed op1", "op1", "op1 again"}
+	all := []string{"wait op1", "close op1", "closed op1"}
+	for _, c := range []struct {
+		at    string
+		rows  []string
+		calls []string // of the process after the killed one
+	}{
+		{"in-save", first, nil},
+		{"after-save", both, all},
+		{"in-wait", both, all},
+		{"in-close", both, all[1:]},
+		{"after-close", both, nil},
+	} {
+		t.Run(c.at, func(t *testing.T) {
+			st := killed(t, "again-"+c.at)
+			before := records(t, st.DB(), "op1")
+			exec1(t, st.DB(), "UPDATE workflow_status SET recovery_attempts = 1000000 WHERE workflow_uuid = 'op1.2'")
+			for i := range 2 {
+				f := readyFollower()
+				e := startKinds(t, st, map[string]Follow{"change-set": f.follow()})
+				succeeded(t, e, "op1.2")
+				wantRows(t, e, c.rows...)
+				want := c.calls
+				if i > 0 {
+					want = nil
+				}
+				until(t, "the calls", func() bool { return len(f.seen()) >= len(want) })
+				if got := f.seen(); !slices.Equal(got, want) {
+					t.Errorf("start %d: calls %v, want %v", i, got, want)
+				}
+				quiet(t, e.log.String())
+				stop(t, e)
+			}
+			if got := records(t, st.DB(), "op1"); !slices.Equal(got, before) {
+				t.Errorf("the first workflow's records %v, were %v", got, before)
+			}
+		})
+	}
+}
+
+func TestDottedID(t *testing.T) {
+	f := readyFollower()
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	for name, err := range map[string]error{
+		"Do":    e.r.Do("op1.2", insert("op1")),
+		"Begin": e.r.Begin("host-dns", "op1.2", insert("op1")),
+		"Again": e.r.Again("host-dns", "op1.2", 2, insert("op1")),
+		"empty": e.r.Again("host-dns", "", 2, insert("op1")),
+	} {
+		if err == nil {
+			t.Errorf("%s accepted it", name)
+		}
+	}
+	nothingStored(t, e)
+}
+
+func TestUnknownKind(t *testing.T) {
+	f := readyFollower()
+	e := startKinds(t, openDB(t, t.TempDir()), map[string]Follow{"host-dns": f.follow(), "no-such": f.follow()})
+	for _, kind := range []string{"", "operation", "no-such", "change-set"} {
+		if err := e.r.Begin(kind, "op1", insert("op1")); err == nil {
+			t.Errorf("Begin accepted %q", kind)
+		}
+		if err := e.r.Again(kind, "op1", 2, insert("op1")); err == nil {
+			t.Errorf("Again accepted %q", kind)
+		}
+	}
+	nothingStored(t, e)
+}
+
+func TestIncompleteFollow(t *testing.T) {
+	for name, drop := range map[string]func(*Follow){
+		"no Ready": func(f *Follow) { f.Ready = nil },
+		"no Wait":  func(f *Follow) { f.Wait = nil },
+		"no Close": func(f *Follow) { f.Close = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := readyFollower().follow()
+			drop(&f)
+			e := startKinds(t, openDB(t, t.TempDir()), map[string]Follow{"change-set": f})
+			if err := e.r.Begin("change-set", "op1", insert("op1")); err == nil {
+				t.Error("Begin accepted")
+			}
+			if err := e.r.Again("change-set", "op1", 2, insert("op1")); err == nil {
+				t.Error("Again accepted")
+			}
+			nothingStored(t, e)
+		})
+	}
+}
+
+func TestKindGone(t *testing.T) {
+	f := readyFollower()
+	f.wait = block(nil)
+	e := startKinds(t, openDB(t, t.TempDir()), map[string]Follow{"change-set": f.follow()})
+	if err := e.r.Begin("change-set", "op1", insert("op1")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "Wait", func() bool { return f.waits.Load() == 1 })
+	stop(t, e)
+
+	want := `"level":"WARN","msg":"` + unfollowedMsg + `","count":1,"ids":["op1"]`
+	for _, follow := range []map[string]Follow{{"host-dns": readyFollower().follow()}, nil} {
+		e2 := startKinds(t, e.st, follow)
+		// DBOS takes it up from its queue after Start, and finds no workflow.
+		until(t, "DBOS to pass it by", func() bool { return strings.Contains(e2.log.String(), "Workflow not found in registry") })
+		if got := status(t, e.st.DB(), "op1"); got != "PENDING" {
+			t.Errorf("status %q", got)
+		}
+		l := e2.log.String()
+		if strings.Count(l, `"level":"WARN"`) != 1 || !strings.Contains(l, want) {
+			t.Errorf("warning: %s", l)
+		}
+		wantRows(t, e2, "op1")
+		stop(t, e2)
+	}
+
+	f3 := readyFollower()
+	e3 := startKinds(t, e.st, map[string]Follow{"change-set": f3.follow()})
+	succeeded(t, e3, "op1")
+	wantRows(t, e3, "closed op1", "op1")
+	quiet(t, e3.log.String())
+}
+
+// The rows are those the code of a225123 left of a host-dns operation, so this
+// pins the workflow's name, its input and its steps' names and numbers.
+func TestHostDNSRecovered(t *testing.T) {
+	const step = `INSERT INTO operation_outputs (workflow_uuid, function_id, function_name, output,
+		started_at_epoch_ms, completed_at_epoch_ms, serialization, application_name)
+		VALUES ('op1', ?, ?, 'dHJ1ZQ==', 1798191290135, 1798191290135, 'DBOS_JSON', 'mooring')`
+	for _, c := range []struct {
+		name  string
+		steps []string
+		calls []string
+	}{
+		{"waiting", []string{"save"}, []string{"wait op1", "close op1", "closed op1"}},
+		{"waited", []string{"save", "wait"}, []string{"close op1", "closed op1"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := openDB(t, t.TempDir())
+			stop(t, startOn(t, st)) // DBOS makes its tables at its first start
+			exec1(t, st.DB(), "INSERT INTO t VALUES ('op1')")
+			exec1(t, st.DB(), `INSERT INTO workflow_status (workflow_uuid, status, name, authenticated_user,
+				assumed_role, authenticated_roles, executor_id, created_at, updated_at, application_version,
+				application_id, recovery_attempts, priority, owner_xid, serialization, application_name, creator_xid)
+				VALUES ('op1', 'PENDING', 'host-dns', '', '', 'null', 'mooring-api', 1798191290131, 1798191290131, '1',
+				'', 1, 0, 'ee8ddc50-a872-4174-877c-36ecdb6a3170', 'DBOS_JSON', 'mooring', 'ee8ddc50-a872-4174-877c-36ecdb6a3170')`)
+			exec1(t, st.DB(), "INSERT INTO workflow_input (workflow_uuid, inputs) VALUES ('op1', 'Im9wMSI=')")
+			for i, name := range c.steps {
+				exec1(t, st.DB(), step, i, name)
+			}
+			f := readyFollower()
+			e := startWith(t, st, f.follow())
+			succeeded(t, e, "op1")
+			wantRows(t, e, "closed op1", "op1")
+			until(t, "Closed", func() bool { return f.closeds.Load() == 1 })
+			if got := f.seen(); !slices.Equal(got, c.calls) {
+				t.Errorf("calls %v", got)
+			}
+			if got := steps(t, st.DB(), "op1"); !slices.Equal(got, []string{"0 save", "1 wait", "2 close"}) {
+				t.Errorf("steps %v", got)
+			}
+			quiet(t, e.log.String())
+		})
 	}
 }

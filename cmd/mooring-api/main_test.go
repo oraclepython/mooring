@@ -1019,6 +1019,26 @@ func TestDrainIdleReturnsAtOnce(t *testing.T) {
 	}
 }
 
+// TestStopOperationsWaitsForDeployment: a change set may begin its deployment
+// after drain, until the operations have stopped; it is waited for.
+func TestStopOperationsWaitsForDeployment(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	var deploying atomic.Bool
+	broken := errors.New("not stopped cleanly")
+	var ended atomic.Bool
+	stop := func() error {
+		deploying.Store(true)
+		time.AfterFunc(300*time.Millisecond, func() { ended.Store(true); deploying.Store(false) })
+		return broken
+	}
+	if err := stopOperations(stop, deploying.Load, 5*time.Second, log); !errors.Is(err, broken) {
+		t.Errorf("stopOperations = %v, want the stop's error", err)
+	}
+	if !ended.Load() {
+		t.Error("returned during the deployment")
+	}
+}
+
 // fakeAudit is an auditRunner that records when its context ends.
 type fakeAudit struct {
 	ctx      context.Context

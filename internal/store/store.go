@@ -126,16 +126,40 @@ const (
 	// OperationDNSRecords is the kind of the DNS records work of a host that
 	// went stale or active again.
 	OperationDNSRecords = "dns-records"
+	// OperationChangeSet is the kind of a change set: changes staged and put
+	// live as one operation.
+	OperationChangeSet = "change-set"
 	// OperationRunning marks an operation whose work is not finished.
 	OperationRunning = "running"
 	// OperationDone marks an operation whose work is stored.
 	OperationDone = "done"
 	// OperationCancelled marks an operation that was given up.
 	OperationCancelled = "cancelled"
+	// OperationFailed marks an operation that ended without doing its work.
+	OperationFailed = "failed"
+	// OperationNeedsAttention marks an operation that waits for a person.
+	OperationNeedsAttention = "needs_attention"
 )
 
-// Operation records one operation: running until its work ended, then done or
-// cancelled. Result is the masked answer or the state of the work, never the
+// OperationUpdate is a change of one operation's status and result.
+type OperationUpdate struct {
+	ID         string
+	From       []string // the statuses it may have now
+	Status     string
+	Result     []byte     // replaces the result; nil clears it
+	FinishedAt *time.Time // stored as given: nil clears it
+}
+
+// OperationQuery filters and windows OperationPage. An empty Kind or Status
+// means all; a Limit of 0 or less means no limit.
+type OperationQuery struct {
+	Kind, Status  string
+	Limit, Offset int
+}
+
+// Operation records one operation: running until its work ended, then done,
+// failed or cancelled, or needs_attention while a person has to say. Result
+// is the masked answer or the state of the work, never the
 // request.
 type Operation struct {
 	// ID is a UUIDv7 the caller makes.
@@ -464,8 +488,15 @@ type Store interface {
 	OperationGet(ctx context.Context, id string) (Operation, error)
 	// OperationsRunning lists the running operations of kind, oldest first.
 	OperationsRunning(ctx context.Context, kind string) ([]Operation, error)
+	// OperationUpdate changes an operation that is in one of the From
+	// statuses, and reports whether it did: false, and nothing written, when
+	// it is missing or in another status.
+	OperationUpdate(ctx context.Context, u OperationUpdate) (bool, error)
+	// OperationPage lists operations newest first (created_at, then id), with
+	// the total that match q.
+	OperationPage(ctx context.Context, q OperationQuery) ([]Operation, int, error)
 	// OperationPrune deletes the operations created before before, except
-	// running ones, and returns how many.
+	// those running or needing attention, and returns how many.
 	OperationPrune(ctx context.Context, before time.Time) (int, error)
 	// Reset sets the head back to the base and clears the changes. It
 	// returns ErrStale if the head is not expectHead.

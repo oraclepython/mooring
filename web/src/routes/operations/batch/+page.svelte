@@ -1,8 +1,7 @@
 <script lang="ts">
-	import Subject from '../../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
-	import { attemptDone, attemptKey } from '../../../lib/stores/batchkey';
+	import { attemptDone, attemptKey, attemptOpen } from '../../../lib/stores/batchkey';
 	import { batch, clear, legacy, remove } from '../../../lib/stores/batch';
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../../lib/stores/batch';
@@ -12,6 +11,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import type { components } from '../../../lib/api/schema';
+	import BatchReport from '../../../lib/components/BatchReport.svelte';
 	import BatchSteps from '../../../lib/components/BatchSteps.svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
 	import DiffView from '../../../lib/components/DiffView.svelte';
@@ -26,6 +26,20 @@
 	let busy = $state(false);
 	let sending = false;
 	let confirmClear = $state(false);
+	let confirmDeploy = $state(false);
+	let attempts = $state(0); // bumped after a request: the kept attempts are in storage, which tells nobody
+	// A change set whose answer was lost may be in: the API knows its key, so asking again is safe.
+	const again = $derived.by(() => {
+		void attempts;
+		return $batch.length > 0 && attemptOpen('change-set', $batch);
+	});
+	// A change set is staged and deployed at once, so a new one must not take changes already in the draft with it.
+	const canDeploy = $derived(!busy && $batch.length > 0 && ($draft.changes === 0 || again));
+	const question = $derived(
+		again ? 'The answer to this change set was lost. Ask again? If it never arrived, it is staged and deployed now, and dhcpd restarts.'
+		: $batch.length === 1 ? 'Stage this step and deploy it now? dhcpd restarts.'
+		: `Stage these ${$batch.length} steps and deploy them now? dhcpd restarts.`
+	);
 	let results = $state<Result[]>([]);
 	let dry = $state<DryRun | null>(null);
 	let staged = $state(false);
@@ -60,8 +74,14 @@
 		general = null;
 	}
 
+	const LOST = {
+		test: 'The answer was lost; test the batch again',
+		stage: 'The answer was lost. Press "Stage batch" again: a batch that is already in is not applied twice.',
+		deploy: 'The answer was lost. Press "Stage and deploy" again: a change set that is already in is not started twice.'
+	};
+
 	// send runs the queue as one request; the API validates and orders, the page shows its answer.
-	async function send(dryRun: boolean) {
+	async function send(mode: 'test' | 'stage' | 'deploy') {
 		if (busy || !$batch.length) return;
 		busy = true;
 		reset();
@@ -72,6 +92,8 @@
 			busy = false;
 			return;
 		}
+		const dryRun = mode === 'test';
+		const kind = mode === 'deploy' ? 'change-set' : 'batch';
 		sending = true;
 		try {
 			const etag = await draftEtag();
@@ -79,13 +101,28 @@
 				general = { status: 0, title: 'The draft ETag could not be read; reload the page' };
 				return;
 			}
+			// A request whose answer was lost is sent again with its key, so it cannot apply twice.
+			const header = () => ({ 'If-Match': etag, 'Idempotency-Key': attemptKey(kind, sent) });
+			const body = { operations: sent.map(forSending) };
+			// A 5xx may come from a gateway and does not say whether the request went in; keep the key then.
+			const answeredBy = (response: Response) => {
+				if (!dryRun && response.status < 500) attemptDone(kind);
+			};
+			if (mode === 'deploy') {
+				const r = await api.POST('/v1/change-sets', { params: { header: header() }, body });
+				answeredBy(r.response);
+				const p = problemOf(r.response, r.error);
+				if (p) return fail(p);
+				dropSent(sent);
+				await refreshDraft();
+				await goto(`/operations/activity/${encodeURIComponent(r.data!.id)}`);
+				return;
+			}
 			const r = await api.POST('/v1/draft/batch', {
-				// A Stage whose answer was lost is sent again with its key, so it cannot apply twice.
-				params: { query: dryRun ? { dry_run: 'true' as const } : {}, header: { 'If-Match': etag, ...(dryRun ? {} : { 'Idempotency-Key': attemptKey(sent) }) } },
-				body: { operations: sent.map(forSending) }
+				params: dryRun ? { query: { dry_run: 'true' as const }, header: { 'If-Match': etag } } : { header: header() },
+				body
 			});
-			// A 5xx may come from a gateway and does not say whether the batch went in; keep the key then.
-			if (!dryRun && r.response.status < 500) attemptDone();
+			answeredBy(r.response);
 			const p = problemOf(r.response, r.error);
 			if (p) return fail(p);
 			const data = r.data;
@@ -110,17 +147,15 @@
 				await refreshDraft();
 			}
 		} catch {
-			general = {
-				status: 0,
-				title: dryRun ? 'The answer was lost; test the batch again' : 'The answer was lost. Press "Stage batch" again: a batch that is already in is not applied twice.'
-			};
+			general = { status: 0, title: LOST[mode] };
 		} finally {
+			attempts++;
 			busy = false;
 			sending = false;
 		}
 	}
 	// The backend saw the live file change: re-test the queue once (it decides, the page shows).
-	onMount(() => onDrift(() => { if (!busy && $batch.length) void send(true); }));
+	onMount(() => onDrift(() => { if (!busy && $batch.length) void send('test'); }));
 	// Remove the first N ops that were sent (compared as JSON), keeping any added meanwhile.
 	function dropSent(sent: BatchOp[]) {
 		const cur = get(batch);
@@ -163,10 +198,12 @@
 <h1>Batch</h1>
 <p class="muted">{$batch.length} steps, not staged · kept in this browser{$batch.some((o) => o.secretRef) ? ' · key secrets only in this tab\'s memory' : ''}</p>
 <div class="bar">
-	<button disabled={busy || !$batch.length} onclick={() => send(true)}>Test batch</button>
-	<button class="primary" disabled={busy || !$batch.length} onclick={() => send(false)}>Stage batch</button>
+	<button disabled={busy || !$batch.length} onclick={() => send('test')}>Test batch</button>
+	<button class="primary" disabled={busy || !$batch.length} onclick={() => send('stage')}>Stage batch</button>
+	<button disabled={!canDeploy} onclick={() => (confirmDeploy = true)}>Stage and deploy</button>
 	<button class="danger" disabled={!$batch.length} onclick={() => (confirmClear = true)}>Clear</button>
 </div>
+{#if $draft.changes > 0 && !again}<p class="muted">The draft has changes: deploy or reset it first. <a href="/operations/draft/diff">Draft</a></p>{/if}
 
 {#if stale}
 	<div class="problems" role="alert">The draft changed elsewhere — reload. Your queue is kept. <button onclick={() => { reset(); void refreshDraft(); }}>Reload</button></div>
@@ -186,23 +223,12 @@
 {/if}
 <BatchSteps ops={$batch} {rows} entities={dry?.entities ?? []} />
 
-{#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}
-	{#if (warnings ?? []).length}
-		<h3>Warnings ({(warnings ?? []).length})</h3>
-		<ul class="warn">{#each warnings ?? [] as w}<li>{typeof w.step === 'number' ? `step ${w.step + 1}: ` : ''}{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
-	{/if}
-	{#if (effects ?? []).length}
-		<h3>Effects</h3>
-		<ul>{#each effects ?? [] as e}<li><Subject id={e.id} text={e.subject} /> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
-	{/if}
-{/snippet}
-
 {#if staged}
 	<section role="status">
 		<h2>Staged</h2>
 		{#if stagedAnswer?.repeated}<p>This batch was already in; it was not applied a second time.</p>{/if}
 		<ul>{#each results as r}<li>{r.summary}</li>{/each}</ul>
-		{@render report(stagedAnswer?.warnings, stagedAnswer?.effects)}
+		<BatchReport warnings={stagedAnswer?.warnings} effects={stagedAnswer?.effects} />
 		{#if $draft.changes > 0}<button class="primary" onclick={() => goto('/operations/deploy')}>Review and deploy</button>{/if}
 	</section>
 {/if}
@@ -219,12 +245,15 @@
 				<span class="muted">dhcpd -t not run: {dry.test.reason}</span>
 			{/if}
 		{/if}
-		{@render report(dry.warnings, dry.effects)}
+		<BatchReport warnings={dry.warnings} effects={dry.effects} />
 		{#if dry.diff}
 			<h3>Diff vs deployed</h3>
 			<DiffView text={dry.diff.text} semantic={dry.diff.semantic} />
 		{/if}
 	</section>
+{/if}
+{#if confirmDeploy}
+	<Confirm message={question} confirmLabel="Stage and deploy" disabled={!canDeploy} onconfirm={() => { confirmDeploy = false; void send('deploy'); }} oncancel={() => (confirmDeploy = false)} />
 {/if}
 {#if confirmClear}
 	<Confirm message="Remove all steps from the batch?" confirmLabel="Clear batch" onconfirm={() => { clear(); reset(); confirmClear = false; }} oncancel={() => (confirmClear = false)} />
@@ -233,6 +262,5 @@
 <style>
 	.crumb, .muted { color: var(--muted); }
 	.bar { display: flex; gap: 8px; margin: 8px 0; }
-	.warn { color: var(--warn-text); background: var(--warn-bg); }
 	.ok { color: var(--ok-text); background: var(--ok-bg); padding: 1px 6px; border-radius: 3px; }
 </style>

@@ -453,6 +453,13 @@ func drain(shutdown func(context.Context) error, deploying func() bool, grace, b
 	return cmp.Or(shutErr, fmt.Errorf("stop: a deployment is still running after %s: %w", waited, context.DeadlineExceeded))
 }
 
+// stopOperations stops the durable operations and then waits for a deployment
+// one of them began after drain: a change set needs no request to begin its own.
+func stopOperations(stop func() error, deploying func() bool, budget time.Duration, log *slog.Logger) error {
+	err := stop()
+	return errors.Join(err, drain(func(context.Context) error { return nil }, deploying, shutdownGrace, budget, log))
+}
+
 func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	cfg, err := api.LoadConfig(args, getenv)
 	if err != nil {
@@ -494,16 +501,24 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err := recoverInterrupted(ctx, cfg, st, log); err != nil {
 		return err
 	}
-	// Recovered dns operations call handler, which is set before follow is closed.
+	// Recovered operations call handler, which is set before follow is closed.
+	// Change sets wait longer, for changeSets: they deploy.
 	var handler *api.Server
 	follow := make(chan struct{})
+	changeSets := make(chan struct{})
 	ops, err := durable.Start(ctx, durable.Config{DB: st.DB(), Log: log,
-		Follow: durable.Follow{Ready: follow,
+		Follow: map[string]durable.Follow{durable.KindHostDNS: {Ready: follow,
 			Wait: func(c context.Context, id string) error { return handler.DNSRecordsWait(c, id) },
 			Close: func(c context.Context, tx store.SQLTx, id string) error {
 				return handler.DNSRecordsClose(c, tx, id)
 			},
 			Closed: func(id string) { handler.DNSRecordsClosed(id) }},
+			durable.KindChangeSet: {Ready: changeSets,
+				Wait: func(c context.Context, id string) error { return handler.ChangeSetWait(c, id) },
+				Close: func(c context.Context, tx store.SQLTx, id string) error {
+					return handler.ChangeSetClose(c, tx, id)
+				},
+				Closed: func(id string) { handler.ChangeSetClosed(id) }}},
 		Abandoned: func(c context.Context, tx store.SQLTx, id string) error {
 			return st.CancelOperationIn(c, tx, store.Operation{ID: id, Kind: store.OperationBatch, CreatedAt: time.Now()})
 		}})
@@ -512,8 +527,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	// Deferred here: it runs after the requests and background tasks ended
 	// and before the store closes.
+	// Set once the pipeline is. The budget is read at the stop: a setting changes it.
+	deploying, budget := func() bool { return false }, func() time.Duration { return 0 }
 	defer func() {
-		if err := ops.Stop(durableStop); err != nil {
+		if err := stopOperations(func() error { return ops.Stop(durableStop) }, deploying, budget(), log); err != nil {
 			log.Warn("durable operations did not stop cleanly", "err", err)
 		}
 	}()
@@ -613,6 +630,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	bg.run(enqueueSweep)
 	bg.run(func() { pruneLoop(dnsCtx, ops, st, log) })
+	// Ends what the draft has answered for the change sets that need attention.
+	bg.run(func() { handler.RunChangeSets(dnsCtx) })
 	// A change of dns_sweep_hours restarts the timer at once: the hook signals
 	// the loop (never blocking), nothing is polled.
 	sweepChanged := make(chan struct{}, 1)
@@ -754,6 +773,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		})
 	}
+	deploying, budget = pipe.Deploying, handler.DeployBudget
+	close(changeSets) // everything a change set uses is wired, the helper included
 	log.Info("listening", "addr", ln.Addr().String(), "fingerprint", fingerprint)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()
@@ -762,7 +783,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	case <-ctx.Done():
 	}
-	if err := drain(srv.Shutdown, pipe.Deploying, shutdownGrace, handler.DeployBudget(), log); err != nil {
+	if err := drain(srv.Shutdown, deploying, shutdownGrace, budget(), log); err != nil {
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {

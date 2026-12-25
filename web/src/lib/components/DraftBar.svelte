@@ -2,6 +2,7 @@
 	import { mooring } from '../stores/mooring';
 	import { fmtClock, fmtTime } from '../time';
 	import { goto } from '$app/navigation';
+	import { waiting } from '../stores/changesets';
 	import { draft } from '../stores/draft';
 	import { dhcpdLoad, drift, gateWords, live, reconnect } from '../stores/drift';
 	import { ddns, dismissDdns } from '../stores/events';
@@ -34,6 +35,17 @@
 	<div class="driftband" role="alert">
 		<span>dhcpd.conf does not parse: {$drift.parse_error || $drift.summary}</span>
 		<a href="/operations/drift">Diff</a>
+	</div>
+{/if}
+{#if $waiting.total > 0}
+	<div class="driftband" role="alert">
+		{#if $waiting.total === 1}
+			<span>A change set needs your answer</span>
+			<a href={`/operations/activity/${encodeURIComponent($waiting.id)}`}>Answer</a>
+		{:else}
+			<span>{$waiting.total} change sets need your answer</span>
+			<a href="/operations/activity?kind=change-set&status=needs_attention">Answer</a>
+		{/if}
 	</div>
 {/if}
 {#if gateReason === 'events-unavailable'}

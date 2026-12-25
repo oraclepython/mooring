@@ -112,6 +112,14 @@ func answerFixture(t *testing.T) (*leaseFx, string) {
 	}
 	body(t, f.deploy(f.tag), 201)
 	body(t, f.keep("answers"), 201)
+	d, err := s.store.Draft(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqliteOf(f.fixture).CommitOperation(t.Context(), time.Time{}, d.HeadID, store.Revision{}, nil,
+		store.Operation{ID: "answers", Kind: store.OperationBatch, Status: store.OperationDone, Result: []byte(`{"etag":"\"x\"","changed":true,"effects":[],"warnings":[],"pre_existing":[],"results":[]}`), CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
 	ev := collectEvents(t, f.depFixture)
 	rm := body(t, f.do("POST", "/v1/dhcpd/restart", f.authHdr(), "", "Prefer", "respond-async"), 202)
 	restartID, _ := rm["id"].(string)

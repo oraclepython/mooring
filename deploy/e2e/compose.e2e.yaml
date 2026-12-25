@@ -2,6 +2,14 @@
 # compose.yml's mooring-api, as on ns10 (config folder mounted read-write by
 # dhcpd, read-only by mooring-api). Never used on ns10.
 services:
+  # TestChangeSetEndToEnd lengthens the settle time, so a deployment lasts
+  # long enough to stop the API in it. Unset, both keep their defaults.
+  mooring-helper:
+    environment:
+      MOORING_READY_SETTLE_S: ${MOORING_E2E_SETTLE_S:-2}
+  mooring-api:
+    environment:
+      MOORING_READY_SETTLE_S: ${MOORING_E2E_SETTLE_S:-}
   isc-dhcpd:
     image: ${MOORING_E2E_DHCPD_IMAGE:?set by the test to dhcpdtest.Image}
     container_name: ${MOORING_E2E_DHCPD_NAME:?set by the test}

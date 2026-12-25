@@ -87,6 +87,7 @@ gated() { # METHOD PATH -> 0 when the route needs Dan's go
 	[[ $p != *%* ]] || return 0
 	case "$m $p" in
 	"POST /v1/deployments" | "POST /v1/deployments/"*/restore | \
+		"POST /v1/change-sets" | "POST /v1/operations/"*/resolve | \
 		"POST /v1/reconcile" | "POST /v1/live/adopt" | \
 		"POST /v1/import" | "POST /v1/import/live" | "PUT /v1/leases" | \
 		"POST /v1/dhcpd/restart" | "POST /v1/deployments/cleanup" | \

@@ -79,7 +79,8 @@ it('Operations has Revisions before Drift and Monitoring starts with Live log', 
 		['Deploy', '/operations/deploy'],
 		['Deployments', '/operations/deployments'],
 		['Revisions', '/operations/revisions'],
-		['Drift', '/operations/drift']
+		['Drift', '/operations/drift'],
+		['Activity', '/operations/activity']
 	]);
 	const m = AREAS.find((a) => a.key === 'monitoring')!;
 	expect(m.tabs.map((t) => [t.label, t.href]).slice(0, 2)).toEqual([
@@ -87,6 +88,8 @@ it('Operations has Revisions before Drift and Monitoring starts with Live log', 
 		['DHCP events', '/monitoring/events']
 	]);
 	expect(areaOf('/operations/revisions')).toBe('operations');
+	expect(areaOf('/operations/activity/op-1')).toBe('operations');
+	expect(activeTab(o, '/operations/activity/op-1')).toBe('/operations/activity');
 	expect(areaOf('/monitoring/log')).toBe('monitoring');
 });
 

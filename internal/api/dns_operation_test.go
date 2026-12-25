@@ -100,7 +100,7 @@ func (f *dnsOpFx) start(t *testing.T, srv *Server, st *store.SQLite) {
 	ready := make(chan struct{})
 	ops, err := durable.Start(t.Context(), durable.Config{DB: st.DB(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Abandoned: func(context.Context, store.SQLTx, string) error { return nil },
-		Follow:    durable.Follow{Ready: ready, Wait: srv.DNSRecordsWait, Close: srv.DNSRecordsClose, Closed: srv.DNSRecordsClosed}})
+		Follow:    map[string]durable.Follow{durable.KindHostDNS: {Ready: ready, Wait: srv.DNSRecordsWait, Close: srv.DNSRecordsClose, Closed: srv.DNSRecordsClosed}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +524,9 @@ func TestDNSOpTwoHosts(t *testing.T) {
 // sqlTransitions saves a transition and its operation without following it.
 type sqlTransitions struct{ st *store.SQLite }
 
-func (s sqlTransitions) Begin(_ string, save durable.Save) error {
+func (s sqlTransitions) Again(string, string, int, durable.Save) error { return nil }
+
+func (s sqlTransitions) Begin(_, _ string, save durable.Save) error {
 	tx, err := s.st.DB().BeginTx(context.Background(), nil)
 	if err != nil {
 		return err

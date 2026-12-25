@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,6 +45,14 @@ const (
 	maxIDs = 20
 
 	operationName = "operation"
+
+	unfollowedMsg = "open operations of a kind that is not followed stay open"
+)
+
+// The kinds of followed operation: the names of their workflows.
+const (
+	KindHostDNS   = "host-dns"
+	KindChangeSet = "change-set"
 )
 
 // ErrTooLate is Do's error when the save could not begin in time: nothing was
@@ -68,7 +78,8 @@ var errNotRun = errors.New("the save did not run")
 // retried.
 type Save func(ctx context.Context, tx store.SQLTx) error
 
-// Follow finishes the operations begun with Runner.Begin.
+// Follow finishes the operations of one kind begun with Runner.Begin or
+// Runner.Again. Its functions get the operation's id.
 type Follow struct {
 	// Ready is closed when Wait and Close may be called: recovered operations wait for it.
 	Ready <-chan struct{}
@@ -86,8 +97,9 @@ type Config struct {
 	Log *slog.Logger
 	// Abandoned closes an operation a stopped process left behind.
 	Abandoned func(ctx context.Context, tx store.SQLTx, id string) error
-	// Follow is needed by Begin only.
-	Follow Follow
+	// Follow holds the followed kinds of operation, by workflow name; only
+	// Begin and Again need it. A kind with no Ready, Wait or Close is left out.
+	Follow map[string]Follow
 }
 
 // Runner runs operations. Make one with Start.
@@ -100,11 +112,12 @@ type Runner struct {
 	jobs       sync.Map // id → *job; never given to DBOS
 	maxWait    time.Duration
 	pruneBatch int
-	follow     Follow
+	follow     map[string]Follow
+	kinds      map[string]dbos.Workflow[string, bool] // the registered ones of follow
 	retryWait  time.Duration
 }
 
-// job is one Do or Begin in flight. It stays in Runner.jobs until its save's step ended.
+// job is one Do, Begin or Again in flight. It stays in Runner.jobs until its save's step ended.
 type job struct {
 	save     Save
 	deadline time.Time     // the save does not begin after it
@@ -140,7 +153,7 @@ func (j *job) giveUp() bool {
 	return j.givenUp
 }
 
-// outcome is Do's and Begin's answer once done is closed.
+// outcome is Do's, Begin's and Again's answer once done is closed.
 func (j *job) outcome(id string) error {
 	switch {
 	case j.saved:
@@ -161,7 +174,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 		}
 	}
 	r := &Runner{log: cfg.Log, abandoned: cfg.Abandoned, maxWait: maxWait, pruneBatch: pruneBatch,
-		follow: cfg.Follow, retryWait: retryWait}
+		follow: maps.Clone(cfg.Follow), kinds: map[string]dbos.Workflow[string, bool]{}, retryWait: retryWait}
 	log := slog.New(dbosHandler{cfg.Log.Handler(), &r.stopping}).With("component", "dbos")
 	c, err := dbos.NewContext(context.WithoutCancel(ctx), dbos.Config{AppName: "mooring", ExecutorID: "mooring-api",
 		ApplicationVersion: workflowVersion, SQLiteSystemDB: cfg.DB, Logger: log})
@@ -185,15 +198,23 @@ func (r *Runner) launch(db *sql.DB) error {
 	}
 	r.source = source
 	dbos.RegisterWorkflow(r.dbos, r.operation, dbos.WithWorkflowName(operationName))
-	// It may be open through any number of restarts: the default limit of
-	// recoveries would end it in silence. A negative one is never reached.
-	dbos.RegisterWorkflow(r.dbos, r.hostDNS, dbos.WithWorkflowName("host-dns"), dbos.WithMaxRecoveryAttempts(-1))
+	// DBOS tells workflows apart by their function's name, so each kind has a
+	// method of its own.
+	for kind, wf := range map[string]dbos.Workflow[string, bool]{KindHostDNS: r.hostDNS, KindChangeSet: r.changeSet} {
+		if f := r.follow[kind]; f.Ready == nil || f.Wait == nil || f.Close == nil {
+			continue
+		}
+		// It may be open through any number of restarts: the default limit of
+		// recoveries would end it in silence. A negative one is never reached.
+		dbos.RegisterWorkflow(r.dbos, wf, dbos.WithWorkflowName(kind), dbos.WithMaxRecoveryAttempts(-1))
+		r.kinds[kind] = wf
+	}
 	return dbos.Launch(r.dbos)
 }
 
 // settle waits for the operations Launch recovers, but not for the followed
 // ones, which may be open for hours. It warns of those that another version
-// left, which DBOS never runs.
+// left, which DBOS never runs, and of those of a kind that is not followed.
 func (r *Runner) settle() error {
 	open, err := dbos.ListWorkflows(r.dbos,
 		dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued, dbos.WorkflowStatusDelayed),
@@ -201,13 +222,16 @@ func (r *Runner) settle() error {
 	if err != nil {
 		return fmt.Errorf("list open operations: %w", err)
 	}
-	var left []string
+	var left, unfollowed []string
 	for _, w := range open {
 		if w.ApplicationVersion != workflowVersion {
 			left = append(left, w.ID)
 			continue
 		}
 		if w.Name != operationName {
+			if r.kinds[w.Name] == nil {
+				unfollowed = append(unfollowed, w.ID)
+			}
 			continue
 		}
 		h, err := dbos.RetrieveWorkflow[bool](r.dbos, w.ID)
@@ -222,6 +246,9 @@ func (r *Runner) settle() error {
 		r.log.Warn("operations left by another version of Mooring will not run",
 			"count", len(left), "ids", left[:min(len(left), maxIDs)])
 	}
+	if len(unfollowed) > 0 {
+		r.log.Warn(unfollowedMsg, "count", len(unfollowed), "ids", unfollowed[:min(len(unfollowed), maxIDs)])
+	}
 	return nil
 }
 
@@ -230,8 +257,8 @@ func (r *Runner) operation(ctx dbos.Context, id string) (bool, error) {
 	return r.saveStep(ctx, id, r.abandon)
 }
 
-// saveStep runs the save of id's job in the step "save", and tells a waiting Do
-// or Begin as soon as that step is committed or has failed. Without a job the
+// saveStep runs the save of id's job in the step "save", and tells a waiting Do,
+// Begin or Again as soon as that step is committed or has failed. Without a job the
 // workflow was recovered and lost decides.
 func (r *Runner) saveStep(ctx dbos.Context, id string, lost func(context.Context, store.SQLTx, string) (bool, error)) (saved bool, err error) {
 	if v, ok := r.jobs.Load(id); ok {
@@ -288,27 +315,62 @@ func (r *Runner) step(ctx context.Context, tx store.SQLTx, id string,
 // then fails to mark the operation finished, which the next Start does. It
 // returns save's error unchanged, ErrTooLate when the database did not let
 // save begin within maxWait, and refuses an empty or an already used id. It
-// takes no context: once save has begun it waits for its outcome.
+// takes no context: once save has begun it waits for its outcome. An id with a
+// dot is refused: Again's workflows have one.
 func (r *Runner) Do(id string, save Save) error {
+	if err := checkID(id); err != nil {
+		return err
+	}
 	return r.submit(id, save, r.operation)
 }
 
 // Begin is Do for an operation that is not finished when it is saved: it
 // promises about save what Do does and returns at save's commit. The operation
-// then stays open, across restarts, until Config.Follow has waited for it and
-// closed it.
-func (r *Runner) Begin(id string, save Save) error {
-	if r.follow.Ready == nil || r.follow.Wait == nil || r.follow.Close == nil {
-		return errors.New("durable: Begin needs Config.Follow")
+// then stays open, across restarts, until the Follow of its kind, a key of
+// Config.Follow, has waited for it and closed it.
+func (r *Runner) Begin(kind, id string, save Save) error {
+	wf, err := r.followedKind(kind, id)
+	if err != nil {
+		return err
 	}
-	return r.submit(id, save, r.hostDNS)
+	return r.submit(id, save, wf)
 }
 
-// submit saves the operation id through the workflow wf.
-func (r *Runner) submit(id string, save Save, wf dbos.Workflow[string, bool]) error {
-	if id == "" {
-		return errors.New("durable: an operation needs an id")
+// Again takes the operation id up once more, as its nth workflow (n >= 2), whose
+// id is "<id>.<n>": it saves, waits and closes as Begin. An n that was used is
+// refused, also when its save failed.
+func (r *Runner) Again(kind, id string, n int, save Save) error {
+	wf, err := r.followedKind(kind, id)
+	if err != nil {
+		return err
 	}
+	if n < 2 {
+		return fmt.Errorf("durable: operation %s cannot be taken up as number %d", id, n)
+	}
+	return r.submit(id+"."+strconv.Itoa(n), save, wf)
+}
+
+func (r *Runner) followedKind(kind, id string) (dbos.Workflow[string, bool], error) {
+	wf := r.kinds[kind]
+	if wf == nil {
+		return nil, fmt.Errorf("durable: no followed kind of operation %q in Config.Follow", kind)
+	}
+	return wf, checkID(id)
+}
+
+// checkID refuses what cannot be an operation's id.
+func checkID(id string) error {
+	switch {
+	case id == "":
+		return errors.New("durable: an operation needs an id")
+	case strings.Contains(id, "."):
+		return fmt.Errorf("durable: the operation id %q has a dot", id)
+	}
+	return nil
+}
+
+// submit runs the save of the workflow id through wf.
+func (r *Runner) submit(id string, save Save, wf dbos.Workflow[string, bool]) error {
 	j := &job{save: save, deadline: time.Now().Add(r.maxWait), done: make(chan struct{})}
 	late := time.NewTimer(r.maxWait)
 	defer late.Stop()

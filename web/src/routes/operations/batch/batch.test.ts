@@ -1,8 +1,10 @@
 import { groupSteps } from '../../../lib/batchgroups';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+import { goto } from '$app/navigation';
 import { batch, clear, legacy, queue } from '../../../lib/stores/batch';
 import { draft } from '../../../lib/stores/draft';
 import { forgetSecrets } from '../../../lib/stores/secrets';
@@ -495,4 +497,202 @@ it('a repeated answer for a draft that has moved on keeps the steps and ends the
 	const third = await press(posts);
 	expect(third.key).toBeTruthy();
 	expect(third.key).not.toBe(first.key);
+});
+
+// Stage and deploy: one operation.
+const DEPLOY = 'Stage and deploy';
+const CHANGED = 'The draft has changes: deploy or reset it first.';
+const LOST_DEPLOY = 'The answer was lost. Press "Stage and deploy" again: a change set that is already in is not started twice.';
+const accepted = (status = 202, extra: object = {}) => Response.json({ id: 'op-1', kind: 'change-set', status: 'running', stage: 'staged', ...extra }, { status });
+const clean = () => {
+	draft.set({ changes: 0, warnings: 0 });
+	vi.mocked(goto).mockClear();
+};
+/** deploy presses the button and confirms; returns the request sent. */
+async function deploy(posts: Call[]) {
+	const n = posts.length;
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeEnabled());
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: DEPLOY }));
+	await waitFor(() => expect(posts).toHaveLength(n + 1));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Test batch' })).toBeEnabled()).catch(() => expect(get(batch)).toEqual([]));
+	return posts[n];
+}
+
+it('Stage and deploy is off without steps', () => {
+	clean();
+	clear();
+	render(Page);
+	expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled();
+	expect(screen.queryByText(CHANGED)).toBeNull();
+});
+
+it('Stage and deploy is off while the draft has changes, and says why with a link', () => {
+	draft.set({ changes: 1, warnings: 0 });
+	render(Page);
+	expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled();
+	expect(screen.getByText(CHANGED)).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/operations/draft/diff');
+});
+
+it('Stage and deploy is off while a request runs', async () => {
+	clean();
+	vi.stubGlobal('fetch', () => new Promise(() => {}));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
+	expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled();
+});
+
+it('Stage and deploy asks first; Cancel sends nothing', async () => {
+	clean();
+	const posts = scripted();
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	expect(screen.getByRole('dialog', { name: 'Stage these 2 steps and deploy them now? dhcpd restarts.' })).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(screen.queryByRole('dialog')).toBeNull();
+	expect(posts).toHaveLength(0);
+});
+
+it('a confirmed Stage and deploy sends the batch to change-sets, empties the queue and opens the operation', async () => {
+	clean();
+	const posts = scripted(() => accepted());
+	render(Page);
+	const c = await deploy(posts);
+	expect(c.path).toBe('/v1/change-sets');
+	expect(c.query).toBe('');
+	expect(c.ifMatch).toBe('"d1"');
+	expect(c.key).toMatch(/^[0-9a-f]{32}$/);
+	expect(c.body).toEqual({ operations: ops });
+	await waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/activity/op-1'));
+	expect(get(batch)).toEqual([]);
+});
+
+it('a repeated answer (200) to Stage and deploy opens the operation too', async () => {
+	clean();
+	const posts = scripted(() => accepted(200, { repeated: true }));
+	render(Page);
+	await deploy(posts);
+	await waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/activity/op-1'));
+	expect(get(batch)).toEqual([]);
+});
+
+it('the key belongs to the kind: after a lost change-set answer Stage uses another one, and each kind keeps its own', async () => {
+	clean();
+	const posts = scripted(lose, lose, lose, lose);
+	render(Page);
+	const a = await deploy(posts);
+	expect(await screen.findByText(LOST_DEPLOY)).toBeInTheDocument();
+	expect(get(batch)).toHaveLength(2);
+	const b = await press(posts);
+	expect(b.key).not.toBe(a.key);
+	expect((await deploy(posts)).key).toBe(a.key);
+	expect((await press(posts)).key).toBe(b.key);
+});
+
+it.each([
+	[409, 'draft_not_empty'],
+	[409, 'no_change'],
+	[503, 'helper_unavailable'],
+	[409, 'deployment_running'],
+	[422, 'invalid_value']
+])('a refused Stage and deploy (%i %s) is shown, keeps the queue and goes nowhere', async (status, code) => {
+	clean();
+	const posts = scripted(() => Response.json({ status, title: `refused ${code}`, errors: [{ code, message: `why ${code}` }] }, { status, headers: { 'Content-Type': 'application/problem+json' } }));
+	render(Page);
+	await deploy(posts);
+	expect(await screen.findByText(`why ${code}`)).toBeInTheDocument();
+	expect(get(batch)).toHaveLength(2);
+	expect(goto).not.toHaveBeenCalled();
+});
+
+it('a refused Stage and deploy marks its step; 412 asks to reload', async () => {
+	clean();
+	const posts = scripted(
+		() => Response.json({ status: 422, title: 'refused', errors: [{ path: 'operations[1].body.mac', code: 'bad', message: 'bad mac' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } }),
+		() => refusal(412)
+	);
+	render(Page);
+	await deploy(posts);
+	expect(await screen.findByText('The batch was refused; see the marked steps.')).toBeInTheDocument();
+	expect(screen.getByText(/bad mac/)).toBeInTheDocument();
+	await deploy(posts);
+	expect(await screen.findByText(/The draft changed elsewhere/)).toBeInTheDocument();
+	expect(get(batch)).toHaveLength(2);
+});
+
+it('a lost key secret blocks Stage and deploy', async () => {
+	clean();
+	const posts = scripted();
+	clear();
+	queue({ method: 'POST', path: '/v1/keys', body: { id: 'k1', name: 'k', secret: 'ZXhhbXBsZQ==' } });
+	forgetSecrets();
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: DEPLOY }));
+	expect(await screen.findByText(/holds a key secret that was not kept/)).toBeInTheDocument();
+	expect(posts).toHaveLength(0);
+});
+
+it('one step is asked about as one step', async () => {
+	clean();
+	clear();
+	queue({ ...ops[0] });
+	scripted();
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	expect(screen.getByRole('dialog', { name: 'Stage this step and deploy it now? dhcpd restarts.' })).toBeInTheDocument();
+});
+
+const ASK_AGAIN = 'The answer to this change set was lost. Ask again? If it never arrived, it is staged and deployed now, and dhcpd restarts.';
+const changed = async () => {
+	draft.set({ changes: 2, warnings: 0 });
+	await tick();
+};
+
+it.each([false, true])('a lost change-set answer can be asked for again while the draft has changes (reload: %s)', async (reload) => {
+	clean();
+	const posts = scripted(lose, () => accepted(200, { repeated: true }));
+	let page = render(Page);
+	const first = await deploy(posts);
+	await screen.findByText(LOST_DEPLOY);
+	await changed();
+	if (reload) {
+		page.unmount();
+		page = render(Page);
+	}
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeEnabled());
+	expect(screen.queryByText(CHANGED)).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: DEPLOY }));
+	const dialog = screen.getByRole('dialog', { name: ASK_AGAIN });
+	await fireEvent.click(within(dialog).getByRole('button', { name: DEPLOY }));
+	await waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/activity/op-1'));
+	expect(posts[1].key).toBe(first.key);
+	expect(get(batch)).toEqual([]);
+});
+
+it('a lost answer opens the button for exactly the queue it was made for, and not for Stage', async () => {
+	clean();
+	const posts = scripted(lose);
+	render(Page);
+	await deploy(posts);
+	await screen.findByText(LOST_DEPLOY);
+	await changed();
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeEnabled());
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'c' } });
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled());
+	expect(screen.getByText(CHANGED)).toBeInTheDocument();
+});
+
+it('asking again with an unused key: the refusal is shown and the attempt ends', async () => {
+	clean();
+	const posts = scripted(lose, () => Response.json({ status: 409, title: 'refused', errors: [{ code: 'draft_not_empty', message: 'the draft has pending changes' }] }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }));
+	render(Page);
+	await deploy(posts);
+	await screen.findByText(LOST_DEPLOY);
+	await changed();
+	await deploy(posts);
+	expect(await screen.findByText('the draft has pending changes')).toBeInTheDocument();
+	await waitFor(() => expect(screen.getByRole('button', { name: DEPLOY })).toBeDisabled());
+	expect(screen.getByText(CHANGED)).toBeInTheDocument();
 });

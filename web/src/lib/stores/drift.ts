@@ -48,6 +48,8 @@ let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
 const dnsListeners = new Set<() => void>();
 const lifecycleListeners = new Set<() => void>();
+export type OperationEvent = Pick<components['schemas']['OperationItem'], 'id' | 'kind' | 'status' | 'stage'>;
+const operationListeners = new Set<(e: OperationEvent) => void>();
 export type LogLine = components['schemas']['LogLine'];
 const logListeners = new Set<(l: LogLine) => void>();
 // Seq of the newest log line seen (-1: not known yet). The stream can break (the browser aborts it when the
@@ -261,6 +263,10 @@ function start(): void {
 	src.addEventListener('dns', () => {
 		for (const f of dnsListeners) f();
 	});
+	src.addEventListener('operation', (e) => {
+		const ev = parsed<OperationEvent>(e);
+		if (ev) for (const f of operationListeners) f(ev);
+	});
 	const lifecycle = () => {
 		for (const f of lifecycleListeners) f();
 	};
@@ -300,6 +306,12 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 export function onDrift(f: (s: DriftState) => void): () => void {
 	listeners.add(f);
 	return () => listeners.delete(f);
+}
+
+/** onOperationEvent registers a listener for every `operation` event; returns an unsubscribe. */
+export function onOperationEvent(f: (e: OperationEvent) => void): () => void {
+	operationListeners.add(f);
+	return () => operationListeners.delete(f);
 }
 
 /** onDns registers a listener for every dns event; returns an unsubscribe. */
