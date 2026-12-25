@@ -229,7 +229,7 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
-		return Result{}, ErrDeploymentRunning
+		return Result{}, p.busyErr()
 	}
 	if err := p.unresolvedErr(); err != nil {
 		return Result{}, err
@@ -524,7 +524,7 @@ func (p *Pipeline) Adopt(ctx context.Context, ifMatch string, read func() ([]byt
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
-		return Result{}, ErrDeploymentRunning
+		return Result{}, p.busyErr()
 	}
 	if err := p.unresolvedErr(); err != nil {
 		return Result{}, err

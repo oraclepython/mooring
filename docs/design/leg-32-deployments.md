@@ -60,4 +60,5 @@ Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, approved by D
     reason. `finish` does not restart a dhcpd that runs on the file when only
     the record failed. The hooks (history, DNS, lifecycle) run once, when the
     end is recorded. A look that finds the pipeline busy is made when that
-    ends.
+    ends. An answer or a restart by hand that comes during a look waits
+    for it (a second or so) and is not refused.

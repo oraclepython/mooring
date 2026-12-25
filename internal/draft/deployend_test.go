@@ -935,6 +935,56 @@ func TestAnswers(t *testing.T) {
 			t.Errorf("calls %v", s.h.CallList())
 		}
 	})
+	for _, what := range []string{AnswerFinish, AnswerPutBack, AnswerAcknowledge, "restart"} {
+		t.Run("during a look, "+what, func(t *testing.T) {
+			s := unresolved(t, ReasonNotLoaded)
+			s.h.WaitErrs = []error{errNotUp, errNotUp}
+			looking, release := make(chan struct{}), make(chan struct{})
+			d := new(*s.d)
+			d.Helper = heldLook{s.h, looking, release}
+			looked := make(chan error, 1)
+			go func() { looked <- s.p.Relook(ctx, d) }()
+			<-looking
+			// Other writes are told of the question, not of a deployment.
+			for name, err := range s.writes(t) {
+				if u, ok := errors.AsType[*UnresolvedError](err); !ok || u.ID != s.id {
+					t.Errorf("%s: %v", name, err)
+				}
+			}
+			answered := make(chan error, 1)
+			go func() {
+				if what == "restart" {
+					run, err := s.p.BeginRestart(ctx, s.d)
+					if err == nil {
+						_, err = run.WaitRestart()
+					}
+					answered <- err
+					return
+				}
+				answered <- s.answerErr(what)
+			}()
+			select {
+			case err := <-answered:
+				t.Fatalf("answered during the look: %v", err)
+			case <-time.After(50 * time.Millisecond):
+			}
+			gone, cancel := context.WithCancel(ctx)
+			cancel()
+			if err := s.p.Acknowledge(gone, s.id); err == nil {
+				t.Error("an answer nobody waits for was taken")
+			}
+			close(release)
+			if err := <-looked; err != nil {
+				t.Errorf("look: %v", err)
+			}
+			if err := <-answered; err != nil {
+				t.Errorf("answer: %v", err)
+			}
+			if what != "restart" && s.p.Unresolved() != "" {
+				t.Error("the question is still open")
+			}
+		})
+	}
 	t.Run("a second at once", func(t *testing.T) {
 		s := unresolved(t, ReasonNotLoaded)
 		s.h.WaitErrs = []error{errNotUp}
@@ -1422,6 +1472,18 @@ func (s *stopped) answerErr(answer string) error {
 		_, _ = run.Wait()
 	}
 	return err
+}
+
+// heldLook parks the first wait for dhcpd until release.
+type heldLook struct {
+	*deploytest.Helper
+	looking, release chan struct{}
+}
+
+func (h heldLook) WaitReady(ctx context.Context, since time.Time, wait time.Duration) error {
+	close(h.looking)
+	<-h.release
+	return h.Helper.WaitReady(ctx, since, wait)
 }
 
 // failing fails single reads.

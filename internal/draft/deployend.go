@@ -69,6 +69,7 @@ type openState struct {
 	pending map[string]bool          // running operations of no run: they hold the flag
 	waiting []string                 // operations that need attention, newest first
 	freed   chan struct{}            // closed when the flag is next given up
+	looking *look                    // the Relook that holds the flag
 }
 
 // LoadOpen finds the deployments an earlier process left open. Call it before serving and before DBOS may run them. While one is still running, the deploying flag is held, so that nothing writes before it is decided.
@@ -109,6 +110,54 @@ func (p *Pipeline) Unresolved() string {
 		return ""
 	}
 	return p.open.waiting[0]
+}
+
+// look is one Relook at an open question.
+type look struct{ id string }
+
+func (p *Pipeline) lookNow() *look {
+	p.open.mu.Lock()
+	defer p.open.mu.Unlock()
+	return p.open.looking
+}
+
+func (p *Pipeline) setLook(from, to *look) {
+	p.open.mu.Lock()
+	defer p.open.mu.Unlock()
+	if p.open.looking == from || to != nil {
+		p.open.looking = to
+	}
+}
+
+// afterLook takes the flag with take. A look at the question holds it for a
+// second or so only, just after the question was asked, too: it is waited for,
+// so that a person's answer or restart is not refused because of it.
+func (p *Pipeline) afterLook(ctx context.Context, take func() bool) error {
+	for {
+		freed := p.freed()
+		if take() {
+			return nil
+		}
+		if p.lookNow() == nil {
+			return ErrDeploymentRunning
+		}
+		select {
+		case <-freed:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
+}
+
+// busyErr is the refusal of a write while the flag is held: a look holds it
+// for an open question, which is then the reason to name.
+func (p *Pipeline) busyErr() error {
+	if p.lookNow() != nil {
+		if err := p.unresolvedErr(); err != nil {
+			return err
+		}
+	}
+	return ErrDeploymentRunning
 }
 
 // unresolvedErr is the refusal of a write, or nil.
@@ -282,8 +331,13 @@ func (p *Pipeline) Relook(ctx context.Context, d *deploy.Deployer) error {
 		return ErrDeploymentRunning
 	}
 	kind := KindExclusive
-	defer func() { p.release(kind) }()
-	id := p.Unresolved()
+	mine := &look{id: p.Unresolved()}
+	p.setLook(nil, mine)
+	defer func() {
+		p.release(kind)
+		p.setLook(mine, nil)
+	}()
+	id := mine.id
 	if id == "" {
 		return nil
 	}
@@ -353,8 +407,8 @@ func (p *Pipeline) BeginAnswer(ctx context.Context, id, answer string, d *deploy
 	if answer != AnswerFinish && answer != AnswerPutBack {
 		return nil, ErrAnswer
 	}
-	if !p.claim() {
-		return nil, ErrDeploymentRunning
+	if err := p.afterLook(ctx, p.claim); err != nil {
+		return nil, err
 	}
 	kind := KindExclusive
 	started := false // the goroutine owns the flag once started
@@ -450,8 +504,8 @@ func (p *Pipeline) answer(ctx context.Context, o *openDeployment, answer string,
 // Acknowledge closes the unresolved deployment id without a look: the row
 // stays as it is.
 func (p *Pipeline) Acknowledge(ctx context.Context, id string) error {
-	if !p.claim() {
-		return ErrDeploymentRunning
+	if err := p.afterLook(ctx, p.claim); err != nil {
+		return err
 	}
 	kind := KindExclusive
 	defer func() { p.release(kind) }()

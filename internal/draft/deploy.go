@@ -114,7 +114,7 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // own goroutine; Run.Wait returns what Deploy would have.
 func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
-		return nil, ErrDeploymentRunning
+		return nil, p.busyErr()
 	}
 	if err := p.unresolvedErr(); err != nil {
 		p.endDeploy(KindExclusive)
@@ -191,7 +191,7 @@ type restoreTarget func(context.Context) (revID, what string, err error)
 // beginRestore is the body of BeginRestore and BeginRestoreRevision.
 func (p *Pipeline) beginRestore(ctx context.Context, ifMatch string, target restoreTarget, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
-		return nil, ErrDeploymentRunning
+		return nil, p.busyErr()
 	}
 	if err := p.unresolvedErr(); err != nil {
 		p.endDeploy(KindExclusive)
@@ -499,8 +499,8 @@ func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResu
 // KindRestart and runs the restart on its own goroutine, reporting through
 // d.Step; Run.WaitRestart returns what Restart would have.
 func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, error) {
-	if !p.deploying.CompareAndSwap(false, true) {
-		return nil, ErrDeploymentRunning
+	if err := p.afterLook(ctx, p.claimFree); err != nil {
+		return nil, err
 	}
 	started := false // the goroutine owns the flag once started
 	defer func() {
