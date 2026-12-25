@@ -231,27 +231,6 @@ func (d *Deployer) LivePath() string { return filepath.Join(d.ConfigDir, d.LiveN
 // is missing, unreadable, too large or empty).
 func (d *Deployer) ReadLive() ([]byte, error) { return live.Read(d.LivePath(), 0) }
 
-// Untouched reports whether an Install of deployment id that started on a
-// live file with the hex SHA-256 liveSHA256 has surely changed nothing: the
-// live file still has that SHA-256 and no backup of id exists yet (the
-// backup precedes the rename, and a restore leaves one too). It is false
-// when either cannot be told, so a caller that must not guess treats it as
-// "the live file may have changed".
-func (d *Deployer) Untouched(id, liveSHA256 string) bool {
-	if len(id) < 8 {
-		return false
-	}
-	b, err := d.ReadLive()
-	if err != nil {
-		return false
-	}
-	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != liveSHA256 {
-		return false
-	}
-	m, err := filepath.Glob(filepath.Join(d.ConfigDir, globEscape(d.LiveName)+".mooring-*-"+idTail(id)))
-	return err == nil && len(m) == 0
-}
-
 // idTail is the last 8 characters of a UUIDv7: its random tail. The first
 // 8 are a near-constant timestamp prefix, so two deployments in one second
 // would share a backup name.
@@ -260,11 +239,6 @@ func idTail(id string) string {
 		return id
 	}
 	return id[len(id)-8:]
-}
-
-// globEscape quotes the glob metacharacters of s.
-func globEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(s)
 }
 
 // Validate is the test step alone (step 3) for the rendering rendered:

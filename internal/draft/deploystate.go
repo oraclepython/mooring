@@ -1,6 +1,7 @@
 package draft
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"fmt"
@@ -35,7 +36,7 @@ type DeployState struct {
 	Mark       string            `json:"mark,omitempty"` // deploy.MarkInstall or MarkRestore once stored
 	Backup     string            `json:"backup,omitempty"`
 	Steps      []DeployStep      `json:"steps"`
-	Reason     string            `json:"reason,omitempty"` // why it needs attention (task 3b)
+	Reason     string            `json:"reason,omitempty"` // why it needs attention
 	Problems   []string          `json:"problems,omitempty"`
 }
 
@@ -58,7 +59,7 @@ func StateOfDeployment(op store.Operation) (DeployState, error) {
 	return st, nil
 }
 
-// deployRun is the one writer of a running deployment's operation.
+// deployRun is the one writer of an open deployment's operation.
 type deployRun struct {
 	ctx   context.Context // never cancelled
 	store store.Store
@@ -66,18 +67,57 @@ type deployRun struct {
 	id    string
 
 	mu     sync.Mutex
+	status string // the operation's status; "" is running
 	state  DeployState
 	closed bool // the operation has ended: nothing more is stored
 }
 
-// save stores the state in the running operation. The caller holds r.mu.
+// current is the operation's status.
+func (r *deployRun) current() string {
+	return cmp.Or(r.status, store.OperationRunning)
+}
+
+// update is the change that gives the operation status and the state. It can
+// be stored from the status it has now.
+func (r *deployRun) update(status string, finished *time.Time) (*store.OperationUpdate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := json.Marshal(r.state)
+	if err != nil {
+		return nil, err
+	}
+	return &store.OperationUpdate{ID: r.id, From: []string{r.current()}, Status: status, Result: b, FinishedAt: finished}, nil
+}
+
+// clearReason forgets why the operation needed attention.
+func (r *deployRun) clearReason() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.state.Reason, r.state.Problems = "", nil
+}
+
+// isClosed reports whether this writer ended the operation.
+func (r *deployRun) isClosed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closed
+}
+
+// marked reports whether a mark is stored: the live file may have changed.
+func (r *deployRun) marked() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.state.Mark != ""
+}
+
+// save stores the state in the open operation. The caller holds r.mu.
 func (r *deployRun) save() error {
 	b, err := json.Marshal(r.state)
 	if err != nil {
 		return err
 	}
-	done, err := r.store.OperationUpdate(r.ctx, store.OperationUpdate{ID: r.id, From: []string{store.OperationRunning},
-		Status: store.OperationRunning, Result: b})
+	done, err := r.store.OperationUpdate(r.ctx, store.OperationUpdate{ID: r.id, From: []string{r.current()},
+		Status: r.current(), Result: b})
 	if err == nil && !done {
 		err = store.ErrOperationMoved
 	}
@@ -129,7 +169,7 @@ func (r *deployRun) end(row store.Deployment, recorded bool) (*store.OperationUp
 	if row.Status == store.DeploymentApplied {
 		status = store.OperationDone
 	}
-	return &store.OperationUpdate{ID: r.id, From: []string{store.OperationRunning}, Status: status, Result: b,
+	return &store.OperationUpdate{ID: r.id, From: []string{r.current()}, Status: status, Result: b,
 		FinishedAt: new(row.Finished)}, nil
 }
 

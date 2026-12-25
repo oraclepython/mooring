@@ -89,13 +89,16 @@ const (
 // is one transaction (Store.DeploymentFinish): row, draft, the history
 // entries of p.Entries and the operation, done when applied and failed
 // otherwise. A row left interrupted, and an applied one whose end cannot be
-// stored, leave the operation running.
+// stored, leave the operation running; the run's goroutine then decides it
+// as EndDeployment would, before Wait returns.
 //
 // The row is saved at the end of every path after it was created (by step
 // 3 when that succeeds), with the status, backup and secret-masked
 // problems, and returned with Install's *deploy.Error, if any; when that
-// save fails, the error also wraps ErrRowNotRecorded. A panic in Install is recorded as
-// DeploymentFailed with the panic in the problems, then re-raised. Once
+// save fails, the error also wraps ErrRowNotRecorded. A panic in Install is
+// recorded with the panic in the problems, as DeploymentFailed when no mark
+// was stored and as DeploymentInterrupted, then decided, otherwise; it is
+// then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
 func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
 	r, err := p.BeginDeploy(ctx, ifMatch, d)
@@ -112,6 +115,10 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
 		return nil, ErrDeploymentRunning
+	}
+	if err := p.unresolvedErr(); err != nil {
+		p.endDeploy(KindExclusive)
+		return nil, err
 	}
 	started := false // the goroutine owns the flag once started
 	defer func() {
@@ -186,6 +193,10 @@ func (p *Pipeline) beginRestore(ctx context.Context, ifMatch string, target rest
 	if !p.deploying.CompareAndSwap(false, true) {
 		return nil, ErrDeploymentRunning
 	}
+	if err := p.unresolvedErr(); err != nil {
+		p.endDeploy(KindExclusive)
+		return nil, err
+	}
 	started := false // the goroutine owns the flag once started
 	defer func() {
 		if !started {
@@ -237,16 +248,17 @@ func (r *Run) WaitRestart() (RestartResult, error) {
 	return r.rr, r.err
 }
 
-// goInstall runs install on its own goroutine and ends the deploying flag
-// after it, a panic included.
+// goInstall runs install on its own goroutine; endRun follows it, a panic
+// included.
 func (p *Pipeline) goInstall(ctx context.Context, d *deploy.Deployer, pr prepared) *Run {
-	r := &Run{Row: pr.row, done: make(chan struct{})}
+	r := &Run{Row: pr.row, done: pr.done}
 	ctx = context.WithoutCancel(ctx)
+	rec := &deployRun{ctx: ctx, store: p.Store, log: p.log(), id: pr.row.ID, state: pr.state}
 	go func() {
 		defer close(r.done)
-		defer p.endDeploy(KindDeployment)
+		defer p.endRun(ctx, d, rec)
 		defer func() { r.pv = recover() }()
-		r.out, r.err = p.install(ctx, d, pr)
+		r.out, r.err = p.install(ctx, d, pr, rec)
 	}()
 	return r
 }
@@ -262,10 +274,9 @@ func appliedRow(row store.Deployment) store.Deployment {
 // calls finish on success, saves the row and ends the operation at the end of
 // every path where finish did not and re-raises a panic after recording it.
 // See Deploy.
-func (p *Pipeline) install(ctx context.Context, caller *deploy.Deployer, pr prepared) (out store.Deployment, derr error) {
+func (p *Pipeline) install(ctx context.Context, caller *deploy.Deployer, pr prepared, rec *deployRun) (out store.Deployment, derr error) {
 	row := pr.row
 	ctx = context.WithoutCancel(ctx)
-	rec := &deployRun{ctx: ctx, store: p.Store, log: p.log(), id: row.ID, state: pr.state}
 	// The caller's Deployer with the operation's progress added.
 	d := new(*caller)
 	d.Mark = func(mark, backup string) error {
@@ -286,7 +297,7 @@ func (p *Pipeline) install(ctx context.Context, caller *deploy.Deployer, pr prep
 		v := recover()
 		if v != nil && (row.Status == store.DeploymentRunning || row.Status == "") {
 			row.Status = store.DeploymentFailed
-			if !d.Untouched(row.ID, pr.liveSHA) {
+			if rec.marked() {
 				// The new file may be live: say so, never "failed".
 				row.Status = store.DeploymentInterrupted
 				if d.Log != nil {
@@ -624,7 +635,9 @@ func (p *Pipeline) baseChanged(reason string) {
 // the registered hooks.
 func (p *Pipeline) endDeploy(kind string) {
 	p.restarting.Store(false)
+	p.held.Store(false)
 	p.deploying.Store(false)
+	p.wake()
 	p.baseChanged(kind)
 }
 
@@ -632,8 +645,9 @@ func (p *Pipeline) endDeploy(kind string) {
 // it to stand in for a running deployment.
 func (p *Pipeline) SetDeployingForTest(v bool) { p.deploying.Store(v) }
 
-// Deploying reports whether a Deploy, Restore, restart or Exclusive is
-// running: Apply, Reset, Adopt and Reconcile refuse with
+// Deploying reports whether a Deploy, Restore, restart, answer, look or
+// Exclusive is running, or an undecided deployment of an earlier process
+// holds the flag: Apply, Reset, Adopt and Reconcile refuse with
 // ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 
@@ -641,8 +655,8 @@ func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 func (p *Pipeline) Restarting() bool { return p.restarting.Load() }
 
 // ErrRowNotRecorded means the deployment's row could not be updated at the
-// end: the store keeps it running until the next start marks it
-// interrupted, whatever the deployment did. When only the later update that
+// end: its operation stays running and is decided from what is there (see
+// EndDeployment). When only the later update that
 // adds HistoryProblem fails, the row stays as saved, without that line. It
 // is joined to the deployment's own error, if any.
 var ErrRowNotRecorded = errors.New("draft: the deployment's row could not be updated")
@@ -672,6 +686,7 @@ type prepared struct {
 	before, after *model.Model
 	// The operation's state as it began: mode, cause, actor and the rest.
 	state DeployState
+	done  chan struct{} // closed when the run is over
 }
 
 // prepareDeploy is Deploy's step 1, under the pipeline's lock.
@@ -861,11 +876,21 @@ func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *
 	if p.Ops != nil {
 		beginOp = p.Ops.BeginDeployment
 	}
+	// Before the operation exists, so that EndDeployment waits for this run.
+	done := p.addRun(row.ID)
+	stored := false
+	defer func() {
+		if !stored {
+			p.dropRun(row.ID)
+			close(done)
+		}
+	}()
 	if err := beginOp(ctx, row, op); err != nil {
 		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
 	}
+	stored = true
 	return prepared{row: row, rendered: rendered, liveSHA: st.OldSHA256, secrets: secrets, rev: rev, recordOnly: recordOnly,
-		before: base.model, after: target.model, state: st}, nil
+		before: base.model, after: target.model, state: st, done: done}, nil
 }
 
 // maskedErr keeps err's chain (errors.Is, errors.As) with a masked text.

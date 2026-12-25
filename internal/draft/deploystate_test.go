@@ -223,6 +223,7 @@ func TestDeployOperationEnds(t *testing.T) {
 	t.Run("interrupted by a panic", func(t *testing.T) {
 		f := setupDeploy(t)
 		f.h.RestartErrs = []error{panicErr{}}
+		f.h.WaitErrs = []error{failWait}
 		func() {
 			defer func() { _ = recover() }()
 			_, _ = f.p.Deploy(context.Background(), f.tag, f.d)
@@ -231,7 +232,7 @@ func TestDeployOperationEnds(t *testing.T) {
 		if len(rows) != 1 || rows[0].Status != store.DeploymentInterrupted {
 			t.Fatalf("rows %+v", rows)
 		}
-		if op, _ := f.operation(t, rows[0].ID); op.Status != store.OperationRunning || op.FinishedAt != nil {
+		if op, _ := f.operation(t, rows[0].ID); op.Status != store.OperationNeedsAttention || op.FinishedAt != nil {
 			t.Errorf("operation %s finished %v", op.Status, op.FinishedAt)
 		}
 	})

@@ -164,8 +164,15 @@ type Pipeline struct {
 	deployStart []func(string)                         // OnDeployStart hooks
 	applied     []func(context.Context, Applied) error // OnApplied hooks
 	deploying   atomic.Bool                            // a Deploy, Restore or restart is running
+	held        atomic.Bool                            // deploying is only held for an undecided deployment
+	open        openState                              // deployments that have not ended
 	restarting  atomic.Bool                            // the running operation is a restart
 	snaps       map[string]*snapshot                   // decoded revisions by ID
+	// Attention makes the notification of a deployment that needs attention;
+	// nil: none. Told is called after the commit of every change of an
+	// operation's status that deciding or an answer makes.
+	Attention func(row store.Deployment, st DeployState) *store.Notification
+	Told      func(id, status string, n *store.Notification)
 }
 
 // analyze runs the core semantic checks and the site profile's: core is
@@ -223,6 +230,9 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
 		return Result{}, ErrDeploymentRunning
+	}
+	if err := p.unresolvedErr(); err != nil {
+		return Result{}, err
 	}
 	pr, err := p.check(ctx, ifMatch, desc, edit)
 	if err != nil {
@@ -515,6 +525,9 @@ func (p *Pipeline) Adopt(ctx context.Context, ifMatch string, read func() ([]byt
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
 		return Result{}, ErrDeploymentRunning
+	}
+	if err := p.unresolvedErr(); err != nil {
+		return Result{}, err
 	}
 	if ifMatch == "" {
 		return Result{}, ErrNoPrecondition

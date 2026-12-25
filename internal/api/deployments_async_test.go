@@ -340,7 +340,10 @@ func TestDeployAsyncPanicReportsStoredStatus(t *testing.T) {
 		name, want string
 		arm        func(*depFixture)
 	}{
-		{"after the rename", "interrupted", func(d *depFixture) { d.h.RestartErrs = []error{panicOnUse{}} }},
+		{"after the rename", "interrupted", func(d *depFixture) {
+			// dhcpd does not run on the new file, so the question stays.
+			d.h.RestartErrs, d.h.WaitErrs = []error{panicOnUse{}}, []error{errors.New("down")}
+		}},
 		{"before the file was touched", "failed", func(d *depFixture) { d.h.TestErr = panicOnUse{} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {

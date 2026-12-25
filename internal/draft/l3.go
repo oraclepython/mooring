@@ -92,6 +92,9 @@ func (p *Pipeline) Reset(ctx context.Context, ifMatch string) (store.Draft, erro
 	if p.deploying.Load() {
 		return store.Draft{}, ErrDeploymentRunning
 	}
+	if err := p.unresolvedErr(); err != nil {
+		return store.Draft{}, err
+	}
 	if ifMatch == "" {
 		return store.Draft{}, ErrNoPrecondition
 	}

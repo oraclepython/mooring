@@ -256,6 +256,7 @@ func TestAppliedHookInterrupted(t *testing.T) {
 	f := setupDeploy(t)
 	got := appliedLog(f.p)
 	f.h.RestartErrs = []error{panicErr{}}
+	f.h.WaitErrs = []error{errNotUp}
 	func() {
 		defer func() {
 			if recover() == nil {

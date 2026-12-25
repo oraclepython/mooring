@@ -40,6 +40,9 @@ func (p *Pipeline) Reconcile(ctx context.Context, ifMatch string, read func() ([
 	if p.deploying.Load() {
 		return Result{}, nil, ErrDeploymentRunning
 	}
+	if err := p.unresolvedErr(); err != nil {
+		return Result{}, nil, err
+	}
 	if ifMatch == "" {
 		return Result{}, nil, ErrNoPrecondition
 	}
