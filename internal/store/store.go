@@ -603,9 +603,6 @@ type Store interface {
 	DNSJobsLeft(ctx context.Context, ids []string) (int, error)
 	// DNSJobs lists all jobs by NotBefore, Created.
 	DNSJobs(ctx context.Context) ([]DNSJob, error)
-	// DNSJobsFor returns the ids of the queued jobs of kind for the targets,
-	// and of the one for all targets (target "").
-	DNSJobsFor(ctx context.Context, kind string, targets []string) ([]string, error)
 	// DNSFindingUpsert stores f by (Zone, Name, Type, Value, Kind), reopening a resolved one.
 	DNSFindingUpsert(ctx context.Context, f DNSFinding) (DNSFinding, error)
 	// DNSFindingsResolveExcept resolves the zone's open findings whose id is not in keep.

@@ -23,7 +23,7 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// RegisterDeployments registers the deployment, restore, validate, drift, reconcile and DDNS routes
+// RegisterDeployments registers the deployment, change set, restore, validate, drift, reconcile and DDNS routes
 // (none is batchable). h runs dhcpd -t, the restart and the wait; nil (no
 // helper socket configured) makes every route that needs it answer 503
 // helper_unavailable. The deployments write the live file's folder, so
@@ -32,6 +32,7 @@ import (
 func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.helper = h
 	s.HandleFunc("POST /v1/deployments", s.handleDeploy)
+	s.HandleFunc("POST /v1/change-sets", s.handleChangeSet)
 	s.HandleFunc("GET /v1/deployments/retention", s.handleRetention)
 	s.HandleFunc("POST /v1/deployments/cleanup", s.handleCleanup)
 	s.HandleFunc("GET /v1/deployments", s.handleDeployments)

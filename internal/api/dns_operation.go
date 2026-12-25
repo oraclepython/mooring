@@ -98,6 +98,7 @@ func (s *Server) followTransition(t store.HostTransition, records store.DNSRecor
 	if err != nil {
 		return nil, err
 	}
+	s.publishOperation(op.ID, store.OperationDNSRecords, store.OperationRunning, "")
 	return n, nil
 }
 
@@ -116,6 +117,14 @@ func recordsState(op store.Operation) (st store.DNSRecordsState, err error) {
 // DNSRecordsWait returns nil when none of the DNS jobs of the operation id is
 // left, or the operation is not running. It waits for DNSJobEnded.
 func (s *Server) DNSRecordsWait(ctx context.Context, id string) error {
+	return s.waitJobs(ctx, id, func(op store.Operation) ([]string, error) {
+		st, err := recordsState(op)
+		return st.Jobs, err
+	})
+}
+
+// waitJobs is DNSRecordsWait for the jobs that jobsOf reads in the operation.
+func (s *Server) waitJobs(ctx context.Context, id string, jobsOf func(store.Operation) ([]string, error)) error {
 	for {
 		// Taken before the reads: a job that ends after them closes it.
 		ended := s.jobsSignal()
@@ -129,11 +138,11 @@ func (s *Server) DNSRecordsWait(ctx context.Context, id string) error {
 		if op.Status != store.OperationRunning {
 			return nil
 		}
-		st, err := recordsState(op)
+		jobs, err := jobsOf(op)
 		if err != nil {
 			return err
 		}
-		left, err := s.dnsOps.store.DNSJobsLeft(ctx, st.Jobs)
+		left, err := s.dnsOps.store.DNSJobsLeft(ctx, jobs)
 		if err != nil || left == 0 {
 			return err
 		}
@@ -242,13 +251,22 @@ func (s *Server) appliedModelUnlocked(ctx context.Context) (*model.Model, error)
 	if err != nil {
 		return nil, err
 	}
-	rev, err := s.store.Revision(ctx, d.BaseID)
+	m, err := s.revisionModel(ctx, d.BaseID)
+	if err != nil {
+		return nil, fmt.Errorf("applied model: %w", err)
+	}
+	return m, nil
+}
+
+// revisionModel is the model of the revision id, read from the store.
+func (s *Server) revisionModel(ctx context.Context, id string) (*model.Model, error) {
+	rev, err := s.store.Revision(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	m := new(model.Model)
 	if err := m.UnmarshalJSON(rev.Model); err != nil {
-		return nil, fmt.Errorf("applied model: %w", err)
+		return nil, err
 	}
 	return m, nil
 }
@@ -302,4 +320,5 @@ func (s *Server) DNSRecordsClosed(id string) {
 	if s.hub != nil {
 		s.hub.Publish(events.Event{Name: "lifecycle", Data: map[string]any{"ids": []string{c.hostID}}})
 	}
+	s.publishOperation(id, store.OperationDNSRecords, store.OperationDone, "")
 }

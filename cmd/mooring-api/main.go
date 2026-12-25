@@ -479,16 +479,24 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err := recoverInterrupted(ctx, cfg, st, log); err != nil {
 		return err
 	}
-	// Recovered dns operations call handler, which is set before follow is closed.
+	// Recovered operations call handler, which is set before follow is closed.
+	// Change sets wait longer, for changeSets: they deploy.
 	var handler *api.Server
 	follow := make(chan struct{})
+	changeSets := make(chan struct{})
 	ops, err := durable.Start(ctx, durable.Config{DB: st.DB(), Log: log,
 		Follow: map[string]durable.Follow{durable.KindHostDNS: {Ready: follow,
 			Wait: func(c context.Context, id string) error { return handler.DNSRecordsWait(c, id) },
 			Close: func(c context.Context, tx store.SQLTx, id string) error {
 				return handler.DNSRecordsClose(c, tx, id)
 			},
-			Closed: func(id string) { handler.DNSRecordsClosed(id) }}},
+			Closed: func(id string) { handler.DNSRecordsClosed(id) }},
+			durable.KindChangeSet: {Ready: changeSets,
+				Wait: func(c context.Context, id string) error { return handler.ChangeSetWait(c, id) },
+				Close: func(c context.Context, tx store.SQLTx, id string) error {
+					return handler.ChangeSetClose(c, tx, id)
+				},
+				Closed: func(id string) { handler.ChangeSetClosed(id) }}},
 		Abandoned: func(c context.Context, tx store.SQLTx, id string) error {
 			return st.CancelOperationIn(c, tx, store.Operation{ID: id, Kind: store.OperationBatch, CreatedAt: time.Now()})
 		}})
@@ -739,6 +747,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		})
 	}
+	close(changeSets) // everything a change set uses is wired, the helper included
 	log.Info("listening", "addr", ln.Addr().String(), "fingerprint", fingerprint)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()

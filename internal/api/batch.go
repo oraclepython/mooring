@@ -102,125 +102,180 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, validate.Errors{{Path: "dry_run", Code: "invalid_value", Message: "dry_run is true or false"}})
 		return
 	}
-	tag, err := ifMatch(r)
-	if err != nil {
-		s.fail(w, r, err)
+	req, unlock, ok := s.readBatchRequest(w, r, dry, store.OperationBatch, s.answerRepeatedBatch)
+	if !ok {
 		return
 	}
-	b, err := readBody(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	var key, bodyHash string
-	if !dry {
-		if key, err = idempotencyKey(r); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	if key != "" {
-		unlock, err := s.keys.lock(r.Context(), key)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		defer unlock()
-		sum := sha256.Sum256(b)
-		bodyHash = hex.EncodeToString(sum[:])
-		if s.answerRepeated(w, r, key, bodyHash) {
-			return
-		}
-	}
-	// A body that does not decode is refused below, through the pipeline.
-	ops, perr := decodeBatch(b)
-	var plan []plannedOp
-	var steps []stepIDs
-	if perr == nil {
-		plan, steps, perr = s.planBatch(r.Context(), ops)
-	}
-	headID := ""
-	if d, err := s.store.Draft(r.Context()); err == nil {
-		headID = d.HeadID
-	}
-	var warn *model.SemanticFinding
-	if perr == nil {
-		if warn, perr = s.driftGate(r.Context(), ops, false); perr != nil {
-			plan, steps = nil, nil
-		}
-	}
-	var edit func(*model.Model) error
-	var desc draft.ChangeDesc
-	if perr != nil {
-		// Through the pipeline, so If-Match is checked first.
-		edit = func(*model.Model) error { return perr }
-	} else {
-		edit, desc = composeBatch(plan)
-	}
-	results := make([]map[string]any, len(plan))
-	for i, p := range plan {
-		results[i] = map[string]any{"index": i, "status": p.status, "summary": p.desc.Summary}
-	}
-	// before is the head the pipeline read under its lock (for names).
-	var before *model.Model
-	if steps != nil {
-		prior, _ := perr.(*draft.Refusal) // in-batch id errors, if any
-		desc.Prepare = func(head, base *model.Model) error {
-			before = head
-			return checkBaseIDs(steps, base, prior)
-		}
-	}
+	defer unlock()
+	b := s.buildBatch(r.Context(), req.body)
 	if dry {
-		s.dryRunBatch(w, r, tag, headID, ops, desc, edit, results, func() *model.Model { return before }, steps, warn)
+		s.dryRunBatch(w, r, req.tag, b.headID, b.ops, b.desc, b.edit, b.results, func() *model.Model { return b.before }, b.steps, b.warn)
 		return
 	}
-	var answer struct {
-		body          map[string]any
-		pre, warnings []model.SemanticFinding
-	}
+	var answer batchAnswer
 	// The answer is built before anything is stored, and stored with the
 	// change. The pipeline's lock is held.
-	desc.Save = func(ctx context.Context, wr draft.Write) (store.Draft, error) {
-		res := wr.Result
-		res.Warnings = slices.Clone(res.Warnings)
-		s.attributeFindings(ctx, wr.Before, wr.BeforeFindings, ops, res.Warnings)
-		if warn != nil {
-			res.Warnings = append(res.Warnings, *warn)
-		}
-		after := wr.After
-		if wr.Change == nil {
-			after = before // the head stays, with its ids
-		}
-		body, err := answerBody(res, after, func(after *model.Model) (map[string]any, error) {
-			nameSummaries(results, before, after)
-			return map[string]any{"results": results, "entities": batchEntities(steps, before, after)}, nil
-		})
-		if err != nil {
+	b.desc.Save = func(ctx context.Context, wr draft.Write) (store.Draft, error) {
+		var err error
+		if answer, err = s.batchAnswer(ctx, b, wr); err != nil {
 			return store.Draft{}, err
 		}
-		result, err := json.Marshal(body)
-		if err != nil {
-			return store.Draft{}, err
-		}
-		answer.body, answer.pre, answer.warnings = body, res.PreExisting, res.Warnings
 		now := time.Now()
 		op := store.Operation{ID: uuid.NewV7().String(), Kind: store.OperationBatch, Status: store.OperationDone,
-			Key: key, BodySHA256: bodyHash, ETag: res.ETag, Result: result, CreatedAt: now}
+			Key: req.key, BodySHA256: req.bodyHash, ETag: wr.Result.ETag, Result: answer.json, CreatedAt: now}
 		var ops OperationStore = s.store
 		if s.opStore != nil {
 			ops = s.opStore
 		}
 		return ops.CommitOperation(ctx, now.Add(-idempotencyWindow), wr.ExpectHead, wr.Revision, wr.Change, op)
 	}
-	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
-	if err != nil {
-		err = s.attributeRefusal(r.Context(), err, headID, ops)
-		s.failStore(w, r, err)
+	res, ok := s.applyBatch(w, r, req.tag, b)
+	if !ok {
 		return
 	}
 	s.logFindings(answer.pre, answer.warnings)
 	w.Header().Set("ETag", res.ETag)
 	writeJSON(w, http.StatusOK, answer.body)
+}
+
+// batchRequest is what a request with a batch body carries.
+type batchRequest struct {
+	tag           string // If-Match
+	body          []byte
+	key, bodyHash string // "" without an Idempotency-Key
+}
+
+// readBatchRequest reads the request of a batch. With an Idempotency-Key it
+// holds the key until unlock and, when an accepted request holds it already,
+// answers: with repeated for one of kind with the same body, else with a
+// refusal. false means the request is answered. A dry run takes no key.
+func (s *Server) readBatchRequest(w http.ResponseWriter, r *http.Request, dry bool, kind string,
+	repeated func(http.ResponseWriter, *http.Request, store.Operation)) (req batchRequest, unlock func(), ok bool) {
+	unlock = func() {}
+	var err error
+	if req.tag, err = ifMatch(r); err != nil {
+		s.fail(w, r, err)
+		return req, unlock, false
+	}
+	if req.body, err = readBody(r); err != nil {
+		s.fail(w, r, err)
+		return req, unlock, false
+	}
+	if !dry {
+		if req.key, err = idempotencyKey(r); err != nil {
+			s.fail(w, r, err)
+			return req, unlock, false
+		}
+	}
+	if req.key == "" {
+		return req, unlock, true
+	}
+	if unlock, err = s.keys.lock(r.Context(), req.key); err != nil {
+		s.fail(w, r, err)
+		return req, func() {}, false
+	}
+	sum := sha256.Sum256(req.body)
+	req.bodyHash = hex.EncodeToString(sum[:])
+	if s.answerRepeated(w, r, req, kind, repeated) {
+		unlock()
+		return req, func() {}, false
+	}
+	return req, unlock, true
+}
+
+// batch is a decoded and planned batch, ready for the pipeline.
+type batch struct {
+	ops     []batchOp
+	steps   []stepIDs
+	headID  string // the head before the pipeline, to attribute a refusal
+	warn    *model.SemanticFinding
+	edit    func(*model.Model) error
+	desc    draft.ChangeDesc // without Save
+	results []map[string]any
+	// before is the head the pipeline read under its lock (for names).
+	before *model.Model
+}
+
+// buildBatch decodes and plans the batch of body. A refusal is kept for the
+// pipeline to return.
+func (s *Server) buildBatch(ctx context.Context, body []byte) *batch {
+	// A body that does not decode is refused below, through the pipeline.
+	ops, perr := decodeBatch(body)
+	var plan []plannedOp
+	b := &batch{ops: ops}
+	if perr == nil {
+		plan, b.steps, perr = s.planBatch(ctx, ops)
+	}
+	if d, err := s.store.Draft(ctx); err == nil {
+		b.headID = d.HeadID
+	}
+	if perr == nil {
+		if b.warn, perr = s.driftGate(ctx, ops, false); perr != nil {
+			plan, b.steps = nil, nil
+		}
+	}
+	if perr != nil {
+		// Through the pipeline, so If-Match is checked first.
+		b.edit = func(*model.Model) error { return perr }
+	} else {
+		b.edit, b.desc = composeBatch(plan)
+	}
+	b.results = make([]map[string]any, len(plan))
+	for i, p := range plan {
+		b.results[i] = map[string]any{"index": i, "status": p.status, "summary": p.desc.Summary}
+	}
+	if b.steps != nil {
+		prior, _ := perr.(*draft.Refusal) // in-batch id errors, if any
+		b.desc.Prepare = func(head, base *model.Model) error {
+			b.before = head
+			return checkBaseIDs(b.steps, base, prior)
+		}
+	}
+	return b
+}
+
+// batchAnswer is the answer of a batch about to be stored: the masked body,
+// as a value and as JSON, and the findings to log once it is.
+type batchAnswer struct {
+	body          map[string]any
+	json          []byte
+	pre, warnings []model.SemanticFinding
+}
+
+// batchAnswer builds the answer of the write wr of b.
+func (s *Server) batchAnswer(ctx context.Context, b *batch, wr draft.Write) (batchAnswer, error) {
+	res := wr.Result
+	res.Warnings = slices.Clone(res.Warnings)
+	s.attributeFindings(ctx, wr.Before, wr.BeforeFindings, b.ops, res.Warnings)
+	if b.warn != nil {
+		res.Warnings = append(res.Warnings, *b.warn)
+	}
+	after := wr.After
+	if wr.Change == nil {
+		after = b.before // the head stays, with its ids
+	}
+	body, err := answerBody(res, after, func(after *model.Model) (map[string]any, error) {
+		nameSummaries(b.results, b.before, after)
+		return map[string]any{"results": b.results, "entities": batchEntities(b.steps, b.before, after)}, nil
+	})
+	if err != nil {
+		return batchAnswer{}, err
+	}
+	result, err := json.Marshal(body)
+	if err != nil {
+		return batchAnswer{}, err
+	}
+	return batchAnswer{body: body, json: result, pre: res.PreExisting, warnings: res.Warnings}, nil
+}
+
+// applyBatch applies b on the head tag. false: the refusal is answered.
+func (s *Server) applyBatch(w http.ResponseWriter, r *http.Request, tag string, b *batch) (draft.Result, bool) {
+	res, err := s.pipeline.Apply(r.Context(), tag, b.desc, b.edit)
+	if err != nil {
+		s.failStore(w, r, s.attributeRefusal(r.Context(), err, b.headID, b.ops))
+		return res, false
+	}
+	return res, true
 }
 
 // idempotencyKey is the request's Idempotency-Key, "" without one.
@@ -236,30 +291,36 @@ func idempotencyKey(r *http.Request) (string, error) {
 	return "", validate.Errors{{Path: "Idempotency-Key", Code: "invalid_value", Message: "Idempotency-Key is 1 to 128 visible ASCII characters"}}
 }
 
-// answerRepeated answers a batch whose key an accepted one holds: with that
-// one's answer for the same body, else with a refusal. It reports whether it
-// answered; false means the key is free.
-func (s *Server) answerRepeated(w http.ResponseWriter, r *http.Request, key, bodyHash string) bool {
-	op, err := s.store.OperationByKey(r.Context(), key, time.Now().Add(-idempotencyWindow))
+// answerRepeated answers a request whose key an accepted one holds: with
+// repeated when that one is of kind and has the same body, else with a
+// refusal. It reports whether it answered; false means the key is free.
+func (s *Server) answerRepeated(w http.ResponseWriter, r *http.Request, req batchRequest, kind string,
+	repeated func(http.ResponseWriter, *http.Request, store.Operation)) bool {
+	op, err := s.store.OperationByKey(r.Context(), req.key, time.Now().Add(-idempotencyWindow))
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return false
 	case err != nil:
 		s.failStore(w, r, err)
-	case op.BodySHA256 != bodyHash:
+	case op.BodySHA256 != req.bodyHash || op.Kind != kind:
 		writeProblem(w, http.StatusUnprocessableEntity, "", validate.Errors{{Code: codeKeyReused,
 			Message: "this Idempotency-Key was used for another batch; send a new key"}}, nil)
 	default:
-		var body map[string]json.RawMessage
-		if err := json.Unmarshal(op.Result, &body); err != nil {
-			s.fail(w, r, err)
-			return true
-		}
-		body["repeated"] = json.RawMessage("true")
-		w.Header().Set("ETag", op.ETag)
-		writeJSON(w, http.StatusOK, body)
+		repeated(w, r, op)
 	}
 	return true
+}
+
+// answerRepeatedBatch answers with the answer of the batch op.
+func (s *Server) answerRepeatedBatch(w http.ResponseWriter, r *http.Request, op store.Operation) {
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(op.Result, &body); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	body["repeated"] = json.RawMessage("true")
+	w.Header().Set("ETag", op.ETag)
+	writeJSON(w, http.StatusOK, body)
 }
 
 // nameSummaries replaces the entity ids in the steps' summaries by the

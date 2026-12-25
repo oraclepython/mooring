@@ -118,6 +118,7 @@ the operator's go first.
 | Method | URI | What |
 | --- | --- | --- |
 | POST | `/api/v1/deployments` | Deploy the draft (`If-Match`) |
+| POST | `/api/v1/change-sets` | Stage a batch and deploy it as one operation (`If-Match`; the draft must be empty) |
 | POST | `/api/v1/deployments/{id}/restore` | Restore an earlier deployment's revision |
 | POST | `/api/v1/dhcpd/restart` | Restart dhcpd |
 | POST | `/api/v1/reconcile` | Adopt a drifted live file as the new base |

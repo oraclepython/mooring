@@ -219,29 +219,54 @@ func (s *Server) guardWait(wait func() error) (err error) {
 // startAsyncDeploy answers 202 for a Begin* run and finishes it in the
 // background. begin starts the run; tail renders the blocking answer.
 func (s *Server) startAsyncDeploy(w http.ResponseWriter, r *http.Request, d *deploy.Deployer,
-	begin func(context.Context) (*draft.Run, error), tail func(http.ResponseWriter, *http.Request, store.Deployment, error)) {
-	op := &operation{Kind: "deployment", Status: "running", Started: s.clock().UTC()}
-	d.OnStep = s.stepFn(op)
-	run, err := begin(r.Context())
+	begin func(context.Context) (*draft.Run, error), tail deployTailFunc) {
+	op, run, err := s.beginInConsole(r.Context(), d, begin)
 	if err != nil {
-		s.publishDhcpd()
 		s.failDeploy(w, r, store.Deployment{}, err)
 		return
 	}
-	op.setID(run.Row.ID)
-	s.ops.add(op)
 	w.Header().Set("Location", "/v1/deployments/"+run.Row.ID)
 	w.Header().Set("Preference-Applied", "respond-async")
 	writeJSON(w, http.StatusAccepted, viewOfDeployment(run.Row))
-	rr := r.Clone(context.WithoutCancel(r.Context()))
+	s.finishInConsole(r.Clone(context.WithoutCancel(r.Context())), op, run, tail, nil)
+}
+
+// deployTailFunc answers the end of a run: deployTail or restoreTail.
+type deployTailFunc func(http.ResponseWriter, *http.Request, store.Deployment, error)
+
+// beginInConsole starts a deployment run shown in the deploy console.
+func (s *Server) beginInConsole(ctx context.Context, d *deploy.Deployer,
+	begin func(context.Context) (*draft.Run, error)) (*operation, *draft.Run, error) {
+	op := &operation{Kind: "deployment", Status: "running", Started: s.clock().UTC()}
+	d.OnStep = s.stepFn(op)
+	run, err := begin(ctx)
+	if err != nil {
+		s.publishDhcpd()
+		return nil, nil, err
+	}
+	op.setID(run.Row.ID)
+	s.ops.add(op)
+	return op, run, nil
+}
+
+// finishInConsole waits for run in the background and stores its answer, as
+// tail renders it for rr, on op. ended, when set, is called last, also after
+// a panic: its row has no ID and cw is nil when the end is not known.
+func (s *Server) finishInConsole(rr *http.Request, op *operation, run *draft.Run, tail deployTailFunc,
+	ended func(row store.Deployment, err error, cw *captureWriter)) {
 	go s.guardOp(op, func() {
 		defer s.publishDhcpd()
 		var row store.Deployment
-		err := s.guardWait(func() (e error) { row, e = run.Wait(); return })
+		var err error
+		var cw *captureWriter
+		if ended != nil {
+			defer func() { ended(row, err, cw) }()
+		}
+		err = s.guardWait(func() (e error) { row, e = run.Wait(); return })
 		if err != nil && row.ID == "" {
 			row = s.rowAfterPanic(rr.Context(), run.Row)
 		}
-		cw := newCaptureWriter()
+		cw = newCaptureWriter()
 		tail(cw, rr, row, err)
 		status := string(row.Status)
 		if status == "" {

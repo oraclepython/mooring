@@ -135,28 +135,6 @@ func recordText(typ, name, value, detail string) string {
 	return s
 }
 
-// DNSJobsFor implements Store.
-func (s *SQLite) DNSJobsFor(ctx context.Context, kind string, targets []string) ([]string, error) {
-	// The queue has one row per kind and target: it is filtered here, so any
-	// number of targets will do.
-	jobs, err := s.client.DNSJob.Query().Where(dnsjob.Kind(kind)).
-		Order(ent.Asc(dnsjob.FieldID)).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	wanted := map[string]bool{"": true}
-	for _, t := range targets {
-		wanted[t] = true
-	}
-	var out []string
-	for _, j := range jobs {
-		if wanted[j.Target] {
-			out = append(out, j.ID)
-		}
-	}
-	return out, nil
-}
-
 // DNSRecordsOpenIn describes, sorted, those of the records that an open
 // finding says are not done.
 func (s *SQLite) DNSRecordsOpenIn(ctx context.Context, tx SQLTx, records []DNSWanted) ([]string, error) {

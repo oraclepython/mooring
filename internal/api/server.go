@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+	"uuid"
 
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/dnsclient"
@@ -343,6 +344,7 @@ type Server struct {
 	routes             []string
 	opStore            OperationStore // nil: the store itself (SetOperations)
 	dnsOps             dnsOperations
+	changes            changeSets
 	keys               keyLocks     // held while a batch with an Idempotency-Key runs
 	historyBackfilling atomic.Bool  // a history backfill is decided and not finished (leg 21)
 	writes             []writeRoute // the core write routes and the profile's
@@ -493,7 +495,8 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 		p.CommentPlaces = commentPlaces // refusals name comments by API anchor
 	}
 	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler(),
-		retentionDue: make(chan struct{}, 1)}
+		retentionDue: make(chan struct{}, 1),
+		changes:      changeSets{start: uuid.NewV7().String()}}
 	if p != nil {
 		p.OnApplied(s.historyHook)
 		p.OnApplied(s.dnsApplied)

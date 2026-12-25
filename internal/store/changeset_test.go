@@ -139,45 +139,6 @@ func TestOperationPruneKeepsOpen(t *testing.T) {
 	operationGet(t, s, OperationNeedsAttention)
 }
 
-func TestDNSJobsFor(t *testing.T) {
-	ctx := t.Context()
-	s, _ := openTest(t)
-	enqueue := func(kind, target string) string {
-		t.Helper()
-		j, err := s.DNSJobEnqueue(ctx, DNSJob{Kind: kind, Target: target, NotBefore: recAt})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return j.ID
-	}
-	a, b := enqueue("sweep", "a.z"), enqueue("sweep", "b.z")
-	enqueue("sweep", "c.z")
-	other := enqueue("remove", "a.z")
-	check := func(targets []string, want ...string) {
-		t.Helper()
-		got, err := s.DNSJobsFor(ctx, "sweep", targets)
-		slices.Sort(got)
-		slices.Sort(want)
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("DNSJobsFor(%d targets) = %v, %v; want %v", len(targets), got, err, want)
-		}
-	}
-	check([]string{"a.z"}, a)
-	full := enqueue("sweep", "")
-	enqueue("remove", "")
-	check([]string{"a.z"}, a, full)
-	check([]string{"a.z", "b.z", "none"}, a, b, full)
-	check(nil, full)
-	many := []string{"b.z"}
-	for i := range 2000 {
-		many = append(many, fmt.Sprintf("%d.z", i))
-	}
-	check(many, b, full)
-	if got, err := s.DNSJobsFor(ctx, "remove", []string{"a.z"}); err != nil || !slices.Contains(got, other) || len(got) != 2 {
-		t.Errorf("remove = %v, %v", got, err)
-	}
-}
-
 func TestDNSRecordsOpen(t *testing.T) {
 	ctx := t.Context()
 	s, _ := openTest(t)
