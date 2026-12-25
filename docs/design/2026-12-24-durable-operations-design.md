@@ -1,7 +1,7 @@
 # Durable operations: lifecycle, deployments, batches
 
 Status: **proposed 2026-12-24**, waiting for Dan. Nothing here is built or
-approved. Backlog: [B-203](../01.legs-backlog/B-203-durable-operations.md).
+approved. Decided so far: **no DBOS for now** (Dan, 2026-12-24; §9, 1). Backlog: [B-203](../01.legs-backlog/B-203-durable-operations.md).
 
 Asked by Dan, 2026-12-24: a design for the lifecycle engine that also covers
 every place where several changes must happen in a resilient manner: batches
@@ -277,7 +277,7 @@ them as plain text; the preserved copy extended to both files; no Conductor.
 
 | # | Question | Claude recommends |
 | --- | --- | --- |
-| 1 | Engine | **Own journal.** DBOS only if one poll a second is acceptable |
+| 1 | Engine | **DBOS: no, for now.** Dan, 2026-12-24: "mooring gains almost nothing from DBOS, in the current state." §7.2 says what would reopen it. Still open: whether the journal is worth building. Claude: decide after slice A |
 | 2 | New file is live, but dhcpd did not start on it | **Ask you**, with an error notification. The alternative, finishing by itself, brings DHCP back sooner if dhcpd is stopped, but restarts it without you |
 | 3 | Everything succeeded and only Mooring's record is missing | **Finish the record by itself**: it touches nothing on ns10 |
 | 4 | Change sets (§6.2) | **Yes, but last**: the new feature here; the rest repairs gaps |
