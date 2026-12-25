@@ -9671,7 +9671,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it) or at step record (the row stays running until the next start marks it interrupted); deploy_failed before the install (file operation) */
+                /** @description restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it) or at step record (applied and recorded, but a problem line about its change history could not be stored); deploy_failed before the install (file operation) */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -10048,7 +10048,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it) or at step record (the row stays running until the next start marks it interrupted); draft_unreadable (a restore applied and recorded, but the draft could not be read back for the ETag: GET /v1/draft); deploy_failed before the install (file operation) */
+                /** @description restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it) or at step record (applied and recorded, but a problem line about its change history could not be stored); draft_unreadable (a restore applied and recorded, but the draft could not be read back for the ETag: GET /v1/draft); deploy_failed before the install (file operation) */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -18632,7 +18632,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it) or at step record (the row stays running until the next start marks it interrupted); draft_unreadable (a restore applied and recorded, but the draft could not be read back for the ETag: GET /v1/draft); deploy_failed before the install (file operation) */
+                /** @description restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it) or at step record (applied and recorded, but a problem line about its change history could not be stored); draft_unreadable (a restore applied and recorded, but the draft could not be read back for the ETag: GET /v1/draft); deploy_failed before the install (file operation) */
                 500: {
                     headers: {
                         [name: string]: unknown;

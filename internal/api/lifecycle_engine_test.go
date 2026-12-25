@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,8 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/dnsrec"
+	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/lifecycle"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -40,18 +45,234 @@ func staleSet(t *testing.T, f *leaseFx) map[string]bool {
 	return m
 }
 
-func sweepCalls(fd *fakeDNS) int {
-	n := 0
-	for _, c := range fd.list() {
-		if c.Kind == dnsrec.JobSweep && c.Target != "" {
-			n++
+// execSQL runs one statement on the fixture's database; tests use it to make
+// the store refuse a write.
+func execSQL(t *testing.T, f *leaseFx, stmt string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(f.fixture.dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), stmt); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func refuseInserts(t *testing.T, f *leaseFx, table string) {
+	t.Helper()
+	execSQL(t, f, "CREATE TRIGGER refuse BEFORE INSERT ON "+table+" BEGIN SELECT RAISE(ABORT, 'refused'); END")
+}
+
+// refuseJobs refuses a new job and a merge into an existing one.
+func refuseJobs(t *testing.T, f *leaseFx) {
+	t.Helper()
+	refuseInserts(t, f, "dns_jobs")
+	execSQL(t, f, "CREATE TRIGGER refuse_merge BEFORE UPDATE ON dns_jobs BEGIN SELECT RAISE(ABORT, 'refused'); END")
+}
+
+// sweepJobs maps the zone of every queued zone sweep to the job's Rev.
+func sweepJobs(t *testing.T, f *leaseFx) map[string]int {
+	t.Helper()
+	js, err := f.srv.store.DNSJobs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]int{}
+	for _, j := range js {
+		if j.Kind == dnsrec.JobSweep && j.Target != "" {
+			out[j.Target] = j.Rev
 		}
 	}
-	return n
+	return out
+}
+
+// wantSweeps expects one sweep job per zone of the host, each at rev.
+func wantSweeps(t *testing.T, f *leaseFx, rev int) {
+	t.Helper()
+	want := map[string]int{"wired.example.": rev, "0.10.in-addr.arpa.": rev}
+	if got := sweepJobs(t, f); !reflect.DeepEqual(got, want) {
+		t.Fatalf("sweeps %v, want %v", got, want)
+	}
+}
+
+func noDNSWork(t *testing.T, f *leaseFx, fd *fakeDNS) {
+	t.Helper()
+	js, err := f.srv.store.DNSJobs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(js) != 0 || fd.wakes() != 0 {
+		t.Fatalf("dns jobs %+v, %d wakes", js, fd.wakes())
+	}
+}
+
+// transitionRecords is everything a stale mark or its clearing saves.
+type transitionRecords struct {
+	Marked                  bool
+	History, Stale, Cleared int
+	Jobs                    map[string]int
+}
+
+func recordsOf(t *testing.T, f *leaseFx, id string) transitionRecords {
+	t.Helper()
+	hist, err := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Entity: id, Cause: "lifecycle", Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return transitionRecords{Marked: staleSet(t, f)[id], History: len(hist),
+		Stale: len(notes(t, f.srv.store, "host-stale")), Cleared: len(notes(t, f.srv.store, "host-active-again")),
+		Jobs: sweepJobs(t, f)}
+}
+
+func TestEngineTransitionRetried(t *testing.T) {
+	for _, table := range []string{"history_entries", "notifications", "dns_jobs"} {
+		t.Run(table, func(t *testing.T) {
+			f, e, _, h1, _ := engineFx(t)
+			seedLC(t, f, h1, 20*day)
+			step := func(what string, before, after transitionRecords) {
+				t.Helper()
+				if table == "dns_jobs" {
+					refuseJobs(t, f)
+				} else {
+					refuseInserts(t, f, table)
+				}
+				e.pass(t.Context())
+				if got := recordsOf(t, f, h1); !reflect.DeepEqual(got, before) {
+					t.Fatalf("%s refused: %+v, want %+v", what, got, before)
+				}
+				execSQL(t, f, "DROP TRIGGER refuse")
+				if table == "dns_jobs" {
+					execSQL(t, f, "DROP TRIGGER refuse_merge")
+				}
+				e.pass(t.Context())
+				e.pass(t.Context())
+				if got := recordsOf(t, f, h1); !reflect.DeepEqual(got, after) {
+					t.Fatalf("%s retried: %+v, want %+v", what, got, after)
+				}
+			}
+			none := transitionRecords{Jobs: map[string]int{}}
+			stale := transitionRecords{Marked: true, History: 1, Stale: 1,
+				Jobs: map[string]int{"wired.example.": 0, "0.10.in-addr.arpa.": 0}}
+			step("stale", none, stale)
+			if _, err := f.srv.store.HostSeen(t.Context(), h1, time.Now(), "00:11:22:33:44:55"); err != nil {
+				t.Fatal(err)
+			}
+			step("active again", stale, transitionRecords{History: 2, Stale: 1, Cleared: 1,
+				Jobs: map[string]int{"wired.example.": 1, "0.10.in-addr.arpa.": 1}})
+		})
+	}
+}
+
+func TestEngineRetriesSoon(t *testing.T) {
+	for name, broken := range map[string]bool{"stale": false, "active again, watch broken": true} {
+		t.Run(name, func(t *testing.T) {
+			f, e, _, h1, _ := engineFx(t)
+			now := time.Now()
+			f.srv.nowFn = func() time.Time { return now }
+			seedLC(t, f, h1, 20*day)
+			if broken { // only the clearing of a mark runs then
+				e.pass(t.Context())
+				if _, err := f.srv.store.HostSeen(t.Context(), h1, now, "00:11:22:33:44:55"); err != nil {
+					t.Fatal(err)
+				}
+				f.srv.watchBroken.Store(true)
+			}
+			rows, err := f.srv.lifecycleRows(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sts []lifecycle.Status
+			if !broken {
+				for _, r := range rows {
+					sts = append(sts, r.Status)
+				}
+			}
+			want := lifecycle.NextDue(sts, now)
+			if want == 10*time.Minute {
+				t.Fatal("the fixture cannot tell a retry from the next due time")
+			}
+			refuseInserts(t, f, "history_entries")
+			if d := e.pass(t.Context()); d != 10*time.Minute {
+				t.Fatalf("refused pass: wait %v", d)
+			}
+			execSQL(t, f, "DROP TRIGGER refuse")
+			if d := e.pass(t.Context()); d != want {
+				t.Fatalf("good pass: wait %v, want %v", d, want)
+			}
+		})
+	}
+}
+
+func TestEngineZonesUnknownQueuesFullSweep(t *testing.T) {
+	f, e, fd, h1, _ := engineFx(t)
+	seedLC(t, f, h1, 20*day)
+	applied, calls := f.srv.appliedFn, 0
+	f.srv.appliedFn = func(ctx context.Context) (*model.Model, error) {
+		if calls++; calls > 1 { // the first call is for the pass's rows
+			return nil, errors.New("applied model unreadable")
+		}
+		return applied(ctx)
+	}
+	e.pass(t.Context())
+	if !staleSet(t, f)[h1] {
+		t.Fatal("not marked")
+	}
+	js, err := f.srv.store.DNSJobs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(js) != 1 || js[0].Kind != dnsrec.JobSweep || js[0].Target != "" || js[0].Actor != "mooring" || fd.wakes() != 1 {
+		t.Fatalf("jobs %+v, %d wakes", js, fd.wakes())
+	}
+}
+
+func TestEngineWakeAfterSave(t *testing.T) {
+	f, e, fd, h1, _ := engineFx(t)
+	hub := events.NewHub()
+	f.srv.SetHub(hub)
+	ch, cancel := hub.Subscribe()
+	defer cancel()
+	published := func() int {
+		n := 0
+		for {
+			select {
+			case ev := <-ch:
+				if ev.Name == "notification" {
+					n++
+				}
+			default:
+				return n
+			}
+		}
+	}
+	seedLC(t, f, h1, 20*day)
+	published()
+	refuseInserts(t, f, "dns_jobs") // the last write of the transaction
+	e.pass(t.Context())
+	if n := published(); n != 0 || fd.wakes() != 0 {
+		t.Fatalf("refused: %d notifications published, %d wakes", n, fd.wakes())
+	}
+	execSQL(t, f, "DROP TRIGGER refuse")
+	e.pass(t.Context())
+	if n := published(); n != 1 || fd.wakes() != 1 {
+		t.Fatalf("saved: %d notifications published, %d wakes", n, fd.wakes())
+	}
+}
+
+func TestEngineNoDNSNoJobs(t *testing.T) {
+	f, e, fd, h1, _ := engineFx(t)
+	f.srv.SetDNS(nil)
+	seedLC(t, f, h1, 20*day)
+	e.pass(t.Context())
+	if !staleSet(t, f)[h1] {
+		t.Fatal("not marked")
+	}
+	noDNSWork(t, f, fd)
 }
 
 func TestEngineMarksStaleOnce(t *testing.T) {
-	f, e, fd, h1, _ := engineFx(t)
+	f, e, _, h1, _ := engineFx(t)
 	seedLC(t, f, h1, 20*day)
 	e.pass(t.Context())
 	e.pass(t.Context())
@@ -59,16 +280,14 @@ func TestEngineMarksStaleOnce(t *testing.T) {
 	if len(ns) != 1 || ns[0].Severity != "warning" || ns[0].Entity != h1 || !strings.HasPrefix(ns[0].Title, "h1 not seen for 20 days: DNS records removed") {
 		t.Fatalf("notes %+v", ns)
 	}
-	if n := sweepCalls(fd); n != 2 {
-		t.Fatalf("sweeps %v", fd.list())
-	}
+	wantSweeps(t, f, 0)
 	if !staleSet(t, f)[h1] {
 		t.Fatal("not in StaleHosts")
 	}
 }
 
 func TestEngineActiveAgain(t *testing.T) {
-	f, e, fd, h1, _ := engineFx(t)
+	f, e, _, h1, _ := engineFx(t)
 	seedLC(t, f, h1, 20*day)
 	e.pass(t.Context())
 	if _, err := f.srv.store.HostSeen(t.Context(), h1, time.Now(), "00:11:22:33:44:55"); err != nil {
@@ -81,13 +300,11 @@ func TestEngineActiveAgain(t *testing.T) {
 	if ns := notes(t, f.srv.store, "host-active-again"); len(ns) != 1 || ns[0].Severity != "info" {
 		t.Fatalf("notes %+v", ns)
 	}
-	if n := sweepCalls(fd); n != 4 {
-		t.Fatalf("sweeps %v", fd.list())
-	}
+	wantSweeps(t, f, 1)
 }
 
 func TestEngineUntrackStaleRestoresDNS(t *testing.T) {
-	f, e, fd, h1, _ := engineFx(t)
+	f, e, _, h1, _ := engineFx(t)
 	seedLC(t, f, h1, 20*day)
 	e.pass(t.Context())
 	ws, _ := f.srv.store.WatchList(t.Context(), store.WatchQuery{TargetKind: "host", Target: h1})
@@ -98,9 +315,7 @@ func TestEngineUntrackStaleRestoresDNS(t *testing.T) {
 	if staleSet(t, f)[h1] {
 		t.Fatal("untracked host still excluded")
 	}
-	if n := sweepCalls(fd); n != 4 {
-		t.Fatalf("sweeps %v", fd.list())
-	}
+	wantSweeps(t, f, 1)
 	if ns := notes(t, f.srv.store, "host-active-again"); len(ns) != 0 {
 		t.Fatalf("notes %+v", ns)
 	}
@@ -126,9 +341,10 @@ func TestEngineGateClosedDoesNothing(t *testing.T) {
 	if d := e.pass(t.Context()); d < time.Hour {
 		t.Fatalf("wait %v", d)
 	}
-	if len(staleSet(t, f)) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 || len(fd.list()) != 0 {
+	if len(staleSet(t, f)) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
 		t.Fatal("work done with the gate closed")
 	}
+	noDNSWork(t, f, fd)
 	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
 	e.pass(t.Context())
 	if !staleSet(t, f)[h1] {
@@ -243,9 +459,10 @@ func TestEngineStaleBrakeHolds(t *testing.T) {
 	if len(ns) != 1 || ns[0].Severity != "error" || !strings.HasPrefix(ns[0].Title, "4 of 6 reservations would go stale at once: held") {
 		t.Fatalf("notes %+v", ns)
 	}
-	if len(fd.list()) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
+	if len(notes(t, f.srv.store, "host-stale")) != 0 {
 		t.Fatal("work done for held hosts")
 	}
+	noDNSWork(t, f, fd)
 }
 
 func TestEngineStaleBrakeBelowThreshold(t *testing.T) {
@@ -307,9 +524,10 @@ func TestEngineStaleBrakeSettingsErrorHolds(t *testing.T) {
 	if s := staleSet(t, f); len(s) != 0 {
 		t.Fatalf("marked %v", s)
 	}
-	if len(fd.list()) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
+	if len(notes(t, f.srv.store, "host-stale")) != 0 {
 		t.Fatal("work done for a held host")
 	}
+	noDNSWork(t, f, fd)
 	_ = ids
 }
 

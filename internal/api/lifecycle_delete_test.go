@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -502,6 +503,157 @@ func TestLifecycleDeleteStagedAlreadyDeployed(t *testing.T) {
 	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
 		t.Fatal("row not cleared")
 	}
+	deps, err := f.srv.store.DeploymentList(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns := notes(t, f.srv.store, "lifecycle-deleted")
+	if len(ns) != 1 || !strings.Contains(string(ns[0].Detail), deps[0].ID) {
+		t.Fatalf("notes %+v", ns)
+	}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 {
+		t.Fatalf("%d deleted notes after a second pass", n)
+	}
+}
+
+func TestLifecycleDeleteStagedRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hosts int
+		bad   bool // the first host is refused: the per-host path
+	}{{"batch", 2, false}, {"per host", 3, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, rows := delFx(t, true, tc.hosts)
+			want := rows[:tc.hosts]
+			if tc.bad {
+				f.srv.lcRemove = func(m *model.Model, id string) error {
+					if id == rows[0].Host.ID {
+						return errors.New("refused for test")
+					}
+					return realRemove(m, id)
+				}
+				want = rows[1:tc.hosts]
+			}
+			refuseInserts(t, f, "lifecycle_staged")
+			f.srv.lifecycleDelete(t.Context(), rows)
+			if deps, _ := f.srv.store.DeploymentList(t.Context()); !draftEmpty(t, f) || len(deps) != 1 {
+				t.Fatalf("draft empty %v, deployments %d", draftEmpty(t, f), len(deps))
+			}
+			execSQL(t, f, "DROP TRIGGER refuse")
+			f.srv.lifecycleDelete(t.Context(), rows)
+			for _, r := range want {
+				if hasHost(t, f, r.Host.ID) {
+					t.Fatalf("%s not deleted", r.Host.Name)
+				}
+			}
+			if !draftEmpty(t, f) || len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 {
+				t.Fatalf("draft empty %v, notes %+v", draftEmpty(t, f), notes(t, f.srv.store, "lifecycle-deleted"))
+			}
+		})
+	}
+}
+
+func TestLifecycleDeleteNotificationNotLost(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		disable bool // deletion is switched off between the passes
+	}{{"enabled", false}, {"disabled", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, rows := delFx(t, true, 2)
+			refuseInserts(t, f, "notifications")
+			f.srv.lifecycleDelete(t.Context(), rows)
+			_, ok, err := f.srv.store.LifecycleStagedGet(t.Context())
+			if err != nil || !ok || hasHost(t, f, rows[0].Host.ID) || len(notes(t, f.srv.store, "lifecycle-deleted")) != 0 {
+				t.Fatalf("after the deploying pass: row %v %v, host there %v", ok, err, hasHost(t, f, rows[0].Host.ID))
+			}
+			execSQL(t, f, "DROP TRIGGER refuse")
+			if tc.disable {
+				set, err := f.srv.store.LifecycleSettingsGet(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				set.DeleteEnabled = false
+				if _, err := f.srv.store.LifecycleSettingsPut(t.Context(), set, set.Version); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.srv.lifecycleDelete(t.Context(), rows)
+			deps, err := f.srv.store.DeploymentList(t.Context())
+			if err != nil || len(deps) != 2 {
+				t.Fatalf("deployments %d %v", len(deps), err)
+			}
+			ns := notes(t, f.srv.store, "lifecycle-deleted")
+			if len(ns) != 1 || !strings.Contains(ns[0].Title, rows[0].Host.Name) || !strings.Contains(ns[0].Title, rows[1].Host.Name) ||
+				!strings.Contains(string(ns[0].Detail), deps[0].ID) {
+				t.Fatalf("notes %+v", ns)
+			}
+			f.srv.lifecycleDelete(t.Context(), rows)
+			if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 {
+				t.Fatalf("%d deleted notes after a third pass", n)
+			}
+		})
+	}
+}
+
+func TestLifecycleDeleteStagedReset(t *testing.T) {
+	f, rows := stageTwo(t)
+	body(t, f.do("DELETE", "/v1/draft", f.authHdr(), "", "If-Match", mustHead(t, f)), 200)
+	rows[0].Status.DeleteEligible, rows[1].Status.DeleteEligible = false, false
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
+		t.Fatal("row not cleared")
+	}
+	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 0 || !hasHost(t, f, rows[0].Host.ID) || !hasHost(t, f, rows[1].Host.ID) {
+		t.Fatal("a reset deletion reported or applied")
+	}
+	if strings.Contains(f.logs.String(), "already deployed") {
+		t.Fatal("a reset draft logged as already deployed")
+	}
+}
+
+func TestLifecycleDeleteStagedDeployedWithMore(t *testing.T) {
+	f, rows := stageTwo(t)
+	patch := func(domain string) {
+		body(t, f.do("PATCH", "/v1/global", f.authHdr(), `{"options":[{"name":"domain-name","op":"option","value":"`+domain+`"}]}`,
+			"If-Match", mustHead(t, f), "Content-Type", "application/json"), 200)
+	}
+	patch("more.example")
+	body(t, f.deploy(mustHead(t, f)), 201)
+	patch("open.example")
+	head := mustHead(t, f)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	ns := notes(t, f.srv.store, "lifecycle-deleted")
+	if len(ns) != 1 || strings.Contains(string(ns[0].Detail), `"deployment"`) {
+		t.Fatalf("notes %+v", ns)
+	}
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
+		t.Fatal("row not cleared")
+	}
+	if mustHead(t, f) != head || draftEmpty(t, f) {
+		t.Fatal("the user's draft was touched")
+	}
+}
+
+func TestLifecycleDeletePerHostRowFollows(t *testing.T) {
+	f, rows := delFx(t, true, 3)
+	f.srv.lcRemove = func(m *model.Model, id string) error {
+		if id == rows[1].Host.ID {
+			return errors.New("refused for test")
+		}
+		return realRemove(m, id)
+	}
+	f.srv.afterApply = func() { f.srv.pipeline.SetDeployingForTest(true) }
+	f.srv.lifecycleDelete(t.Context(), rows)
+	f.srv.pipeline.SetDeployingForTest(false)
+	st, ok, err := f.srv.store.LifecycleStagedGet(t.Context())
+	if err != nil || !ok || !slices.Equal(st.IDs, []string{rows[0].Host.ID, rows[2].Host.ID}) ||
+		!slices.Equal(st.Names, []string{rows[0].Host.Name, rows[2].Host.Name}) || len(st.Reasons) != 2 {
+		t.Fatalf("staged row %+v %v %v", st, ok, err)
+	}
+	if st.ETag != mustHead(t, f) {
+		t.Fatalf("row ETag %s, head %s", st.ETag, mustHead(t, f))
+	}
 }
 
 func TestLifecycleDeleteCancelAfterApplyKeepsRow(t *testing.T) {
@@ -623,5 +775,127 @@ func TestLifecycleDeleteWaitingListsPending(t *testing.T) {
 	}
 	if err := json.Unmarshal(ns[0].Detail, &det); err != nil || len(det.PendingIDs) != 1 || det.PendingIDs[0] != rows[0].Host.ID {
 		t.Fatalf("detail %s", ns[0].Detail)
+	}
+}
+
+func userPatch(t *testing.T, f *leaseFx, domain string) {
+	t.Helper()
+	body(t, f.do("PATCH", "/v1/global", f.authHdr(), `{"options":[{"name":"domain-name","op":"option","value":"`+domain+`"}]}`,
+		"If-Match", mustHead(t, f), "Content-Type", "application/json"), 200)
+}
+
+func stagedRows(t *testing.T, f *leaseFx) bool {
+	t.Helper()
+	_, ok, err := f.srv.store.LifecycleStagedGet(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func TestLifecycleDeleteStagedUnderUserEditKept(t *testing.T) {
+	f, rows := stageTwo(t)
+	userPatch(t, f, "open.example")
+	head := mustHead(t, f)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if !stagedRows(t, f) || mustHead(t, f) != head || !hasHost(t, f, rows[0].Host.ID) {
+		t.Fatalf("row kept %v, draft untouched %v", stagedRows(t, f), mustHead(t, f) == head)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-delete-waiting")) != 1 {
+		t.Fatal("no waiting note")
+	}
+	body(t, f.deploy(head), 201)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 || stagedRows(t, f) {
+		t.Fatalf("%d deleted notes, row %v", n, stagedRows(t, f))
+	}
+}
+
+func TestLifecycleDeleteStagedResetThenEditCleared(t *testing.T) {
+	f, rows := stageTwo(t)
+	body(t, f.do("DELETE", "/v1/draft", f.authHdr(), "", "If-Match", mustHead(t, f)), 200)
+	userPatch(t, f, "open.example")
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if stagedRows(t, f) || len(notes(t, f.srv.store, "lifecycle-deleted")) != 0 {
+		t.Fatal("row kept, or a reset deletion announced")
+	}
+}
+
+// settingsHook runs hook once, when the deletion step reads the settings.
+type settingsHook struct {
+	store.Store
+	hook *func()
+}
+
+func (s settingsHook) LifecycleSettingsGet(ctx context.Context) (store.LifecycleSettings, error) {
+	if h := *s.hook; h != nil {
+		*s.hook = nil
+		h()
+	}
+	return s.Store.LifecycleSettingsGet(ctx)
+}
+
+func TestLifecycleDeleteUserDeploysDuringPass(t *testing.T) {
+	f, rows := stageTwo(t)
+	hook := func() { body(t, f.deploy(mustHead(t, f)), 201) }
+	f.srv.store = settingsHook{f.srv.store, &hook}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 || stagedRows(t, f) {
+		t.Fatalf("%d deleted notes, row %v", n, stagedRows(t, f))
+	}
+}
+
+func TestLifecycleDeleteUserDeploysBeforeDeploy(t *testing.T) {
+	f, rows := delFx(t, true, 2)
+	f.srv.afterApply = func() { body(t, f.deploy(mustHead(t, f)), 201) }
+	if !f.srv.lifecycleDelete(t.Context(), rows) {
+		t.Fatal("no early retry asked for")
+	}
+	f.srv.afterApply = nil
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 || !stagedRows(t, f) {
+		t.Fatalf("failure notes %d, row %v", len(notes(t, f.srv.store, "lifecycle-delete-failed")), stagedRows(t, f))
+	}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 || stagedRows(t, f) {
+		t.Fatalf("%d deleted notes, row %v", n, stagedRows(t, f))
+	}
+}
+
+func TestLifecycleDeleteHistoryLineNotStored(t *testing.T) {
+	f, rows := delFx(t, true, 2)
+	f.srv.store = recordPanics{f.srv.store}
+	f.srv.pipeline.Store = historyLineFails{f.srv.pipeline.Store}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	ns := notes(t, f.srv.store, "lifecycle-deleted")
+	if hasHost(t, f, rows[0].Host.ID) || len(ns) != 1 || len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 || stagedRows(t, f) {
+		t.Fatalf("deleted notes %d, failed %d, row %v", len(ns), len(notes(t, f.srv.store, "lifecycle-delete-failed")), stagedRows(t, f))
+	}
+}
+
+func TestLifecyclePassRetriesUnstoredResult(t *testing.T) {
+	f, rows := delFx(t, true, 0)
+	ctx := t.Context()
+	set, err := f.srv.store.LifecycleSettingsGet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.DeleteAfterDays = 15
+	if _, err := f.srv.store.LifecycleSettingsPut(ctx, set, set.Version); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	f.srv.watchReady.Store(true)
+	a := rows[0].Host
+	seedLC(t, f, a.ID, 40*day)
+	execSQL(t, f, "CREATE TRIGGER refuse BEFORE INSERT ON notifications WHEN NEW.type = 'lifecycle-deleted' BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	e := f.srv.NewLifecycleEngine()
+	if wait := e.pass(ctx); wait != 10*time.Minute || hasHost(t, f, a.ID) {
+		t.Fatalf("wait %v, host there %v", wait, hasHost(t, f, a.ID))
+	}
+	execSQL(t, f, "DROP TRIGGER refuse")
+	e.pass(ctx)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 {
+		t.Fatalf("%d deleted notes", n)
 	}
 }

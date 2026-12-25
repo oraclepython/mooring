@@ -17,6 +17,7 @@ import (
 type DNSRunner interface {
 	Enqueue(ctx context.Context, kind, target, actor string, notBefore time.Time) (store.DNSJob, error)
 	GateChanged(open bool)
+	Wake()
 	Status() dnsrec.Status
 }
 

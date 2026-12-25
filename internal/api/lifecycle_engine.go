@@ -144,6 +144,7 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	}
 	held := e.brake(ctx, rows, now)
 	var changed []string
+	failed := false // something was not saved: try again soon
 	sts := make([]lifecycle.Status, len(rows))
 	for i, r := range rows {
 		sts[i] = r.Status
@@ -156,19 +157,31 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 			ok = s.markStale(ctx, r, now)
 		case r.StaleMarked != nil && r.Status.State != lifecycle.Stale:
 			ok = s.markActive(ctx, r)
+		default:
+			continue
 		}
 		if ok {
 			changed = append(changed, r.Host.ID)
+		} else {
+			failed = true
 		}
 	}
 	if len(changed) > 0 && s.hub != nil {
 		s.hub.Publish(events.Event{Name: "lifecycle", Data: map[string]any{"ids": changed}})
 	}
+	var next time.Duration
 	if broken { // no deletion on an unreliable watch record; only re-arm
-		return lifecycle.NextDue(nil, now)
+		next = lifecycle.NextDue(nil, now)
+	} else {
+		if s.lifecycleDelete(ctx, rows) {
+			failed = true
+		}
+		next = lifecycle.NextDue(sts, now)
 	}
-	s.lifecycleDelete(ctx, rows)
-	return lifecycle.NextDue(sts, now)
+	if failed {
+		return 10 * time.Minute
+	}
+	return next
 }
 
 // notifyHeld says (at most once a day) that the watch record is broken and
@@ -182,70 +195,89 @@ func (e *Engine) notifyHeld(ctx context.Context, now time.Time) {
 		"lifecycle held: Mooring could not record when it was not watching; restart Mooring after fixing the store", "", nil)
 }
 
-// hostHistory writes the history entry of a stale mark or its clearing.
-func (s *Server) hostHistory(ctx context.Context, h lifecycle.Host, reason string) {
+// hostHistory builds the history entry of a stale mark or its clearing.
+func (s *Server) hostHistory(h lifecycle.Host, reason string) (store.HistoryEntry, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
-		s.log.Error("lifecycle history not recorded", "err_type", errType(err))
-		return
+		return store.HistoryEntry{}, err
 	}
-	if err := s.store.RecordHistory(ctx, []store.HistoryEntry{{ID: id.String(), Cause: "lifecycle", By: "automatic", Actor: autoActor,
+	return store.HistoryEntry{ID: id.String(), Cause: "lifecycle", By: "automatic", Actor: autoActor,
 		Entity: h.ID, Kind: "reservation", Name: h.Name, IPs: h.IPs, MAC: h.MAC, Action: "changed", Reason: reason,
-		Time: s.clock().UTC()}}); err != nil {
-		s.log.Error("lifecycle history not recorded", "err_type", errType(err))
-	}
+		Time: s.clock().UTC()}, nil
 }
 
 func (s *Server) markStale(ctx context.Context, r LifecycleRow, now time.Time) bool {
-	if _, err := s.store.HostLifecycleEnsure(ctx, r.Host.ID, r.Host.TrackedSince); err != nil {
-		s.log.Error("host not marked stale", "err_type", errType(err))
-		return false
-	}
-	if err := s.store.HostMarkStale(ctx, r.Host.ID, &now); err != nil {
-		s.log.Error("host not marked stale", "err_type", errType(err))
-		return false
-	}
+	const failed = "host not marked stale"
 	days := int(r.Status.Age / (24 * time.Hour))
-	s.hostHistory(ctx, r.Host, fmt.Sprintf("stale: not seen for %d days — DNS records removed", days))
-	s.Notify(ctx, "host-stale", "warning",
+	h, err := s.hostHistory(r.Host, fmt.Sprintf("stale: not seen for %d days — DNS records removed", days))
+	if err != nil {
+		s.log.Error(failed, "err_type", errType(err))
+		return false
+	}
+	n := s.newNotification("host-stale", "warning",
 		fmt.Sprintf("%s not seen for %d days: DNS records removed", r.Host.Name, days), r.Host.ID,
 		map[string]any{"host_id": r.Host.ID, "host": r.Host.Name, "days": days, "reason": lifecycle.Reason(r.Host, days)})
-	s.sweepHostZones(ctx, r.Host.ID)
-	return true
+	return s.applyTransition(ctx, store.HostTransition{HostID: r.Host.ID, Since: r.Host.TrackedSince, StaleAt: &now,
+		History: []store.HistoryEntry{h}, Notification: &n}, failed)
 }
 
 func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
-	if err := s.store.HostMarkStale(ctx, r.Host.ID, nil); err != nil {
-		s.log.Error("stale mark not cleared", "err_type", errType(err))
+	const failed = "stale mark not cleared"
+	active := r.Status.State == lifecycle.Active
+	reason := "untracked — DNS records restored"
+	if active {
+		reason = "seen again — DNS records restored"
+	}
+	h, err := s.hostHistory(r.Host, reason)
+	if err != nil {
+		s.log.Error(failed, "err_type", errType(err))
 		return false
 	}
-	if r.Status.State == lifecycle.Active {
-		s.hostHistory(ctx, r.Host, "seen again — DNS records restored")
-		s.Notify(ctx, "host-active-again", "info", r.Host.Name+" is active again: DNS records restored", r.Host.ID,
-			map[string]any{"host_id": r.Host.ID, "host": r.Host.Name})
+	t := store.HostTransition{HostID: r.Host.ID, History: []store.HistoryEntry{h}}
+	if active {
+		t.Notification = new(s.newNotification("host-active-again", "info", r.Host.Name+" is active again: DNS records restored",
+			r.Host.ID, map[string]any{"host_id": r.Host.ID, "host": r.Host.Name}))
 	}
-	if r.Status.State != lifecycle.Active {
-		s.hostHistory(ctx, r.Host, "untracked — DNS records restored")
+	return s.applyTransition(ctx, t, failed)
+}
+
+// applyTransition adds the host's DNS sweeps to t and saves it whole; only
+// then is the notification published and the DNS worker woken.
+func (s *Server) applyTransition(ctx context.Context, t store.HostTransition, failed string) bool {
+	if s.dns != nil {
+		for _, z := range s.hostZones(ctx, t.HostID) {
+			t.DNSJobs = append(t.DNSJobs, store.DNSJob{Kind: dnsrec.JobSweep, Target: z, Actor: "mooring", NotBefore: s.clock()})
+		}
 	}
-	s.sweepHostZones(ctx, r.Host.ID)
+	n, err := s.store.HostTransitionApply(ctx, t)
+	if err != nil {
+		s.log.Error(failed, "err_type", errType(err))
+		return false
+	}
+	if n != nil {
+		s.publishNotification(*n)
+	}
+	if len(t.DNSJobs) > 0 {
+		s.dns.Wake()
+	}
 	return true
 }
 
-// sweepHostZones queues a DNS sweep of every zone that holds records of the
-// host (the zones that change when the host joins or leaves the desired set).
-func (s *Server) sweepHostZones(ctx context.Context, id string) {
-	if s.dns == nil {
-		return
+// hostZones lists the zones that hold records of the host (the zones that
+// change when the host joins or leaves the desired set). When they cannot be
+// computed it returns the full sweep, target "".
+func (s *Server) hostZones(ctx context.Context, id string) []string {
+	unknown := func(err error) []string {
+		s.log.Error("dns zones of the host unknown, a full sweep is queued", "err_type", errType(err))
+		return []string{""}
 	}
 	m, err := s.appliedModel(ctx)
 	if err != nil {
-		s.log.Error("dns sweep not queued", "err_type", errType(err))
-		return
+		return unknown(err)
 	}
 	desired, _, err := semantic.DNSDesired(m)
 	if err != nil {
-		s.log.Error("dns sweep not queued", "err_type", errType(err))
-		return
+		return unknown(err)
 	}
 	var without []semantic.DesiredRecord
 	for _, d := range desired {
@@ -253,12 +285,7 @@ func (s *Server) sweepHostZones(ctx context.Context, id string) {
 			without = append(without, d)
 		}
 	}
-	zones := dnsrec.ZonesChanged(desired, without)
-	for _, z := range zones {
-		if _, err := s.dns.Enqueue(ctx, dnsrec.JobSweep, z, "mooring", s.clock()); err != nil {
-			s.log.Error("dns sweep not queued", "err_type", errType(err))
-		}
-	}
+	return dnsrec.ZonesChanged(desired, without)
 }
 
 // brake is the stale brake (ruling 15e-16): when more than half of the

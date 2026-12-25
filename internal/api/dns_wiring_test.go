@@ -26,6 +26,7 @@ type fakeDNS struct {
 	mu    sync.Mutex
 	calls []enq
 	gates []bool
+	woken int
 	err   error
 }
 
@@ -36,6 +37,12 @@ func (f *fakeDNS) Enqueue(_ context.Context, kind, target, actor string, nb time
 	return store.DNSJob{}, f.err
 }
 func (f *fakeDNS) GateChanged(open bool) { f.mu.Lock(); f.gates = append(f.gates, open); f.mu.Unlock() }
+func (f *fakeDNS) Wake()                 { f.mu.Lock(); f.woken++; f.mu.Unlock() }
+func (f *fakeDNS) wakes() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.woken
+}
 func (f *fakeDNS) Status() dnsrec.Status { return dnsrec.Status{} }
 func (f *fakeDNS) list() []enq {
 	f.mu.Lock()

@@ -51,32 +51,34 @@ func (s *SQLite) RecordHistory(ctx context.Context, es []HistoryEntry) error {
 	if len(es) == 0 {
 		return nil
 	}
-	return s.tx(ctx, func(tx *ent.Tx) error {
-		for _, e := range es {
-			ips := e.IPs
-			if ips == nil {
-				ips = []string{}
-			}
-			changes := make([]map[string]string, len(e.Changes))
-			for i, c := range e.Changes {
-				changes[i] = map[string]string{"path": c.Path, "kind": c.Kind, "before": c.Before, "after": c.After}
-			}
-			c := tx.HistoryEntry.Create().SetID(e.ID).SetTime(e.Time.UTC()).SetDeploymentID(e.DeploymentID).
-				SetRevisionID(e.RevisionID).SetCause(e.Cause).SetBy(e.By).SetActor(e.Actor).SetVia(e.Via).
-				SetEntity(e.Entity).SetKind(e.Kind).SetName(e.Name).SetIps(ips).SetMAC(e.MAC).
-				SetAction(e.Action).SetChanges(changes).SetReason(e.Reason)
-			if len(e.Before) > 0 {
-				c.SetBefore(e.Before)
-			}
-			if len(e.After) > 0 {
-				c.SetAfter(e.After)
-			}
-			if err := c.Exec(ctx); err != nil {
-				return err
-			}
+	return s.tx(ctx, func(tx *ent.Tx) error { return recordHistoryTx(ctx, tx, es) })
+}
+
+func recordHistoryTx(ctx context.Context, tx *ent.Tx, es []HistoryEntry) error {
+	for _, e := range es {
+		ips := e.IPs
+		if ips == nil {
+			ips = []string{}
 		}
-		return nil
-	})
+		changes := make([]map[string]string, len(e.Changes))
+		for i, c := range e.Changes {
+			changes[i] = map[string]string{"path": c.Path, "kind": c.Kind, "before": c.Before, "after": c.After}
+		}
+		c := tx.HistoryEntry.Create().SetID(e.ID).SetTime(e.Time.UTC()).SetDeploymentID(e.DeploymentID).
+			SetRevisionID(e.RevisionID).SetCause(e.Cause).SetBy(e.By).SetActor(e.Actor).SetVia(e.Via).
+			SetEntity(e.Entity).SetKind(e.Kind).SetName(e.Name).SetIps(ips).SetMAC(e.MAC).
+			SetAction(e.Action).SetChanges(changes).SetReason(e.Reason)
+		if len(e.Before) > 0 {
+			c.SetBefore(e.Before)
+		}
+		if len(e.After) > 0 {
+			c.SetAfter(e.After)
+		}
+		if err := c.Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // historyPreds is the filter of q without its cursor.

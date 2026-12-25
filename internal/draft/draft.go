@@ -92,6 +92,10 @@ type ChangeDesc struct {
 	// (read-only: it must not mutate them). A returned error aborts like
 	// an edit error: a *Refusal keeps its status and errors.
 	Prepare func(head, base *model.Model) error
+	// Staged is stored with the change in one transaction
+	// (store.Change.Staged); edit may fill it: it is read after edit ran.
+	// Not stored when the change is not committed.
+	Staged *store.LifecycleStaged
 }
 
 // Result is an accepted write: the new draft, its ETag, the change's effects,
@@ -213,7 +217,7 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	sum := sha256.Sum256(out)
 	summary := nameIDs(desc.Summary, pr.head.model, m)
 	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: summary}
-	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: summary, Result: "accepted", Renames: HostRenames(pr.head.model, m), Body: desc.Body, Ops: desc.Ops}
+	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: summary, Result: "accepted", Renames: HostRenames(pr.head.model, m), Body: desc.Body, Ops: desc.Ops, Staged: desc.Staged}
 	nd, err := p.Store.Commit(ctx, d.HeadID, rev, ch)
 	if errors.Is(err, store.ErrStale) {
 		return Result{}, ErrPrecondition

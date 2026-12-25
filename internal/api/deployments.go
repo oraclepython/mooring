@@ -348,8 +348,8 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		p = newDeployProblem(http.StatusServiceUnavailable, "live_unreadable", "the live file "+re.Path+" "+re.Why)
 	case errors.Is(err, draft.ErrRowNotRecorded) && row.Status == store.DeploymentApplied:
 		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
-			"the deployment was applied and dhcpd serves the new file, but recording it failed at step record: "+
-				"its row stays running until the next start marks it interrupted; check the store before the next deployment")
+			"the deployment was applied and recorded, and dhcpd serves the new file, but a problem line about its change history "+
+				"could not be stored; check the store before the next deployment")
 		p.Step = "record"
 	case errors.Is(err, store.ErrNotFound):
 		p = newDeployProblem(http.StatusConflict, "not_imported", "nothing is imported yet; run POST /v1/import/live")
