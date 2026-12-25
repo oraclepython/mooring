@@ -209,24 +209,36 @@ func (s *Server) hostHistory(h lifecycle.Host, reason string) (store.HistoryEntr
 func (s *Server) markStale(ctx context.Context, r LifecycleRow, now time.Time) bool {
 	const failed = "host not marked stale"
 	days := int(r.Status.Age / (24 * time.Hour))
-	h, err := s.hostHistory(r.Host, fmt.Sprintf("stale: not seen for %d days — DNS records removed", days))
+	zones := s.transitionZones(ctx, r.Host.ID)
+	reason := fmt.Sprintf("stale: not seen for %d days", days)
+	title := fmt.Sprintf("%s not seen for %d days", r.Host.Name, days)
+	if len(zones) > 0 {
+		reason += " — DNS records are being removed"
+		title += ": its DNS records are being removed"
+	}
+	h, err := s.hostHistory(r.Host, reason)
 	if err != nil {
 		s.log.Error(failed, "err_type", errType(err))
 		return false
 	}
-	n := s.newNotification("host-stale", "warning",
-		fmt.Sprintf("%s not seen for %d days: DNS records removed", r.Host.Name, days), r.Host.ID,
+	n := s.newNotification("host-stale", "warning", title, r.Host.ID,
 		map[string]any{"host_id": r.Host.ID, "host": r.Host.Name, "days": days, "reason": lifecycle.Reason(r.Host, days)})
 	return s.applyTransition(ctx, store.HostTransition{HostID: r.Host.ID, Since: r.Host.TrackedSince, StaleAt: &now,
-		History: []store.HistoryEntry{h}, Notification: &n}, failed)
+		History: []store.HistoryEntry{h}, Notification: &n}, zones,
+		store.DNSRecordsState{Action: recordsRemove, Host: r.Host.Name}, failed)
 }
 
 func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
 	const failed = "stale mark not cleared"
 	active := r.Status.State == lifecycle.Active
-	reason := "untracked — DNS records restored"
+	zones := s.transitionZones(ctx, r.Host.ID)
+	reason, title := "untracked", r.Host.Name+" is active again"
 	if active {
-		reason = "seen again — DNS records restored"
+		reason = "seen again"
+	}
+	if len(zones) > 0 {
+		reason += " — DNS records are being restored"
+		title += ": its DNS records are being restored"
 	}
 	h, err := s.hostHistory(r.Host, reason)
 	if err != nil {
@@ -235,21 +247,35 @@ func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
 	}
 	t := store.HostTransition{HostID: r.Host.ID, History: []store.HistoryEntry{h}}
 	if active {
-		t.Notification = new(s.newNotification("host-active-again", "info", r.Host.Name+" is active again: DNS records restored",
+		t.Notification = new(s.newNotification("host-active-again", "info", title,
 			r.Host.ID, map[string]any{"host_id": r.Host.ID, "host": r.Host.Name}))
 	}
-	return s.applyTransition(ctx, t, failed)
+	return s.applyTransition(ctx, t, zones, store.DNSRecordsState{Action: recordsRestore, Host: r.Host.Name}, failed)
 }
 
-// applyTransition adds the host's DNS sweeps to t and saves it whole; only
-// then is the notification published and the DNS worker woken.
-func (s *Server) applyTransition(ctx context.Context, t store.HostTransition, failed string) bool {
-	if s.dns != nil {
-		for _, z := range s.hostZones(ctx, t.HostID) {
-			t.DNSJobs = append(t.DNSJobs, store.DNSJob{Kind: dnsrec.JobSweep, Target: z, Actor: "mooring", NotBefore: s.clock()})
-		}
+// transitionZones lists the zones a transition of the host must sweep; none
+// without DNS.
+func (s *Server) transitionZones(ctx context.Context, id string) []string {
+	if s.dns == nil {
+		return nil
 	}
-	n, err := s.store.HostTransitionApply(ctx, t)
+	return s.hostZones(ctx, id)
+}
+
+// applyTransition adds the sweeps of zones to t and saves it whole, with jobs
+// as an operation that is followed to the end of its DNS work. Only then is
+// the notification published and the DNS worker woken.
+func (s *Server) applyTransition(ctx context.Context, t store.HostTransition, zones []string, records store.DNSRecordsState, failed string) bool {
+	for _, z := range zones {
+		t.DNSJobs = append(t.DNSJobs, store.DNSJob{Kind: dnsrec.JobSweep, Target: z, Actor: "mooring", NotBefore: s.clock()})
+	}
+	var n *store.Notification
+	var err error
+	if s.dnsOps.transitions != nil && len(t.DNSJobs) > 0 {
+		n, err = s.followTransition(t, records)
+	} else {
+		n, err = s.store.HostTransitionApply(ctx, t)
+	}
 	if err != nil {
 		s.log.Error(failed, "err_type", errType(err))
 		return false
@@ -260,6 +286,8 @@ func (s *Server) applyTransition(ctx context.Context, t store.HostTransition, fa
 	if len(t.DNSJobs) > 0 {
 		s.dns.Wake()
 	}
+	// The transition cancelled a running operation of the host: its waiter must notice.
+	s.DNSJobEnded()
 	return true
 }
 

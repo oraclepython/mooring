@@ -479,7 +479,16 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err := recoverInterrupted(ctx, cfg, st, log); err != nil {
 		return err
 	}
+	// Recovered dns operations call handler, which is set before follow is closed.
+	var handler *api.Server
+	follow := make(chan struct{})
 	ops, err := durable.Start(ctx, durable.Config{DB: st.DB(), Log: log,
+		Follow: durable.Follow{Ready: follow,
+			Wait: func(c context.Context, id string) error { return handler.DNSRecordsWait(c, id) },
+			Close: func(c context.Context, tx store.SQLTx, id string) error {
+				return handler.DNSRecordsClose(c, tx, id)
+			},
+			Closed: func(id string) { handler.DNSRecordsClosed(id) }},
 		Abandoned: func(c context.Context, tx store.SQLTx, id string) error {
 			return st.CancelOperationIn(c, tx, store.Operation{ID: id, Kind: store.OperationBatch, CreatedAt: time.Now()})
 		}})
@@ -493,6 +502,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			log.Warn("durable operations did not stop cleanly", "err", err)
 		}
 	}()
+	open, err := st.OperationsRunning(ctx, store.OperationDNSRecords)
+	if err != nil {
+		return err
+	}
+	if len(open) > 0 {
+		log.Info("dns operations still open", "count", len(open))
+	}
 	var helper deploy.Helper // nil without a socket: deployments answer 503
 	if cfg.LiveFile != "" && cfg.HelperSocket == "" {
 		log.Warn("no helper socket configured (MOORING_HELPER_SOCKET): deployments, restores and validate answer 503 helper_unavailable",
@@ -504,7 +520,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	pipe := &draft.Pipeline{Store: st, Profile: cfg.Profile, Log: log}
 	hub := events.NewHub()
-	handler := api.NewServer(cfg, st, pipe, log)
+	handler = api.NewServer(cfg, st, pipe, log)
 	handler.SetHub(hub)
 	handler.SetOperations(durable.Operations{Runner: ops, Store: st})
 	handler.RegisterRead()
@@ -557,6 +573,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		Exclude:  handler.StaleHosts,
 		GateOpen: func() bool { return gate != nil && gate.State().Open }}
 	handler.SetDNS(runner)
+	handler.SetTransitions(ops, st)
+	runner.Ended = handler.DNSJobEnded
+	close(follow) // before the DNS worker and the engine run
 	engine := handler.NewLifecycleEngine()
 	handler.SetLifecycleKick(engine.Kick)
 	var sub *dhcpsub.Subscriber

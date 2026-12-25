@@ -59,6 +59,8 @@ type Runner struct {
 	Settings func(ctx context.Context) (store.LifecycleSettings, error)
 	// Exclude returns the ids of hosts whose records are not desired (stale hosts); nil: none.
 	Exclude func(ctx context.Context) (map[string]bool, error)
+	// Ended is called after a job's row was deleted; nil: nothing; it must not block.
+	Ended func()
 
 	once   sync.Once
 	wakeCh chan struct{}
@@ -277,6 +279,8 @@ func (r *Runner) execute(ctx context.Context, job store.DNSJob) bool {
 		if e := r.Store.DNSJobDone(bctx, job.ID, job.Rev); e != nil {
 			marked = false
 			r.log().Error("dns job done not stored", "job", job.ID, "error", e.Error())
+		} else if r.Ended != nil {
+			r.Ended()
 		}
 	} else {
 		backoff := time.Duration(1<<min(job.Attempts, 6)) * time.Minute

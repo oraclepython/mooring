@@ -155,7 +155,20 @@ func fromOperation(r *ent.Operation) Operation {
 
 // OperationGet implements Store.
 func (s *SQLite) OperationGet(ctx context.Context, id string) (Operation, error) {
-	r, err := s.client.Operation.Get(ctx, id)
+	return getOperation(ctx, s.client.Operation, id)
+}
+
+// OperationGetIn is OperationGet in the caller's transaction.
+func (s *SQLite) OperationGetIn(ctx context.Context, tx SQLTx, id string) (Operation, error) {
+	etx, err := joinTx(ctx, tx)
+	if err != nil {
+		return Operation{}, err
+	}
+	return getOperation(ctx, etx.Operation, id)
+}
+
+func getOperation(ctx context.Context, c *ent.OperationClient, id string) (Operation, error) {
+	r, err := c.Get(ctx, id)
 	if ent.IsNotFound(err) {
 		return Operation{}, ErrNotFound
 	}
