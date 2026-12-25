@@ -10,6 +10,7 @@ import { readQuery, writeQuery, type ListQuery } from './listquery';
 import { mooring } from './stores/mooring';
 
 export type PageAnswer<T> = { rows: T[]; total: number; problem: Problem | null };
+type Address = Parameters<typeof readQuery>[0];
 
 /** pagedList is called while a component is set up. What load reads before its first await makes the list load again. */
 export function pagedList<T>(o: {
@@ -85,13 +86,27 @@ export function pagedList<T>(o: {
 		})();
 	});
 
-	function go(filters: Record<string, string>, offset: number, limit: number, replace = false) {
+	/** the query string go writes for this window, the other parameters taken from url */
+	function write(url: Address, filters: Record<string, string>, offset: number, limit: number) {
 		const kept: Record<string, string> = {};
 		for (const k of o.keep ?? []) {
-			const v = at.url.searchParams.get(k);
+			const v = url.searchParams.get(k);
 			if (v) kept[k] = v;
 		}
-		void goto(at.url.pathname + writeQuery({ ...kept, ...filters }, offset, limit, pageSize), { reset: false, ...(replace && { replaceState: true }) });
+		return writeQuery({ ...kept, ...filters }, offset, limit, pageSize);
+	}
+
+	/** what write gives for an address read back, so two ways of writing one query compare equal */
+	function same(url: Address) {
+		const q = readQuery(url, o.names(), pageSize);
+		return write(url, q.filters, q.offset, q.limit);
+	}
+
+	function go(filters: Record<string, string>, offset: number, limit: number, replace = false) {
+		const to = at.url.pathname + write(at.url, filters, offset, limit);
+		// Apply with nothing changed reads the list again, without a second history entry for one address
+		if (same(new URL(to, at.url.href)) === same(at.url)) return reload();
+		void goto(to, { reset: false, ...(replace && { replaceState: true }) });
 	}
 
 	const reload = () => untrack(() => void again++);
@@ -138,7 +153,7 @@ export function pagedList<T>(o: {
 				void ask({ filters: query.filters, offset: 0, limit: 1 }).then((a) => {
 					if (mine !== seq || count !== counts) return;
 					if (a.problem) problem = a.problem;
-					else fresh = Math.max(0, a.total - total);
+					else fresh = Math.max(fresh, a.total - total); // never lower: at the cap, rows already counted add nothing to the total
 				});
 			})
 	};

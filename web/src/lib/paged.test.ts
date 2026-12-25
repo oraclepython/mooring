@@ -185,7 +185,32 @@ it('resync on page 1 reads it again; on a later page it only counts', async () =
 	total = 20;
 	list.resync();
 	await settle();
-	expect(list.fresh).toBe(0);
+	expect(list.fresh).toBe(4); // never lower
+});
+
+it('a recount never lowers "N new": the total stands at its cap while rows arrive', async () => {
+	pg.url = new URL('http://x/list?offset=25');
+	const list = mount({ load: async () => answer([1], 1000), live: { ...live, max: 1000 } });
+	await settle();
+	list.arrived(row(2));
+	list.arrived(row(3));
+	list.arrived(row(4));
+	list.resync();
+	await settle();
+	expect(list.fresh).toBe(3);
+});
+
+it('Apply with the filters already shown reads the list again, the address unchanged', async () => {
+	// not written as writeQuery would: order, offset=0, the default limit and an unknown parameter
+	pg.url = new URL('http://x/list?limit=25&offset=0&q=pc&junk=1&from=offset%3D25');
+	const asked: ListQuery[] = [];
+	const list = mount({ load: async (q) => (asked.push(q), answer([asked.length])), keep: ['from'] });
+	await settle();
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+	await settle();
+	expect(goto).not.toHaveBeenCalled();
+	expect(asked).toHaveLength(2);
+	expect(ids(list)).toEqual(['r2']);
 });
 
 it('a count that answers after another page was read is dropped', async () => {
