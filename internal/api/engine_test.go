@@ -186,7 +186,9 @@ func TestEngineProblems(t *testing.T) {
 		{name: "no workflow, just started", up: under, ops: []op{running(long)}},
 		{name: "no workflow, started", up: over, ops: []op{running(long)}, want: []string{"no_workflow a"}, since: long},
 
-		{name: "needs attention", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}, open: []durable.OpenWorkflow{wf("a", long, suspended)}, ends: true},
+		{name: "needs attention", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}, open: []durable.OpenWorkflow{wf("a", long)}, ends: true},
+		{name: "needs attention, suspended", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}, open: []durable.OpenWorkflow{wf("a", long, suspended)},
+			want: []string{"suspended a a"}, since: long},
 		{name: "needs attention, nothing open", ops: []op{{"a", store.OperationNeedsAttention, long, 0}}},
 		{name: "taken up again", ops: []op{running(long)}, open: []durable.OpenWorkflow{wf("a.2", long)}},
 	} {
@@ -302,6 +304,8 @@ func TestEngineEmptyLists(t *testing.T) {
 func TestEngineSecondLook(t *testing.T) {
 	f := newLeftFx(t)
 	a, b := f.workflow("a", time.Hour), f.workflow("b", time.Hour)
+	stuck := a
+	stuck.Status = "SUSPENDED"
 	for _, c := range []struct {
 		name    string
 		answers [][]durable.OpenWorkflow
@@ -311,6 +315,7 @@ func TestEngineSecondLook(t *testing.T) {
 	}{
 		{"gone at once", [][]durable.OpenWorkflow{{a}, {}}, []string{}, 2, 0},
 		{"only in the second", [][]durable.OpenWorkflow{{a}, {a, b}}, []string{"operation_gone a a"}, 2, 2},
+		{"another problem", [][]durable.OpenWorkflow{{a}, {stuck}}, []string{}, 2, 1},
 		{"another one", [][]durable.OpenWorkflow{{a}, {b}}, []string{}, 2, 1},
 		{"clean", [][]durable.OpenWorkflow{{}, {a}}, []string{}, 1, 0},
 	} {
@@ -367,6 +372,22 @@ func TestEngineUnavailable(t *testing.T) {
 	}
 	if _, ok, err := f.st.NotificationLatest(context.Background(), "engine-leftovers"); ok || err != nil {
 		t.Errorf("notification %v %v", ok, err)
+	}
+}
+
+// noGet is a store that cannot read one operation.
+type noGet struct{ store.Store }
+
+func (noGet) OperationGet(context.Context, string) (store.Operation, error) {
+	return store.Operation{}, errors.New("s3cret")
+}
+
+func TestEngineStoreFails(t *testing.T) {
+	f := newLeftFx(t)
+	f.srv.store = noGet{f.srv.store}
+	f.srv.SetEngine(&fakeLister{answers: [][]durable.OpenWorkflow{{f.workflow("a", time.Hour)}}})
+	if w := f.get(t); w.Code != 500 || strings.Contains(w.Body.String(), "s3cret") {
+		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -438,6 +459,10 @@ func TestCheckEngine(t *testing.T) {
 	}
 	check(many...)
 	n, _ := latest()
+	check(append(many, f.workflow("w99", time.Hour))...) // the first 20 are the same
+	if more, _ := latest(); more.ID == n.ID {
+		t.Error("not raised for one more")
+	}
 	var d struct {
 		Problems []map[string]string `json:"problems"`
 		Total    int                 `json:"total"`

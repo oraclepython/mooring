@@ -165,9 +165,6 @@ func (s *Server) engineLook(ctx context.Context) ([]engineWorkflow, []engineProb
 		// The end of an operation is told just before DBOS marks the
 		// workflow's: until it is overdue, such a workflow is not open work.
 		ending := known && op.Status != store.OperationRunning
-		if known && op.Status == store.OperationNeedsAttention {
-			continue
-		}
 		code, since := "", item.Started
 		switch {
 		case w.OtherVersion:
@@ -182,7 +179,7 @@ func (s *Server) engineLook(ctx context.Context) ([]engineWorkflow, []engineProb
 			if overdue(since) {
 				code = problemGone
 			}
-		case op.Status != store.OperationRunning:
+		case op.Status != store.OperationRunning && op.Status != store.OperationNeedsAttention:
 			if op.FinishedAt != nil {
 				since = op.FinishedAt.UTC()
 			}

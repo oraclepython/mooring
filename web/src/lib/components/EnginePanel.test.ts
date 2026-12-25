@@ -131,7 +131,7 @@ it.each([
 	expect(screen.getByRole('alert')).toHaveClass('warn');
 });
 
-it('reads again when the counter moves, once for a burst during a read, and drops the older answer', async () => {
+it('reads again when the counter moves, once for a burst during a read, whose answer shows until then', async () => {
 	const calls = serve();
 	const { container, rerender } = render(EnginePanel, { changes: 0 });
 	for (const changes of [1, 2, 3]) await rerender({ changes });
@@ -140,7 +140,7 @@ it('reads again when the counter moves, once for a burst during a read, and drop
 	calls[0].reply(Response.json(state({ open: [work('pending')] })));
 	await waitFor(() => expect(calls).toHaveLength(2));
 	await settle();
-	expect(text(container)).toBe(''); // superseded before it arrived
+	expect(text(container)).toContain('Background work: 1 open'); // events without end must not keep the panel empty
 	calls[1].reply(Response.json(state()));
 	await screen.findByText(line('nothing open, nothing left over'));
 	await settle();

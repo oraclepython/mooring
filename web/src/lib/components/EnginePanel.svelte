@@ -14,8 +14,8 @@
 	let status = $state<components['schemas']['EngineStatus'] | null>(null);
 	let failed = $state(false);
 
-	// One read at a time. A change during a read makes its answer old: it is
-	// dropped and one more read follows, however many changes there were.
+	// One read at a time. After changes during a read one more follows, however
+	// many there were; the answer shows until then.
 	let reading = false;
 	let again = false;
 	let gone = false;
@@ -32,7 +32,7 @@
 				.GET('/v1/engine')
 				.then(({ data }) => data ?? null)
 				.catch(() => null);
-			if (!again && !gone) {
+			if (!gone) {
 				status = a;
 				failed = !a;
 			}
