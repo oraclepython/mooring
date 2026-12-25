@@ -34,7 +34,7 @@ const namedLeft = 3
 
 // Transitions saves a host transition and follows its DNS jobs to their end.
 type Transitions interface {
-	Begin(id string, save durable.Save) error
+	Begin(kind, id string, save durable.Save) error
 }
 
 // dnsOperations is the Server's part in the dns-records operations.
@@ -91,7 +91,7 @@ func (s *Server) followTransition(t store.HostTransition, records store.DNSRecor
 	}
 	op := store.Operation{ID: uuid.NewV7().String(), Subject: t.HostID, CreatedAt: s.clock().UTC(), Result: result}
 	var n *store.Notification
-	err = s.dnsOps.transitions.Begin(op.ID, func(ctx context.Context, tx store.SQLTx) (err error) {
+	err = s.dnsOps.transitions.Begin(durable.KindHostDNS, op.ID, func(ctx context.Context, tx store.SQLTx) (err error) {
 		n, err = s.dnsOps.store.HostTransitionIn(ctx, tx, t, op)
 		return err
 	})

@@ -25,14 +25,14 @@ func TestServeEndsDNSOperation(t *testing.T) {
 	close(never)
 	ops, err := durable.Start(t.Context(), durable.Config{DB: st.DB(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Abandoned: func(context.Context, store.SQLTx, string) error { return nil },
-		Follow: durable.Follow{Ready: never,
+		Follow: map[string]durable.Follow{durable.KindHostDNS: {Ready: never,
 			Wait:  func(ctx context.Context, _ string) error { <-ctx.Done(); return ctx.Err() },
-			Close: func(context.Context, store.SQLTx, string) error { return nil }}})
+			Close: func(context.Context, store.SQLTx, string) error { return nil }}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	const id = "0199d000-0000-7000-8000-000000000001"
-	err = ops.Begin(id, func(ctx context.Context, tx store.SQLTx) error {
+	err = ops.Begin(durable.KindHostDNS, id, func(ctx context.Context, tx store.SQLTx) error {
 		_, err := st.HostTransitionIn(ctx, tx, store.HostTransition{HostID: "host=gone", Since: time.Now(), StaleAt: new(time.Now())},
 			store.Operation{ID: id, Subject: "host=gone", CreatedAt: time.Now(),
 				Result: []byte(`{"action":"remove","host":"gone","jobs":null}`)})

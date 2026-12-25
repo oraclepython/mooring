@@ -195,7 +195,7 @@ func TestDNSRecordsCloseOnFileStore(t *testing.T) {
 	srv.SetTransitions(sqlTransitions{st}, st)
 	h1 := resv(t, m, "h1").ID
 	const id = "0199d000-0000-7000-8000-000000000001"
-	if err := (sqlTransitions{st}).Begin(id, func(ctx context.Context, tx store.SQLTx) error {
+	if err := (sqlTransitions{st}).Begin("", id, func(ctx context.Context, tx store.SQLTx) error {
 		_, err := st.HostTransitionIn(ctx, tx, store.HostTransition{HostID: h1, Since: time.Now(), StaleAt: new(time.Now())},
 			store.Operation{ID: id, Subject: h1, CreatedAt: time.Now(), Result: []byte(`{"action":"restore","host":"h1","jobs":null}`)})
 		return err
