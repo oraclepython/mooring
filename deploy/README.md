@@ -580,7 +580,7 @@ are 30 days, keep 10 and 6 months.
   removes them too, the current one included.
 
 The clean-up runs at Mooring's start, every `audit_prune_hours`, after a
-deployment or restore, after these three settings are saved, and on
+deployment or restore, and on
 **Operations > Deployments > Clean up now**. It never runs during a deployment,
 restore or restart, and removes nothing while the clock is behind a recorded
 deployment. That skip is notified once a day.
@@ -594,7 +594,8 @@ an answer is never removed. A deployment it cannot remove stays, is logged
 again at the next run.
 
 `GET /v1/deployments/retention` says how many deployments **Clean up now** would
-remove; with `?automatic=true`, how many Mooring would by itself. Saving rules that remove some asks first, with that count.
+remove; with `?automatic=true`, how many Mooring would by itself. Saving the rules removes nothing; when some
+deployments are due under them, it asks first, with that count.
 
 ## 8b. Drift and reconcile (each reconcile needs Dan's go)
 

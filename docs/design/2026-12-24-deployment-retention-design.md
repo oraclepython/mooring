@@ -29,7 +29,7 @@ copy, or a file Mooring did not make.
 | Hard limit | older than **6 months** is removed | **none** |
 
 - The three numbers are settings in Settings › Mooring, with these values as
-  defaults. Saving shows first how many deployments would go now.
+  defaults. Saving shows first how many deployments are due under them.
 - Claude's call: the 10 counts deployments that were applied, because only
   those can be restored. Failed ones go at 30 days.
 - The hard limit has no exception for the current deployment. Its record and
@@ -46,8 +46,8 @@ copy, or a file Mooring did not make.
   loop that already prunes the audit log. No cron job, no new service.
   - On a schedule: when the API starts, then every `audit_prune_hours`
     (24 by default). Age passes without any event, so a timer is needed.
-  - On demand: right after a deployment or restore ends, and right after the
-    retention settings are saved.
+  - On demand: right after a deployment or restore ends. Saving the retention
+    settings removes nothing (Dan, 2026-12-25, #277; it did until then).
   - By hand (Dan, 2026-12-24): a **Clean up now** button on the Deployments
     page. It runs the same clean-up with the saved rules and takes no limits
     of its own, so it can never remove more than the schedule would. It first

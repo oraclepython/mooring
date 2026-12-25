@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/deploy"
@@ -19,7 +18,8 @@ import (
 
 // The retention of deployments (leg 27): the expired rows and their backups
 // go, under the policy of the Mooring settings. RunAudit's loop runs the
-// clean-up; POST /v1/deployments/cleanup runs it on demand.
+// clean-up; POST /v1/deployments/cleanup runs it on demand. Saving the rules
+// runs none (#277).
 
 const (
 	cleanupNoParams = "the clean-up takes no parameters; it uses the saved rules"
@@ -172,17 +172,6 @@ func (s *Server) retentionAfter(reason string) {
 	if reason != draft.KindExclusive || s.retentionPending.Load() {
 		s.retentionSignal()
 	}
-}
-
-// retentionOnSettings signals a pass when one of the three rules changes.
-func (s *Server) retentionOnSettings() {
-	var last atomic.Value
-	last.Store(retentionPolicy(s.Mooring(), true))
-	s.OnMooringSettings(func(v store.MooringSettings) {
-		if p := retentionPolicy(v, true); last.Swap(p) != p {
-			s.retentionSignal()
-		}
-	})
 }
 
 // retentionWork reports whether a pass has anything to do, or cannot tell for a

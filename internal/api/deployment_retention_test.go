@@ -334,8 +334,7 @@ func (d *depFixture) goes(t *testing.T, what string, trigger func()) {
 }
 
 func TestRetentionTriggers(t *testing.T) {
-	f := moptFx(t)
-	d := f.depFixture
+	d := newDepFixture(t)
 	d.started(t)
 	d.goes(t, "the pass after a deployment", func() {
 		if w := d.deploy(d.tag); w.Code != 201 {
@@ -350,21 +349,26 @@ func TestRetentionTriggers(t *testing.T) {
 			t.Fatalf("restore: %d %s", w.Code, w.Body.String())
 		}
 	})
-	for i, patch := range []string{`{"deployment_days":31}`, `{"deployment_keep":11}`, `{"deployment_max_months":7}`} {
-		d.goes(t, "the pass after "+patch, func() {
-			if c, b, _ := f.patchMooring(`"`+string(rune('0'+i))+`"`, patch); c != 200 {
-				t.Fatalf("%d %s", c, b)
-			}
-		})
-	}
+}
+
+// Saving the rules only stores them: what they expire goes at the next
+// automatic clean-up, or with Clean up now.
+func TestRetentionSettingsDoNotClean(t *testing.T) {
+	f := moptFx(t)
+	d := f.depFixture
+	d.started(t)
 	row := d.oldRow(t, 40*retDay, store.DeploymentFailed)
-	if c, b, _ := f.patchMooring(`"3"`, `{"page_size":50}`); c != 200 {
-		t.Fatalf("%d %s", c, b)
+	for i, patch := range []string{`{"deployment_days":31}`, `{"deployment_keep":11}`, `{"deployment_max_months":7}`} {
+		if c, b, _ := f.patchMooring(`"`+string(rune('0'+i))+`"`, patch); c != 200 {
+			t.Fatalf("%s: %d %s", patch, c, b)
+		}
 	}
 	time.Sleep(200 * time.Millisecond)
 	if !d.hasRow(row.ID) {
-		t.Error("an unrelated setting ran the clean-up")
+		t.Fatal("saving the rules ran the clean-up")
 	}
+	d.srv.retentionSignal()
+	retWait(t, "the next pass", func() bool { return !d.hasRow(row.ID) && !d.srv.pipeline.Deploying() })
 }
 
 func TestRetentionTick(t *testing.T) {
@@ -413,8 +417,7 @@ func TestRetentionNothingDueTakesNoHold(t *testing.T) {
 }
 
 func TestRetentionSkippedByDeployment(t *testing.T) {
-	f := moptFx(t)
-	d := f.depFixture
+	d := newDepFixture(t)
 	d.started(t)
 	started, release := make(chan struct{}, 1), make(chan struct{})
 	d.h.Started, d.h.Release = started, release
@@ -422,9 +425,7 @@ func TestRetentionSkippedByDeployment(t *testing.T) {
 	go func() { done <- d.deploy(d.tag) }()
 	<-started
 	row := d.oldRow(t, 40*retDay, store.DeploymentFailed)
-	if c, b, _ := f.patchMooring(`"0"`, `{"deployment_days":31}`); c != 200 {
-		t.Fatalf("%d %s", c, b)
-	}
+	d.srv.retentionSignal()
 	time.Sleep(100 * time.Millisecond)
 	if !d.hasRow(row.ID) {
 		t.Error("cleaned during a deployment")
@@ -437,8 +438,7 @@ func TestRetentionSkippedByDeployment(t *testing.T) {
 }
 
 func TestRetentionSkippedByExclusive(t *testing.T) {
-	f := moptFx(t)
-	d := f.depFixture
+	d := newDepFixture(t)
 	d.srv.RegisterPreserved()
 	d.started(t)
 	held := heldSnapshot{d.srv.store, make(chan struct{}, 1), make(chan struct{}), new(atomic.Bool)}
@@ -447,9 +447,7 @@ func TestRetentionSkippedByExclusive(t *testing.T) {
 	go func() { done <- d.keep("first") }()
 	<-held.started
 	row := d.oldRow(t, 40*retDay, store.DeploymentFailed)
-	if c, b, _ := f.patchMooring(`"0"`, `{"deployment_days":31}`); c != 200 {
-		t.Fatalf("%d %s", c, b)
-	}
+	d.srv.retentionSignal()
 	time.Sleep(100 * time.Millisecond)
 	if !d.hasRow(row.ID) {
 		t.Error("cleaned while a copy was being made")

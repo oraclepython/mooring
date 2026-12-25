@@ -188,7 +188,7 @@ it('the three deployment fields follow the audit log days', async () => {
 it('rules that remove deployments ask with the count before saving', async () => {
 	previewAnswer = removing(4);
 	await saveRetention(days, '30');
-	expect(await screen.findByText('These rules remove 4 deployments now, with their backup files. This cannot be undone. Preserved copies stay.')).toBeTruthy();
+	expect(await screen.findByText('Under these rules 4 deployments are due for removal, with their backup files. Saving removes nothing: they go at the next automatic clean-up, which also follows every deployment or restore, or sooner with Clean up now. Preserved copies stay.')).toBeTruthy();
 	expect(patches()).toEqual([]);
 	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
 	await waitFor(() => expect(patches().length).toBe(1));
@@ -199,7 +199,7 @@ it('rules that remove deployments ask with the count before saving', async () =>
 it('one deployment is asked about in the singular', async () => {
 	previewAnswer = removing(1);
 	await saveRetention(days, '30');
-	expect(await screen.findByText('These rules remove 1 deployment now, with its backup files. This cannot be undone. Preserved copies stay.')).toBeTruthy();
+	expect(await screen.findByText('Under these rules 1 deployment is due for removal, with its backup files. Saving removes nothing: it goes at the next automatic clean-up, which also follows every deployment or restore, or sooner with Clean up now. Preserved copies stay.')).toBeTruthy();
 });
 
 it('Cancel on the count saves nothing', async () => {
@@ -259,7 +259,7 @@ it('a save without the question also sends the ETag of the preview', async () =>
 	expect(patches()[0].ifMatch).toBe('"v3"');
 });
 
-const uncounted = "What these rules remove cannot be counted now: a deployment is recorded later than the server's clock. They apply once the clock has passed it. This cannot be undone. Preserved copies stay.";
+const uncounted = "What these rules remove cannot be counted now: a deployment is recorded later than the server's clock. Saving removes nothing; they apply once the clock has passed it. Preserved copies stay.";
 const behind = () => Response.json({ would_remove: 0, days: 30, keep: 10, max_months: 12, clock_behind: true });
 
 it('with the clock behind, saving asks without a count', async () => {
