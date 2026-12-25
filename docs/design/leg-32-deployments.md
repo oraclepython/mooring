@@ -50,3 +50,4 @@ Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, approved by D
 21. A deployment without the first mark never touched the live file: it is `failed` without looking further, whatever the file is now.
 22. The answers need no workflow of their own. A stop during one leaves the question open, and the next look decides by the same table.
 23. The restart button stays usable while the question is open: it is one way to answer it. A deployment whose put-back failed while Mooring was running ends as `restore_failed`, as today, and blocks nothing.
+24. (During the build, 2026-12-25.) An open deployment that newer work has overtaken, seen by the draft's base having moved, closes by itself as `cancelled`, without a look, a question or a notification; so does one whose row is gone or whose state cannot be read. It happens after a rollback to an older version that then deployed or adopted. Putting its old file back would undo the newer deployment.
