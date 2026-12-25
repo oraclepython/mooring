@@ -43,7 +43,8 @@ export const AREAS: Area[] = [
 			{ label: 'Deploy', href: '/operations/deploy' },
 			{ label: 'Deployments', href: '/operations/deployments' },
 			{ label: 'Revisions', href: '/operations/revisions' },
-			{ label: 'Drift', href: '/operations/drift' }
+			{ label: 'Drift', href: '/operations/drift' },
+			{ label: 'Activity', href: '/operations/activity' }
 		],
 		extra: ['/operations/draft']
 	},

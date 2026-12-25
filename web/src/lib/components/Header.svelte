@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import { logout } from '../stores/session';
 	import { resetNotifications, startNotifications, unread } from '../stores/notifications';
+	import { startChangeSets } from '../stores/changesets';
 	import { instance, loadInstance } from '../stores/instance';
 
 	let logoutFailed = $state(false);
@@ -16,7 +17,8 @@
 
 	onMount(() => {
 		void loadInstance();
-		return startNotifications();
+		const stops = [startNotifications(), startChangeSets()];
+		return () => stops.forEach((stop) => stop());
 	});
 
 	async function doLogout() {
