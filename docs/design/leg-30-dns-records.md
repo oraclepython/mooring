@@ -1,6 +1,6 @@
 # Leg 30: DNS records of stale hosts on DBOS — notes
 
-Status: [plan](../plans/leg-30-dns-records.md) approved in advance by Dan, 2026-12-25 ("Autoapprove plans, open prs, merge and deploy"), in progress. Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md) §4.1, slice C.
+Status: [plan](../plans/leg-30-dns-records.md) approved in advance by Dan, 2026-12-25 ("Autoapprove plans, open prs, merge and deploy"); done, on ns10 since 2026-12-25 (bf7edd8). Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md) §4.1, slice C.
 
 **Goal:** when a host goes stale or is seen again, Mooring follows its DNS records to the end, also across a restart, and says what really happened.
 **Not in this leg:** automatic deletion (stays off), deployments on DBOS (slice D), change sets (slice E, leg 31).
@@ -23,3 +23,13 @@ Status: [plan](../plans/leg-30-dns-records.md) approved in advance by Dan, 2026-
 8. The DNS job queue itself stays as it is, and so do the sweeps after a deployment: a start queues a full sweep, which heals a lost one.
 9. A `running` operation is never pruned. DBOS's limit of recovery attempts is lifted for this workflow: a long DNS outage with many restarts must not end it in silence.
 10. `workflowVersion` stays "1": the steps of the existing workflow do not change.
+
+## 3. Results (2026-12-25)
+
+- Built: store and migration 0024 (517ba6a), followed operations on DBOS (ece9717, c4d22b8), the lifecycle engine and the outcome (6b5d338, 6c2bd4b). PR #262; the fix of issue #261 is PR #263.
+- The review found one important defect, a false "DNS records restored" when a deployment removed the host meanwhile, and three minor ones. All are fixed.
+- Inside a database transaction the pipeline's lock is never taken: draft writes hold it while they wait for the database's write lock. The applied model is read straight from the store there.
+- When DBOS cannot record the end of the waiting, the operation is closed all the same, and its step number stays the same in a replay.
+- Checks: 954 API tests, 45 of 45 end-to-end tests, the upgrade of a copy from 649d75a.
+- ns10: about 6 s down, no row lost, dhcpd not restarted. No host has changed state on ns10 since, so the first real outcome entry is still to be seen.
+- Left over: [B-206](../01.legs-backlog/B-206-leg-30-review-minors.md).
