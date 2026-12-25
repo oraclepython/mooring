@@ -131,7 +131,9 @@ func TestCommitOperation(t *testing.T) {
 		t.Errorf("operations, revisions, changes = %v", got)
 	}
 	got, err := s.OperationByKey(ctx, "k1", at)
-	if err != nil || !reflect.DeepEqual(got, op("o1", "k1", at)) {
+	want := op("o1", "k1", at)
+	want.FinishedAt = new(at)
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("operation = %+v, %v", got, err)
 	}
 

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/store/ent"
@@ -17,39 +18,56 @@ type HostTransition struct {
 	DNSJobs      []DNSJob      // enqueued like DNSJobEnqueue (merged by kind and target)
 }
 
-// HostTransitionApply stores t in one transaction, all or nothing.
+// HostTransitionApply stores t in one transaction, all or nothing. It cancels
+// a running dns-records operation of the host.
 func (s *SQLite) HostTransitionApply(ctx context.Context, t HostTransition) (*Notification, error) {
 	var out *Notification
-	err := s.tx(ctx, func(tx *ent.Tx) error {
-		if t.StaleAt != nil {
-			if _, err := hostEnsureTx(ctx, tx, t.HostID, t.Since); err != nil {
-				return err
-			}
-		}
-		if err := hostMarkTx(ctx, tx, t.HostID, t.StaleAt); err != nil {
+	err := s.tx(ctx, func(tx *ent.Tx) (err error) {
+		if err := cancelRunningTx(ctx, tx, t.HostID, time.Now()); err != nil {
 			return err
 		}
-		if err := recordHistoryTx(ctx, tx, t.History); err != nil {
-			return err
-		}
-		if t.Notification != nil {
-			n, err := notificationAddTx(ctx, tx, *t.Notification)
-			if err != nil {
-				return err
-			}
-			out = new(n)
-		}
-		for _, j := range t.DNSJobs {
-			if _, err := dnsJobEnqueueTx(ctx, tx, j); err != nil {
-				return err
-			}
-		}
-		return nil
+		out, _, err = hostTransitionTx(ctx, tx, t)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// hostTransitionTx stores t and returns its notification and the ids of the
+// DNS jobs it enqueued or merged into.
+func hostTransitionTx(ctx context.Context, tx *ent.Tx, t HostTransition) (*Notification, []string, error) {
+	if t.StaleAt != nil {
+		if _, err := hostEnsureTx(ctx, tx, t.HostID, t.Since); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := hostMarkTx(ctx, tx, t.HostID, t.StaleAt); err != nil {
+		return nil, nil, err
+	}
+	if err := recordHistoryTx(ctx, tx, t.History); err != nil {
+		return nil, nil, err
+	}
+	var out *Notification
+	if t.Notification != nil {
+		n, err := notificationAddTx(ctx, tx, *t.Notification)
+		if err != nil {
+			return nil, nil, err
+		}
+		out = new(n)
+	}
+	ids := []string{}
+	for _, j := range t.DNSJobs {
+		stored, err := dnsJobEnqueueTx(ctx, tx, j)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !slices.Contains(ids, stored.ID) {
+			ids = append(ids, stored.ID)
+		}
+	}
+	return out, ids, nil
 }
 
 // LifecycleStagedFinish deletes the staged row and adds n in one transaction.

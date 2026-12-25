@@ -17075,6 +17075,8 @@ type OperationMutation struct {
 	result        *jsontext.Value
 	appendresult  jsontext.Value
 	created_at    *time.Time
+	subject       *string
+	finished_at   *time.Time
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*Operation, error)
@@ -17479,6 +17481,91 @@ func (m *OperationMutation) ResetCreatedAt() {
 	m.created_at = nil
 }
 
+// SetSubject sets the "subject" field.
+func (m *OperationMutation) SetSubject(s string) {
+	m.subject = &s
+}
+
+// Subject returns the value of the "subject" field in the mutation.
+func (m *OperationMutation) Subject() (r string, exists bool) {
+	v := m.subject
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubject returns the old "subject" field's value of the Operation entity.
+// If the Operation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OperationMutation) OldSubject(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubject is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubject requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubject: %w", err)
+	}
+	return oldValue.Subject, nil
+}
+
+// ResetSubject resets all changes to the "subject" field.
+func (m *OperationMutation) ResetSubject() {
+	m.subject = nil
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (m *OperationMutation) SetFinishedAt(t time.Time) {
+	m.finished_at = &t
+}
+
+// FinishedAt returns the value of the "finished_at" field in the mutation.
+func (m *OperationMutation) FinishedAt() (r time.Time, exists bool) {
+	v := m.finished_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFinishedAt returns the old "finished_at" field's value of the Operation entity.
+// If the Operation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OperationMutation) OldFinishedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFinishedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFinishedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFinishedAt: %w", err)
+	}
+	return oldValue.FinishedAt, nil
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (m *OperationMutation) ClearFinishedAt() {
+	m.finished_at = nil
+	m.clearedFields[operation.FieldFinishedAt] = struct{}{}
+}
+
+// FinishedAtCleared returns if the "finished_at" field was cleared in this mutation.
+func (m *OperationMutation) FinishedAtCleared() bool {
+	_, ok := m.clearedFields[operation.FieldFinishedAt]
+	return ok
+}
+
+// ResetFinishedAt resets all changes to the "finished_at" field.
+func (m *OperationMutation) ResetFinishedAt() {
+	m.finished_at = nil
+	delete(m.clearedFields, operation.FieldFinishedAt)
+}
+
 // Where appends a list predicates to the OperationMutation builder.
 func (m *OperationMutation) Where(ps ...predicate.Operation) {
 	m.predicates = append(m.predicates, ps...)
@@ -17513,7 +17600,7 @@ func (m *OperationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *OperationMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 9)
 	if m.kind != nil {
 		fields = append(fields, operation.FieldKind)
 	}
@@ -17534,6 +17621,12 @@ func (m *OperationMutation) Fields() []string {
 	}
 	if m.created_at != nil {
 		fields = append(fields, operation.FieldCreatedAt)
+	}
+	if m.subject != nil {
+		fields = append(fields, operation.FieldSubject)
+	}
+	if m.finished_at != nil {
+		fields = append(fields, operation.FieldFinishedAt)
 	}
 	return fields
 }
@@ -17557,6 +17650,10 @@ func (m *OperationMutation) Field(name string) (ent.Value, bool) {
 		return m.Result()
 	case operation.FieldCreatedAt:
 		return m.CreatedAt()
+	case operation.FieldSubject:
+		return m.Subject()
+	case operation.FieldFinishedAt:
+		return m.FinishedAt()
 	}
 	return nil, false
 }
@@ -17580,6 +17677,10 @@ func (m *OperationMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldResult(ctx)
 	case operation.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
+	case operation.FieldSubject:
+		return m.OldSubject(ctx)
+	case operation.FieldFinishedAt:
+		return m.OldFinishedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown Operation field %s", name)
 }
@@ -17638,6 +17739,20 @@ func (m *OperationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetCreatedAt(v)
 		return nil
+	case operation.FieldSubject:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubject(v)
+		return nil
+	case operation.FieldFinishedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFinishedAt(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Operation field %s", name)
 }
@@ -17674,6 +17789,9 @@ func (m *OperationMutation) ClearedFields() []string {
 	if m.FieldCleared(operation.FieldResult) {
 		fields = append(fields, operation.FieldResult)
 	}
+	if m.FieldCleared(operation.FieldFinishedAt) {
+		fields = append(fields, operation.FieldFinishedAt)
+	}
 	return fields
 }
 
@@ -17693,6 +17811,9 @@ func (m *OperationMutation) ClearField(name string) error {
 		return nil
 	case operation.FieldResult:
 		m.ClearResult()
+		return nil
+	case operation.FieldFinishedAt:
+		m.ClearFinishedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Operation nullable field %s", name)
@@ -17722,6 +17843,12 @@ func (m *OperationMutation) ResetField(name string) error {
 		return nil
 	case operation.FieldCreatedAt:
 		m.ResetCreatedAt()
+		return nil
+	case operation.FieldSubject:
+		m.ResetSubject()
+		return nil
+	case operation.FieldFinishedAt:
+		m.ResetFinishedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Operation field %s", name)
