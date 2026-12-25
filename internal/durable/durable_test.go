@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -59,6 +60,7 @@ func (a *abandoned) calls() []string {
 }
 
 type env struct {
+	dir string
 	st  *store.SQLite
 	r   *Runner
 	log *syncBuffer
@@ -92,7 +94,13 @@ func startOn(t *testing.T, st *store.SQLite) env {
 	return e
 }
 
-func start(t *testing.T) env { t.Helper(); return startOn(t, openDB(t, t.TempDir())) }
+func start(t *testing.T) env {
+	t.Helper()
+	dir := t.TempDir()
+	e := startOn(t, openDB(t, dir))
+	e.dir = dir
+	return e
+}
 
 func insert(id string) Save {
 	return func(ctx context.Context, tx store.SQLTx) error {
@@ -157,9 +165,7 @@ func TestDo(t *testing.T) {
 	if got := rows(t, e.st.DB()); !slices.Equal(got, []string{"op1"}) {
 		t.Errorf("rows %v", got)
 	}
-	if got := status(t, e.st.DB(), "op1"); got != "SUCCESS" {
-		t.Errorf("status %q", got)
-	}
+	until(t, "the workflow's end", func() bool { return status(t, e.st.DB(), "op1") == "SUCCESS" })
 }
 
 // dump returns every value of every table not in skip.
@@ -236,7 +242,7 @@ func TestDoError(t *testing.T) {
 
 func TestDoTooLate(t *testing.T) {
 	e := start(t)
-	e.r.maxAge = -time.Second
+	e.r.maxWait = -time.Second
 	ran := false
 	err := e.r.Do("op1", func(context.Context, store.SQLTx) error { ran = true; return nil })
 	if !errors.Is(err, ErrTooLate) || ran {
@@ -458,6 +464,211 @@ func TestStop(t *testing.T) {
 	if err := e2.r.Do("op2", insert("op2")); err != nil {
 		t.Fatal(err)
 	}
+	// A save that committed just before the stop is not reported as failed.
+	done := make(chan error, 1)
+	go func() { done <- e2.r.Do("op3", insert("op3")) }()
+	until(t, "op3's row", func() bool { return slices.Contains(rows(t, e.st.DB()), "op3") })
+	if err := e2.r.Stop(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("a committed save: %v", err)
+	}
+}
+
+// until waits for ok, which no event announces.
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// ended waits until no workflow of the given ids runs any more.
+func ended(t *testing.T, e env, ids ...string) {
+	t.Helper()
+	until(t, "the workflows to end", func() bool {
+		for _, id := range ids {
+			if _, ok := e.r.jobs.Load(id); ok {
+				return false
+			}
+			if status(t, e.st.DB(), id) == "PENDING" {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+const closeFailedMsg = "operation saved, but DBOS could not close its record; it is closed at the next start"
+
+func TestDoSavedThoughCloseFails(t *testing.T) {
+	e := start(t)
+	if _, err := e.st.DB().Exec(`CREATE TRIGGER noclose BEFORE UPDATE ON workflow_status
+		WHEN NEW.status = 'SUCCESS' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.r.Do("op1", insert("op1")); err != nil {
+		t.Errorf("a committed save: %v", err)
+	}
+	if got := rows(t, e.st.DB()); !slices.Equal(got, []string{"op1"}) {
+		t.Fatalf("rows %v", got)
+	}
+	want := `"level":"ERROR","msg":"` + closeFailedMsg + `","id":"op1"`
+	until(t, "the error line", func() bool { return strings.Contains(e.log.String(), want) })
+	if _, err := e.st.DB().Exec("DROP TRIGGER noclose"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.r.Stop(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	e2 := startOn(t, e.st)
+	if got := rows(t, e.st.DB()); !slices.Equal(got, []string{"op1"}) {
+		t.Errorf("rows after the start %v", got)
+	}
+	if got := e2.ab.calls(); len(got) != 0 {
+		t.Errorf("abandoned %v", got)
+	}
+	if got := status(t, e.st.DB(), "op1"); got != "SUCCESS" {
+		t.Errorf("status %q", got)
+	}
+}
+
+// writeLock takes the database's write lock on a connection of its own and
+// returns what releases it.
+func writeLock(t *testing.T, dir string) (release func()) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	release = sync.OnceFunc(func() {
+		if _, err := conn.ExecContext(context.Background(), "ROLLBACK"); err != nil {
+			t.Error(err)
+		}
+		conn.Close()
+		db.Close()
+	})
+	t.Cleanup(release)
+	return release
+}
+
+func TestDoLockedDatabase(t *testing.T) {
+	t.Run("longer than maxWait", func(t *testing.T) {
+		e := start(t)
+		e.r.maxWait = 300 * time.Millisecond
+		release := writeLock(t, e.dir)
+		var ran atomic.Bool
+		done := make(chan error, 1)
+		go func() {
+			done <- e.r.Do("op1", func(ctx context.Context, tx store.SQLTx) error {
+				ran.Store(true)
+				return insert("op1")(ctx, tx)
+			})
+		}()
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrTooLate) {
+				t.Errorf("err %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Error("Do waits for the lock")
+			release()
+			<-done
+		}
+		release()
+		until(t, "the workflow's record", func() bool { return status(t, e.st.DB(), "op1") != "" })
+		ended(t, e, "op1")
+		if got := rows(t, e.st.DB()); len(got) != 0 || ran.Load() {
+			t.Errorf("rows %v, ran %v", got, ran.Load())
+		}
+		if got := e.ab.calls(); len(got) != 0 || strings.Contains(e.log.String(), abandonedMsg) {
+			t.Errorf("abandoned %v", got)
+		}
+		e.r.maxWait = 10 * time.Second
+		if err := e.r.Do("op2", insert("op2")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("shorter than maxWait", func(t *testing.T) {
+		e := start(t)
+		release := writeLock(t, e.dir)
+		time.AfterFunc(300*time.Millisecond, release)
+		if err := e.r.Do("op1", insert("op1")); err != nil {
+			t.Fatal(err)
+		}
+		if got := rows(t, e.st.DB()); !slices.Equal(got, []string{"op1"}) {
+			t.Errorf("rows %v", got)
+		}
+	})
+}
+
+func TestDoGiveUpRace(t *testing.T) {
+	e := start(t)
+	// From no wait at all to a long one, around the time a step needs.
+	waits := []time.Duration{0, time.Millisecond, 5 * time.Millisecond, 15 * time.Millisecond,
+		40 * time.Millisecond, 100 * time.Millisecond, 10 * time.Second}
+	var mu sync.Mutex
+	results := map[string]error{}
+	var wg sync.WaitGroup
+	for round, wait := range waits {
+		e.r.maxWait = wait // read by Do only, when it begins
+		var one sync.WaitGroup
+		for i := range 8 {
+			id := fmt.Sprintf("op%d-%d", round, i)
+			started := make(chan struct{})
+			one.Add(1)
+			wg.Go(func() {
+				defer one.Done()
+				close(started)
+				err := e.r.Do(id, func(ctx context.Context, tx store.SQLTx) error {
+					time.Sleep(3 * time.Millisecond)
+					return insert(id)(ctx, tx)
+				})
+				mu.Lock()
+				defer mu.Unlock()
+				results[id] = err
+			})
+			<-started
+		}
+		one.Wait()
+	}
+	wg.Wait()
+	until(t, "the workflows to end", func() bool {
+		n := 0
+		e.r.jobs.Range(func(any, any) bool { n++; return true })
+		return n == 0
+	})
+	stored := rows(t, e.st.DB())
+	var saved, late int
+	for id, err := range results {
+		row := slices.Contains(stored, id)
+		switch {
+		case err == nil && row:
+			saved++
+		case errors.Is(err, ErrTooLate) && !row:
+			late++
+		default:
+			t.Errorf("%s: err %v, row %v", id, err, row)
+		}
+	}
+	if saved == 0 || late == 0 {
+		t.Errorf("no race: %d saved, %d too late", saved, late)
+	}
+	if got := e.ab.calls(); len(got) != 0 || strings.Contains(e.log.String(), abandonedMsg) {
+		t.Errorf("abandoned %v", got)
+	}
 }
 
 func TestLogLevels(t *testing.T) {
@@ -484,6 +695,7 @@ func TestPrune(t *testing.T) {
 		if err := e.r.Do(id, insert(id)); err != nil {
 			t.Fatal(err)
 		}
+		until(t, "the workflow's end", func() bool { return status(t, st.DB(), id) == "SUCCESS" })
 		if id != "young" {
 			exec1(t, st.DB(), "UPDATE workflow_status SET created_at = 1, updated_at = 1, completed_at = 1 WHERE workflow_uuid = ?", id)
 		}

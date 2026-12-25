@@ -280,6 +280,22 @@ func TestBatchKeyExpired(t *testing.T) {
 	}
 }
 
+// TestBatchSavedThoughCloseFails: a batch that is stored is answered as
+// stored, also when DBOS cannot mark its workflow finished.
+func TestBatchSavedThoughCloseFails(t *testing.T) {
+	f, tag := batchKeyFixture(t)
+	var events atomic.Int32
+	sqliteOf(f).OnDraftChange(func() { events.Add(1) })
+	sideExec(t, f, `CREATE TRIGGER noclose BEFORE UPDATE ON workflow_status
+		WHEN NEW.status = 'SUCCESS' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	first := f.keyed(tag, opA, "k1")
+	body(t, first, 200)
+	if n := events.Load(); n != 1 {
+		t.Errorf("%d draft events", n)
+	}
+	wantRepeated(t, first, f.keyed(tag, opA, "k1"))
+}
+
 // signalWriter closes wrote at the first byte of the answer.
 type signalWriter struct {
 	*httptest.ResponseRecorder

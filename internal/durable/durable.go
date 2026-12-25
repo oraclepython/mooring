@@ -4,6 +4,7 @@
 package durable
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/gob"
@@ -29,10 +30,10 @@ import (
 const workflowVersion = "1"
 
 const (
-	// maxAge is how long after Do began an operation may still be saved.
-	// DBOS retries a locked database without end; this keeps an operation
-	// from being applied long after its caller gave up.
-	maxAge     = 30 * time.Second
+	// maxWait is how long Do waits for the database to let the save begin.
+	// DBOS retries a locked database without end, and the caller holds its
+	// lock meanwhile. No save begins, or begins again, after it.
+	maxWait    = 10 * time.Second
 	pruneBatch = 500
 	// recoveryWait bounds Start's wait for one recovered operation.
 	recoveryWait = 30 * time.Second
@@ -40,7 +41,8 @@ const (
 	maxIDs = 20
 )
 
-// ErrTooLate is Do's error when the operation could not be saved in time.
+// ErrTooLate is Do's error when the save could not begin in time: nothing was
+// saved and nothing will be.
 var ErrTooLate = errors.New("the operation could not be saved in time; nothing was applied")
 
 // notSaved is the only error DBOS is given, so no reason, which may hold a
@@ -52,6 +54,8 @@ func (e notSaved) Error() string { return e.Message }
 func init() { gob.Register(notSaved{}) }
 
 var errNotSaved = notSaved{"the operation was not saved"}
+
+var errNotRun = errors.New("the save did not run")
 
 // Save writes everything of one operation in tx, which DBOS commits. It must
 // not commit, wait or call out. It runs again when the transaction has to be
@@ -74,28 +78,55 @@ type Runner struct {
 	abandoned  func(ctx context.Context, tx store.SQLTx, id string) error
 	stopping   atomic.Bool
 	jobs       sync.Map // id → *job; never given to DBOS
-	maxAge     time.Duration
+	maxWait    time.Duration
 	pruneBatch int
 }
 
-// job is one Do in flight.
+// job is one Do in flight. It stays in Runner.jobs until its workflow ended.
 type job struct {
-	save  Save
-	began time.Time
-	mu    sync.Mutex // Do may return on a stop while the step still runs
-	err   error
+	save     Save
+	deadline time.Time     // the save does not begin after it
+	done     chan struct{} // closed when the step's transaction has ended
+
+	mu             sync.Mutex // begin and giveUp exclude each other
+	begun, givenUp bool
+
+	// Written by the workflow, read after done is closed.
+	saved   bool
+	err     error // the Save's
+	stepErr error // DBOS's
 }
 
-func (j *job) setErr(err error) {
+// begin reports whether the save may run.
+func (j *job) begin() bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.err = err
+	if j.givenUp || !time.Now().Before(j.deadline) {
+		return false
+	}
+	j.begun = true
+	return true
 }
 
-func (j *job) failure() error {
+// giveUp makes sure the save never runs, unless it began already.
+func (j *job) giveUp() bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.err
+	if !j.begun {
+		j.givenUp = true
+	}
+	return j.givenUp
+}
+
+// outcome is Do's answer once done is closed.
+func (j *job) outcome(id string) error {
+	switch {
+	case j.saved:
+		return nil
+	case j.err != nil:
+		return j.err
+	}
+	return fmt.Errorf("durable: operation %s: %w", id, j.stepErr)
 }
 
 // Start launches DBOS on cfg.DB. Operations a stopped process left behind are
@@ -107,7 +138,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 			return nil, fmt.Errorf("the environment variable %s is set: DBOS variables can redirect or rename it; unset it", name)
 		}
 	}
-	r := &Runner{log: cfg.Log, abandoned: cfg.Abandoned, maxAge: maxAge, pruneBatch: pruneBatch}
+	r := &Runner{log: cfg.Log, abandoned: cfg.Abandoned, maxWait: maxWait, pruneBatch: pruneBatch}
 	log := slog.New(dbosHandler{cfg.Log.Handler(), &r.stopping}).With("component", "dbos")
 	c, err := dbos.NewContext(context.WithoutCancel(ctx), dbos.Config{AppName: "mooring", ExecutorID: "mooring-api",
 		ApplicationVersion: workflowVersion, SQLiteSystemDB: cfg.DB, Logger: log})
@@ -164,8 +195,17 @@ func (r *Runner) settle() error {
 	return nil
 }
 
-// operation is the one workflow: it saves the operation id in one step.
-func (r *Runner) operation(ctx dbos.Context, id string) (bool, error) {
+// operation is the one workflow: it saves the operation id in one step, and
+// tells a waiting Do as soon as that step is committed or has failed.
+func (r *Runner) operation(ctx dbos.Context, id string) (saved bool, err error) {
+	if v, ok := r.jobs.Load(id); ok {
+		j := v.(*job)
+		defer func() {
+			j.saved, j.stepErr = saved, err
+			r.jobs.CompareAndDelete(id, j)
+			close(j.done)
+		}()
+	}
 	return dbos.RunAsTransaction(ctx, r.source, func(c context.Context, tx dbos.Tx) (bool, error) {
 		if err := r.step(c, dbos.SQLTx(tx), id); err != nil {
 			return false, errNotSaved
@@ -191,38 +231,76 @@ func (r *Runner) step(ctx context.Context, tx store.SQLTx, id string) (err error
 			r.log.Error("saving an operation panicked", "id", id, "stack", string(debug.Stack()))
 			err = errors.New("saving the operation panicked")
 		}
-		j.setErr(err)
+		j.err = err
 	}()
-	if time.Since(j.began) > r.maxAge {
+	if !j.begin() {
 		return ErrTooLate
 	}
 	return j.save(ctx, tx)
 }
 
 // Do runs save and commits what it wrote together with DBOS's record of the
-// operation id. It returns save's error unchanged, and refuses an empty or an
-// already used id. It takes no context: once begun it runs to its end.
+// operation id. It returns nil as soon as that is committed, also when DBOS
+// then fails to mark the operation finished, which the next Start does. It
+// returns save's error unchanged, ErrTooLate when the database did not let
+// save begin within maxWait, and refuses an empty or an already used id. It
+// takes no context: once save has begun it waits for its outcome.
 func (r *Runner) Do(id string, save Save) error {
 	if id == "" {
 		return errors.New("durable: an operation needs an id")
 	}
-	j := &job{save: save, began: time.Now()}
+	j := &job{save: save, deadline: time.Now().Add(r.maxWait), done: make(chan struct{})}
+	late := time.NewTimer(r.maxWait)
+	defer late.Stop()
 	if _, running := r.jobs.LoadOrStore(id, j); running {
 		return fmt.Errorf("durable: operation %s is already running", id)
 	}
-	defer r.jobs.Delete(id)
+	// Its own goroutine: DBOS waits for a locked database before the step.
+	ended := make(chan error, 1)
+	go func() { ended <- r.run(id, j) }()
+	for {
+		select {
+		case <-j.done:
+			return j.outcome(id)
+		case <-late.C:
+			if j.giveUp() {
+				return ErrTooLate
+			}
+		case err := <-ended:
+			// The step did not run, or a stop cut the wait for it short.
+			select {
+			case <-j.done:
+			default:
+				if j.giveUp() {
+					return fmt.Errorf("durable: operation %s: %w", id, cmp.Or(err, errNotRun))
+				}
+				<-j.done
+			}
+			return j.outcome(id)
+		}
+	}
+}
+
+// run runs the workflow of j to its end.
+func (r *Runner) run(id string, j *job) error {
 	h, err := dbos.RunWorkflow(r.dbos, r.operation, id, dbos.WithWorkflowID(id),
 		dbos.WithWorkflowIDReusePolicy(dbos.WorkflowIDReusePolicyReject))
-	if err == nil {
-		_, err = h.GetResult()
+	if err != nil {
+		r.jobs.CompareAndDelete(id, j) // there is no workflow to do it
+		return err
 	}
-	if err == nil {
+	if _, err = h.GetResult(); err == nil {
 		return nil
 	}
-	if reason := j.failure(); reason != nil {
-		return reason
+	select {
+	case <-j.done:
+		if j.saved && !r.stopping.Load() {
+			r.log.Error("operation saved, but DBOS could not close its record; it is closed at the next start",
+				"id", id, "err", err)
+		}
+	default:
 	}
-	return fmt.Errorf("durable: operation %s: %w", id, err)
+	return err
 }
 
 // Prune deletes DBOS's records of the operations completed before before and

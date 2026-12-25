@@ -1147,3 +1147,74 @@ func TestServeStopsWhenDurableStartFails(t *testing.T) {
 		t.Errorf("it listened: %s", out.String())
 	}
 }
+
+// TestServeBatchIsDurable: a served instance saves a batch as a DBOS
+// workflow with the operation's id.
+func TestServeBatchIsDurable(t *testing.T) {
+	dir, _, tok := renderSetup(t, false)
+	ctx, cancel := context.WithCancel(t.Context())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0", "-data", dir}, func(string) string { return "" }, out, io.Discard)
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("serve: %v", err)
+		}
+	}()
+	var line struct{ Addr string }
+	deadline := time.Now().Add(10 * time.Second)
+	for line.Addr == "" {
+		if time.Now().After(deadline) {
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+		for l := range strings.SplitSeq(out.String(), "\n") {
+			if strings.Contains(l, `"listening"`) {
+				if err := json.Unmarshal([]byte(l), &line); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	call := func(method, path, body, ifMatch string) *http.Response {
+		req, err := http.NewRequestWithContext(t.Context(), method, "https://"+line.Addr+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		if ifMatch != "" {
+			req.Header.Set("If-Match", ifMatch)
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+	tag := call("GET", "/api/v1/global", "", "").Header.Get("ETag")
+	resp := call("POST", "/api/v1/draft/batch",
+		`{"operations":[{"method":"PUT","path":"/v1/global/options/domain-name","body":{"value":"\"b.example\""}}]}`, tag)
+	if resp.StatusCode != 200 {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("batch: %d %s", resp.StatusCode, b)
+	}
+	st, err := store.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var workflows, matching int
+	if err := st.DB().QueryRow(`SELECT count(*), count(o.id) FROM workflow_status w
+		LEFT JOIN operations o ON o.id = w.workflow_uuid`).Scan(&workflows, &matching); err != nil {
+		t.Fatal(err)
+	}
+	if workflows != 1 || matching != 1 {
+		t.Errorf("%d workflows, %d with an operation's id", workflows, matching)
+	}
+}

@@ -15,8 +15,9 @@ type Operations struct {
 }
 
 // CommitOperation is Store.CommitOperation run as the durable operation op.ID.
-// The draft change is announced after the commit only. Like Do, it runs to its
-// end once begun, whatever becomes of the context.
+// The draft change is announced after the commit only. It takes no notice of
+// the context: like Do it answers once the operation is saved or has failed,
+// or with ErrTooLate when the database stays locked.
 func (o Operations) CommitOperation(_ context.Context, keyCut time.Time, expectHead string, rev store.Revision, ch *store.Change, op store.Operation) (store.Draft, error) {
 	var out store.Draft
 	err := o.Runner.Do(op.ID, func(ctx context.Context, tx store.SQLTx) (err error) {
