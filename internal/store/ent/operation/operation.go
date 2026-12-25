@@ -25,6 +25,10 @@ const (
 	FieldResult = "result"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
+	// FieldSubject holds the string denoting the subject field in the database.
+	FieldSubject = "subject"
+	// FieldFinishedAt holds the string denoting the finished_at field in the database.
+	FieldFinishedAt = "finished_at"
 	// Table holds the table name of the operation in the database.
 	Table = "operations"
 )
@@ -39,6 +43,8 @@ var Columns = []string{
 	FieldEtag,
 	FieldResult,
 	FieldCreatedAt,
+	FieldSubject,
+	FieldFinishedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -56,6 +62,8 @@ var (
 	DefaultBodySha256 string
 	// DefaultEtag holds the default value on creation for the "etag" field.
 	DefaultEtag string
+	// DefaultSubject holds the default value on creation for the "subject" field.
+	DefaultSubject string
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(string) error
 )
@@ -96,4 +104,14 @@ func ByEtag(opts ...sql.OrderTermOption) OrderOption {
 // ByCreatedAt orders the results by the created_at field.
 func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
+}
+
+// BySubject orders the results by the subject field.
+func BySubject(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSubject, opts...).ToFunc()
+}
+
+// ByFinishedAt orders the results by the finished_at field.
+func ByFinishedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFinishedAt, opts...).ToFunc()
 }

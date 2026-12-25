@@ -224,7 +224,7 @@ func TestEngineStaleHistoryAndActiveAgain(t *testing.T) {
 		reasons = append(reasons, x.Reason)
 	}
 	got := strings.Join(reasons, "|")
-	if !strings.Contains(got, "stale: not seen for 20 days — DNS records removed") || !strings.Contains(got, "seen again — DNS records restored") {
+	if !strings.Contains(got, "stale: not seen for 20 days — DNS records are being removed") || !strings.Contains(got, "seen again — DNS records are being restored") {
 		t.Fatalf("reasons %q", got)
 	}
 }

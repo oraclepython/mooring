@@ -48,7 +48,7 @@ func TestEngineRetrackedStaleRestoresDNS(t *testing.T) {
 				}
 				n := 0
 				for _, h := range hist {
-					if h.Reason == "tracked again — DNS records restored" {
+					if h.Reason == "tracked again — DNS records are being restored" {
 						n++
 					}
 				}
@@ -136,7 +136,7 @@ func TestEngineNeverSeenNoLongerStaleNotTrackedAgain(t *testing.T) {
 			for _, h := range hist {
 				got[h.Reason]++
 			}
-			if got["untracked — DNS records restored"] != 1 || got["tracked again — DNS records restored"] != 0 {
+			if got["untracked — DNS records are being restored"] != 1 || got["tracked again — DNS records are being restored"] != 0 {
 				t.Fatalf("reasons %v", got)
 			}
 			if ns := notes(t, f.srv.store, "host-active-again"); len(ns) != 0 {

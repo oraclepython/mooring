@@ -83,9 +83,14 @@ func openDB(t *testing.T, dir string) *store.SQLite {
 
 func startOn(t *testing.T, st *store.SQLite) env {
 	t.Helper()
+	return startWith(t, st, Follow{})
+}
+
+func startWith(t *testing.T, st *store.SQLite, f Follow) env {
+	t.Helper()
 	e := env{st: st, log: &syncBuffer{}, ab: &abandoned{}}
 	log := slog.New(slog.NewJSONHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	r, err := Start(t.Context(), Config{DB: st.DB(), Log: log, Abandoned: e.ab.close})
+	r, err := Start(t.Context(), Config{DB: st.DB(), Log: log, Abandoned: e.ab.close, Follow: f})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,6 +343,9 @@ func TestChild(t *testing.T) {
 	if mode == "" {
 		t.Skip("run by the crash tests")
 	}
+	if at, ok := strings.CutPrefix(mode, "begin-"); ok {
+		childBegin(t, at)
+	}
 	e := startOn(t, openDB(t, os.Getenv(childDir)))
 	err := e.r.Do("op1", func(ctx context.Context, tx store.SQLTx) error {
 		if err := insert("op1")(ctx, tx); err != nil {
@@ -354,8 +362,43 @@ func TestChild(t *testing.T) {
 	os.Exit(9)
 }
 
-// killed runs Do in a child process that dies in the Save ("in-save") or once
-// Do returned ("after"), and returns its database, opened again.
+// childBegin runs Begin and dies at the point at.
+func childBegin(t *testing.T, at string) {
+	die := func(where string) {
+		if at == where {
+			os.Exit(9)
+		}
+	}
+	f := newFollower()
+	f.wait = func(context.Context, string) error { die("in-wait"); return nil }
+	f.close = func(ctx context.Context, tx store.SQLTx, id string) error {
+		if err := insert("closed "+id)(ctx, tx); err != nil {
+			return err
+		}
+		die("in-close")
+		return nil
+	}
+	f.closed = func(string) { die("after-close") }
+	if at != "after-save" {
+		close(f.ready)
+	}
+	e := startWith(t, openDB(t, os.Getenv(childDir)), f.follow())
+	err := e.r.Begin("op1", func(ctx context.Context, tx store.SQLTx) error {
+		if err := insert("op1")(ctx, tx); err != nil {
+			return err
+		}
+		die("in-save")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	die("after-save")
+	<-t.Context().Done() // the workflow ends the process
+}
+
+// killed runs Do or Begin in a child process that dies at the point mode
+// names, and returns its database, opened again.
 func killed(t *testing.T, mode string) *store.SQLite {
 	t.Helper()
 	dir := t.TempDir()
@@ -746,5 +789,560 @@ func TestBesideMooring(t *testing.T) {
 	got, _, _, err := st.Notifications(t.Context(), store.NotificationQuery{Limit: 10})
 	if err != nil || len(got) != 1 || got[0].Title != "kept" {
 		t.Errorf("notifications %v, %v", got, err)
+	}
+}
+
+// follower is a test's Follow. Set its functions before it is used.
+type follower struct {
+	ready  chan struct{}
+	wait   func(ctx context.Context, id string) error
+	close  func(ctx context.Context, tx store.SQLTx, id string) error
+	closed func(id string)
+
+	waits, closes, closeds atomic.Int32
+}
+
+func newFollower() *follower {
+	return &follower{
+		ready: make(chan struct{}),
+		wait:  func(context.Context, string) error { return nil },
+		close: func(ctx context.Context, tx store.SQLTx, id string) error {
+			return insert("closed "+id)(ctx, tx)
+		},
+		closed: func(string) {},
+	}
+}
+
+// readyFollower is a follower whose Ready is closed.
+func readyFollower() *follower {
+	f := newFollower()
+	close(f.ready)
+	return f
+}
+
+func (f *follower) follow() Follow {
+	return Follow{
+		Ready: f.ready,
+		Wait: func(ctx context.Context, id string) error {
+			f.waits.Add(1)
+			return f.wait(ctx, id)
+		},
+		Close: func(ctx context.Context, tx store.SQLTx, id string) error {
+			f.closes.Add(1)
+			return f.close(ctx, tx, id)
+		},
+		Closed: func(id string) {
+			f.closeds.Add(1)
+			f.closed(id)
+		},
+	}
+}
+
+func (f *follower) calls() [3]int32 {
+	return [3]int32{f.waits.Load(), f.closes.Load(), f.closeds.Load()}
+}
+
+// block is a Wait that returns when release is closed.
+func block(release <-chan struct{}) func(context.Context, string) error {
+	return func(ctx context.Context, _ string) error {
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// secretError is an error whose text must reach neither log nor table.
+type secretError struct{}
+
+func (secretError) Error() string { return "s3cret" }
+
+func succeeded(t *testing.T, e env, id string) {
+	t.Helper()
+	until(t, id+"'s success", func() bool { return status(t, e.st.DB(), id) == "SUCCESS" })
+}
+
+func wantRows(t *testing.T, e env, want ...string) {
+	t.Helper()
+	if got := rows(t, e.st.DB()); !slices.Equal(got, want) {
+		t.Errorf("rows %v, want %v", got, want)
+	}
+}
+
+func noJobs(t *testing.T, e env) {
+	t.Helper()
+	e.r.jobs.Range(func(id, _ any) bool { t.Errorf("job %v left", id); return true })
+}
+
+func quiet(t *testing.T, log string) {
+	t.Helper()
+	if strings.Contains(log, `"level":"ERROR"`) || strings.Contains(log, `"level":"WARN"`) {
+		t.Errorf("log: %s", log)
+	}
+}
+
+// stop stops e's Runner, which must take less than 2 s.
+func stop(t *testing.T, e env) {
+	t.Helper()
+	begin := time.Now()
+	if err := e.r.Stop(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(begin); d > 2*time.Second {
+		t.Errorf("Stop took %v", d)
+	}
+}
+
+func begin(t *testing.T, e env, id string) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- e.r.Begin(id, insert(id)) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Begin does not return")
+	}
+}
+
+func TestBegin(t *testing.T) {
+	f := readyFollower()
+	release := make(chan struct{})
+	f.wait = block(release)
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	begin(t, e, "op1")
+	wantRows(t, e, "op1")
+	noJobs(t, e)
+	until(t, "Wait", func() bool { return f.waits.Load() == 1 })
+	if got := status(t, e.st.DB(), "op1"); got != "PENDING" {
+		t.Errorf("status %q", got)
+	}
+	if err := e.r.Begin("op1", insert("again")); err == nil {
+		t.Error("an open id was accepted")
+	}
+	noJobs(t, e)
+	close(release)
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{1, 1, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+}
+
+func TestBeginSaveFails(t *testing.T) {
+	st := openDB(t, t.TempDir())
+	mooring := column(t, st.DB(), "SELECT name FROM sqlite_master WHERE type = 'table'")
+	f := readyFollower()
+	e := startWith(t, st, f.follow())
+	err := e.r.Begin("op1", func(ctx context.Context, tx store.SQLTx) error {
+		if err := insert("op1")(ctx, tx); err != nil {
+			return err
+		}
+		return fmt.Errorf("cannot: %w", secretError{})
+	})
+	if !errors.Is(err, secretError{}) {
+		t.Fatalf("err %v", err)
+	}
+	until(t, "the workflow's end", func() bool { return status(t, st.DB(), "op1") == "ERROR" })
+	wantRows(t, e)
+	noJobs(t, e)
+	if got := f.calls(); got != [3]int32{} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	if _, all := dump(t, st.DB(), mooring); strings.Contains(all, "s3cret") {
+		t.Error("the reason is in a DBOS table")
+	}
+	if strings.Contains(e.log.String(), "s3cret") {
+		t.Error("the reason is in the log")
+	}
+}
+
+func TestBeginWithoutFollow(t *testing.T) {
+	e := start(t)
+	if err := e.r.Begin("op1", insert("op1")); err == nil {
+		t.Error("accepted")
+	}
+	wantRows(t, e)
+	if got := status(t, e.st.DB(), "op1"); got != "" {
+		t.Errorf("status %q", got)
+	}
+}
+
+func TestBeginKilled(t *testing.T) {
+	for _, c := range []struct {
+		at    string
+		rows  []string
+		calls [3]int32 // of the process after the killed one
+	}{
+		{"in-save", nil, [3]int32{}},
+		{"after-save", []string{"closed op1", "op1"}, [3]int32{1, 1, 1}},
+		{"in-wait", []string{"closed op1", "op1"}, [3]int32{1, 1, 1}},
+		{"in-close", []string{"closed op1", "op1"}, [3]int32{0, 1, 1}},
+		{"after-close", []string{"closed op1", "op1"}, [3]int32{}},
+	} {
+		t.Run(c.at, func(t *testing.T) {
+			st := killed(t, "begin-"+c.at)
+			// However often a process was restarted, DBOS keeps the operation.
+			exec1(t, st.DB(), "UPDATE workflow_status SET recovery_attempts = 1000000 WHERE workflow_uuid = 'op1'")
+			for i := range 2 {
+				f := readyFollower()
+				e := startWith(t, st, f.follow())
+				succeeded(t, e, "op1")
+				wantRows(t, e, c.rows...)
+				want := c.calls
+				if i > 0 {
+					want = [3]int32{}
+				}
+				if got := f.calls(); got != want {
+					t.Errorf("start %d: wait, close, closed: %v, want %v", i, got, want)
+				}
+				if got := e.ab.calls(); len(got) != 0 {
+					t.Errorf("abandoned %v", got)
+				}
+				quiet(t, e.log.String())
+				stop(t, e)
+			}
+		})
+	}
+}
+
+func TestBeginStopWhileWaiting(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		setup func(*follower)
+	}{
+		{"in Wait", func(f *follower) { f.wait = block(nil) }},
+		{"between retries", func(f *follower) {
+			f.wait = func(context.Context, string) error { return secretError{} }
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := readyFollower()
+			c.setup(f)
+			e := startWith(t, openDB(t, t.TempDir()), f.follow())
+			e.r.retryWait = time.Hour
+			begin(t, e, "op1")
+			until(t, "Wait", func() bool {
+				return f.waits.Load() == 1 && (c.name == "in Wait" || strings.Contains(e.log.String(), `"level":"ERROR"`))
+			})
+			before := len(e.log.String())
+			stop(t, e)
+			quiet(t, e.log.String()[before:])
+			noJobs(t, e)
+			if got := status(t, e.st.DB(), "op1"); got != "PENDING" {
+				t.Errorf("status %q", got)
+			}
+			f2 := readyFollower()
+			e2 := startWith(t, e.st, f2.follow())
+			succeeded(t, e2, "op1")
+			wantRows(t, e2, "closed op1", "op1")
+		})
+	}
+}
+
+func TestStartDoesNotWait(t *testing.T) {
+	f := readyFollower()
+	// op1 is left in Wait, op2 behind it, after a refused Close.
+	f.wait = func(ctx context.Context, id string) error {
+		if id == "op1" {
+			return block(nil)(ctx, id)
+		}
+		return nil
+	}
+	f.close = func(context.Context, store.SQLTx, string) error { return secretError{} }
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	e.r.retryWait = time.Hour
+	begin(t, e, "op1")
+	begin(t, e, "op2")
+	until(t, "both to block", func() bool {
+		return f.waits.Load() == 2 && strings.Contains(e.log.String(), `"level":"ERROR"`)
+	})
+	stop(t, e)
+
+	f2 := newFollower()
+	started := time.Now()
+	e2 := startWith(t, e.st, f2.follow())
+	if d := time.Since(started); d > 2*time.Second {
+		t.Errorf("Start took %v", d)
+	}
+	// The replayed refusal must not be waited for again.
+	e2.r.retryWait = time.Hour
+	time.Sleep(500 * time.Millisecond) // no event says that nothing happens
+	if got := f2.calls(); got != [3]int32{} {
+		t.Errorf("before Ready: wait, close, closed: %v", got)
+	}
+	close(f2.ready)
+	succeeded(t, e2, "op1")
+	succeeded(t, e2, "op2")
+	wantRows(t, e2, "closed op1", "closed op2", "op1", "op2")
+	if got := f2.calls(); got != [3]int32{1, 2, 2} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	quiet(t, e2.log.String())
+}
+
+func TestWaitRetried(t *testing.T) {
+	st := openDB(t, t.TempDir())
+	mooring := column(t, st.DB(), "SELECT name FROM sqlite_master WHERE type = 'table'")
+	f := readyFollower()
+	f.wait = func(context.Context, string) error {
+		if f.waits.Load() < 3 {
+			return secretError{}
+		}
+		return nil
+	}
+	e := startWith(t, st, f.follow())
+	e.r.retryWait = 100 * time.Millisecond
+	started := time.Now()
+	begin(t, e, "op1")
+	succeeded(t, e, "op1")
+	if d := time.Since(started); d < 200*time.Millisecond {
+		t.Errorf("retried after %v", d)
+	}
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{3, 1, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	l := e.log.String()
+	want := `"level":"ERROR","msg":"` + waitFailedMsg + `","id":"op1","type":"durable.secretError"`
+	if strings.Count(l, want) != 2 || strings.Contains(l, "s3cret") {
+		t.Errorf("log: %s", l)
+	}
+	// DBOS records only the end of the waiting.
+	if got := column(t, st.DB(), "SELECT function_name FROM operation_outputs ORDER BY function_id"); !slices.Equal(got, []string{"save", "wait", "close"}) {
+		t.Errorf("steps %v", got)
+	}
+	if _, all := dump(t, st.DB(), mooring); strings.Contains(all, "s3cret") {
+		t.Error("the reason is in a DBOS table")
+	}
+}
+
+func TestCloseRetried(t *testing.T) {
+	st := openDB(t, t.TempDir())
+	mooring := column(t, st.DB(), "SELECT name FROM sqlite_master WHERE type = 'table'")
+	if _, err := st.DB().Exec(`CREATE TRIGGER noclose BEFORE INSERT ON t
+		WHEN NEW.id LIKE 'closed%' BEGIN SELECT RAISE(ABORT, 's3cret'); END`); err != nil {
+		t.Fatal(err)
+	}
+	f := readyFollower()
+	e := startWith(t, st, f.follow())
+	e.r.retryWait = 100 * time.Millisecond
+	begin(t, e, "op1")
+	want := `"level":"ERROR","msg":"` + closeFailedRetryMsg + `","id":"op1","type":"`
+	until(t, "the error line", func() bool { return strings.Contains(e.log.String(), want) })
+	if f.closeds.Load() != 0 {
+		t.Error("Closed after a refused close")
+	}
+	if _, err := st.DB().Exec("DROP TRIGGER noclose"); err != nil {
+		t.Fatal(err)
+	}
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.closeds.Load(); got != 1 || f.closes.Load() < 2 {
+		t.Errorf("closes %d, closed %d", f.closes.Load(), got)
+	}
+	_, all := dump(t, st.DB(), mooring)
+	if !strings.Contains(all, "the outcome was not saved") || strings.Contains(all, "s3cret") {
+		t.Error("DBOS was not given the fixed error")
+	}
+	if strings.Contains(e.log.String(), "s3cret") {
+		t.Error("the reason is in the log")
+	}
+}
+
+func TestFollowPanics(t *testing.T) {
+	f := readyFollower()
+	f.wait = func(context.Context, string) error {
+		if f.waits.Load() == 1 {
+			panic("s3cret")
+		}
+		return nil
+	}
+	f.close = func(ctx context.Context, tx store.SQLTx, id string) error {
+		if err := insert("closed "+id)(ctx, tx); err != nil {
+			return err
+		}
+		if f.closes.Load() == 1 {
+			panic("s3cret")
+		}
+		return nil
+	}
+	f.closed = func(string) { panic("s3cret") }
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	e.r.retryWait = 10 * time.Millisecond
+	begin(t, e, "op1")
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{2, 2, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	l := e.log.String()
+	for _, msg := range []string{waitFailedMsg, closeFailedRetryMsg, closedPanicMsg} {
+		if !strings.Contains(l, `"level":"ERROR","msg":"`+msg+`","id":"op1"`) {
+			t.Errorf("no %q in %s", msg, l)
+		}
+	}
+	if strings.Contains(l, "s3cret") {
+		t.Error("the panic value is in the log")
+	}
+}
+
+func TestManyWaiting(t *testing.T) {
+	f := readyFollower()
+	release := make(chan struct{})
+	f.wait = block(release)
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	var ids []string
+	for i := range 50 {
+		ids = append(ids, fmt.Sprintf("op%02d", i))
+		begin(t, e, ids[i])
+	}
+	until(t, "all to wait", func() bool { return f.waits.Load() == 50 })
+	done := make(chan error, 1)
+	go func() { done <- e.r.Do("do", insert("do")) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Do waits behind the open operations")
+	}
+	close(release)
+	for _, id := range ids {
+		succeeded(t, e, id)
+	}
+	if got := len(rows(t, e.st.DB())); got != 101 {
+		t.Errorf("%d rows", got)
+	}
+}
+
+// errorLines is the log's lines at ERROR.
+func errorLines(log string) []string {
+	var out []string
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, `"level":"ERROR"`) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// steps is the recorded steps of the workflow id, as number and name.
+func steps(t *testing.T, db *sql.DB, id string) []string {
+	t.Helper()
+	return column(t, db, "SELECT function_id || ' ' || function_name FROM operation_outputs WHERE workflow_uuid = '"+id+"' ORDER BY function_id")
+}
+
+// oneWaitError fails unless log's only ERROR line is the one of a lost wait step.
+func oneWaitError(t *testing.T, log string) {
+	t.Helper()
+	got := errorLines(log)
+	want := `"msg":"` + waitStepFailedMsg + `","id":"op1","type":"`
+	if len(got) != 1 || !strings.Contains(got[0], want) || strings.Contains(got[0], "s3cret") {
+		t.Errorf("ERROR lines: %v", got)
+	}
+}
+
+// unrecorded runs op1 to its end while DBOS cannot record the end of its wait.
+func unrecorded(t *testing.T) env {
+	t.Helper()
+	st := openDB(t, t.TempDir())
+	stop(t, startOn(t, st)) // DBOS makes its tables at its first start
+	if _, err := st.DB().Exec(`CREATE TRIGGER nowait BEFORE INSERT ON operation_outputs
+		WHEN NEW.function_name = 'wait' BEGIN SELECT RAISE(ABORT, 's3cret'); END`); err != nil {
+		t.Fatal(err)
+	}
+	f := readyFollower()
+	e := startWith(t, st, f.follow())
+	begin(t, e, "op1")
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{1, 1, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	if got := steps(t, st.DB(), "op1"); !slices.Equal(got, []string{"0 save", "2 close"}) {
+		t.Errorf("steps %v", got)
+	}
+	oneWaitError(t, e.log.String())
+	return e
+}
+
+func TestWaitNotRecorded(t *testing.T) {
+	t.Run("then a restart", func(t *testing.T) {
+		e := unrecorded(t)
+		stop(t, e)
+		f := readyFollower()
+		e2 := startWith(t, e.st, f.follow())
+		succeeded(t, e2, "op1")
+		wantRows(t, e2, "closed op1", "op1")
+		if got := f.calls(); got != [3]int32{} {
+			t.Errorf("wait, close, closed: %v", got)
+		}
+		quiet(t, e2.log.String())
+	})
+	// The process died after close and before the workflow's end: wait runs
+	// again, close is replayed, whether DBOS can record wait by now or not.
+	for _, still := range []bool{true, false} {
+		t.Run(fmt.Sprintf("replayed, still refused %v", still), func(t *testing.T) {
+			e := unrecorded(t)
+			stop(t, e)
+			exec1(t, e.st.DB(), "UPDATE workflow_status SET status = 'PENDING', completed_at = NULL WHERE workflow_uuid = 'op1'")
+			wantSteps := []string{"0 save", "2 close"}
+			if !still {
+				if _, err := e.st.DB().Exec("DROP TRIGGER nowait"); err != nil {
+					t.Fatal(err)
+				}
+				wantSteps = []string{"0 save", "1 wait", "2 close"}
+			}
+			f := readyFollower()
+			e2 := startWith(t, e.st, f.follow())
+			succeeded(t, e2, "op1")
+			wantRows(t, e2, "closed op1", "op1")
+			if got := f.calls(); got != [3]int32{1, 0, 0} {
+				t.Errorf("wait, close, closed: %v", got)
+			}
+			if got := steps(t, e.st.DB(), "op1"); !slices.Equal(got, wantSteps) {
+				t.Errorf("steps %v", got)
+			}
+			if still {
+				oneWaitError(t, e2.log.String())
+			} else {
+				quiet(t, e2.log.String())
+			}
+		})
+	}
+}
+
+// Another step's record at wait's number makes DBOS refuse before it runs it.
+func TestWaitStepRefused(t *testing.T) {
+	f := newFollower()
+	f.wait = func(context.Context, string) error {
+		if f.waits.Load() == 1 {
+			return secretError{}
+		}
+		return nil
+	}
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	e.r.retryWait = 10 * time.Millisecond
+	begin(t, e, "op1")
+	exec1(t, e.st.DB(), "INSERT INTO operation_outputs (workflow_uuid, function_id, function_name) VALUES ('op1', 1, 'other')")
+	close(f.ready)
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{2, 1, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	if got := steps(t, e.st.DB(), "op1"); !slices.Equal(got, []string{"0 save", "1 other", "2 close"}) {
+		t.Errorf("steps %v", got)
+	}
+	got := errorLines(e.log.String())
+	// One for the refused step, one for the failed Wait outside it.
+	if len(got) != 2 || !strings.Contains(got[0], waitStepFailedMsg) || !strings.Contains(got[1], waitFailedMsg) {
+		t.Errorf("ERROR lines: %v", got)
 	}
 }

@@ -138,6 +138,40 @@ func (_u *OperationUpdate) SetNillableCreatedAt(v *time.Time) *OperationUpdate {
 	return _u
 }
 
+// SetSubject sets the "subject" field.
+func (_u *OperationUpdate) SetSubject(v string) *OperationUpdate {
+	_u.mutation.SetSubject(v)
+	return _u
+}
+
+// SetNillableSubject sets the "subject" field if the given value is not nil.
+func (_u *OperationUpdate) SetNillableSubject(v *string) *OperationUpdate {
+	if v != nil {
+		_u.SetSubject(*v)
+	}
+	return _u
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (_u *OperationUpdate) SetFinishedAt(v time.Time) *OperationUpdate {
+	_u.mutation.SetFinishedAt(v)
+	return _u
+}
+
+// SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
+func (_u *OperationUpdate) SetNillableFinishedAt(v *time.Time) *OperationUpdate {
+	if v != nil {
+		_u.SetFinishedAt(*v)
+	}
+	return _u
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (_u *OperationUpdate) ClearFinishedAt() *OperationUpdate {
+	_u.mutation.ClearFinishedAt()
+	return _u
+}
+
 // Mutation returns the OperationMutation object of the builder.
 func (_u *OperationUpdate) Mutation() *OperationMutation {
 	return _u.mutation
@@ -210,6 +244,15 @@ func (_u *OperationUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.CreatedAt(); ok {
 		_spec.SetField(operation.FieldCreatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.Subject(); ok {
+		_spec.SetField(operation.FieldSubject, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.FinishedAt(); ok {
+		_spec.SetField(operation.FieldFinishedAt, field.TypeTime, value)
+	}
+	if _u.mutation.FinishedAtCleared() {
+		_spec.ClearField(operation.FieldFinishedAt, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -339,6 +382,40 @@ func (_u *OperationUpdateOne) SetNillableCreatedAt(v *time.Time) *OperationUpdat
 	return _u
 }
 
+// SetSubject sets the "subject" field.
+func (_u *OperationUpdateOne) SetSubject(v string) *OperationUpdateOne {
+	_u.mutation.SetSubject(v)
+	return _u
+}
+
+// SetNillableSubject sets the "subject" field if the given value is not nil.
+func (_u *OperationUpdateOne) SetNillableSubject(v *string) *OperationUpdateOne {
+	if v != nil {
+		_u.SetSubject(*v)
+	}
+	return _u
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (_u *OperationUpdateOne) SetFinishedAt(v time.Time) *OperationUpdateOne {
+	_u.mutation.SetFinishedAt(v)
+	return _u
+}
+
+// SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
+func (_u *OperationUpdateOne) SetNillableFinishedAt(v *time.Time) *OperationUpdateOne {
+	if v != nil {
+		_u.SetFinishedAt(*v)
+	}
+	return _u
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (_u *OperationUpdateOne) ClearFinishedAt() *OperationUpdateOne {
+	_u.mutation.ClearFinishedAt()
+	return _u
+}
+
 // Mutation returns the OperationMutation object of the builder.
 func (_u *OperationUpdateOne) Mutation() *OperationMutation {
 	return _u.mutation
@@ -441,6 +518,15 @@ func (_u *OperationUpdateOne) sqlSave(ctx context.Context) (_node *Operation, er
 	}
 	if value, ok := _u.mutation.CreatedAt(); ok {
 		_spec.SetField(operation.FieldCreatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.Subject(); ok {
+		_spec.SetField(operation.FieldSubject, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.FinishedAt(); ok {
+		_spec.SetField(operation.FieldFinishedAt, field.TypeTime, value)
+	}
+	if _u.mutation.FinishedAtCleared() {
+		_spec.ClearField(operation.FieldFinishedAt, field.TypeTime)
 	}
 	_node = &Operation{config: _u.config}
 	_spec.Assign = _node.assignValues

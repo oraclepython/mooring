@@ -87,6 +87,34 @@ func (_c *OperationCreate) SetCreatedAt(v time.Time) *OperationCreate {
 	return _c
 }
 
+// SetSubject sets the "subject" field.
+func (_c *OperationCreate) SetSubject(v string) *OperationCreate {
+	_c.mutation.SetSubject(v)
+	return _c
+}
+
+// SetNillableSubject sets the "subject" field if the given value is not nil.
+func (_c *OperationCreate) SetNillableSubject(v *string) *OperationCreate {
+	if v != nil {
+		_c.SetSubject(*v)
+	}
+	return _c
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (_c *OperationCreate) SetFinishedAt(v time.Time) *OperationCreate {
+	_c.mutation.SetFinishedAt(v)
+	return _c
+}
+
+// SetNillableFinishedAt sets the "finished_at" field if the given value is not nil.
+func (_c *OperationCreate) SetNillableFinishedAt(v *time.Time) *OperationCreate {
+	if v != nil {
+		_c.SetFinishedAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *OperationCreate) SetID(v string) *OperationCreate {
 	_c.mutation.SetID(v)
@@ -136,6 +164,10 @@ func (_c *OperationCreate) defaults() {
 		v := operation.DefaultEtag
 		_c.mutation.SetEtag(v)
 	}
+	if _, ok := _c.mutation.Subject(); !ok {
+		v := operation.DefaultSubject
+		_c.mutation.SetSubject(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -154,6 +186,9 @@ func (_c *OperationCreate) check() error {
 	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Operation.created_at"`)}
+	}
+	if _, ok := _c.mutation.Subject(); !ok {
+		return &ValidationError{Name: "subject", err: errors.New(`ent: missing required field "Operation.subject"`)}
 	}
 	if v, ok := _c.mutation.ID(); ok {
 		if err := operation.IDValidator(v); err != nil {
@@ -222,6 +257,14 @@ func (_c *OperationCreate) createSpec() (*Operation, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(operation.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.Subject(); ok {
+		_spec.SetField(operation.FieldSubject, field.TypeString, value)
+		_node.Subject = value
+	}
+	if value, ok := _c.mutation.FinishedAt(); ok {
+		_spec.SetField(operation.FieldFinishedAt, field.TypeTime, value)
+		_node.FinishedAt = &value
 	}
 	return _node, _spec
 }

@@ -277,7 +277,7 @@ func TestEngineMarksStaleOnce(t *testing.T) {
 	e.pass(t.Context())
 	e.pass(t.Context())
 	ns := notes(t, f.srv.store, "host-stale")
-	if len(ns) != 1 || ns[0].Severity != "warning" || ns[0].Entity != h1 || !strings.HasPrefix(ns[0].Title, "h1 not seen for 20 days: DNS records removed") {
+	if len(ns) != 1 || ns[0].Severity != "warning" || ns[0].Entity != h1 || !strings.HasPrefix(ns[0].Title, "h1 not seen for 20 days: its DNS records are being removed") {
 		t.Fatalf("notes %+v", ns)
 	}
 	wantSweeps(t, f, 0)
@@ -325,7 +325,7 @@ func TestEngineUntrackStaleRestoresDNS(t *testing.T) {
 	}
 	found := false
 	for _, h := range hist {
-		if h.Reason == "untracked — DNS records restored" {
+		if h.Reason == "untracked — DNS records are being restored" {
 			found = true
 		}
 	}

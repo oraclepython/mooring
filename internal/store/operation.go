@@ -111,6 +111,13 @@ func operationAddTx(ctx context.Context, tx *ent.Tx, op Operation) error {
 	if op.Result != nil {
 		c.SetResult(op.Result)
 	}
+	c.SetSubject(op.Subject)
+	switch {
+	case op.FinishedAt != nil:
+		c.SetFinishedAt(op.FinishedAt.UTC())
+	case op.Status == OperationDone || op.Status == OperationCancelled:
+		c.SetFinishedAt(op.CreatedAt.UTC())
+	}
 	err := c.Exec(ctx)
 	if op.Key != "" && ent.IsConstraintError(err) {
 		return ErrOperationKey
@@ -131,11 +138,63 @@ func (s *SQLite) OperationByKey(ctx context.Context, key string, since time.Time
 	if err != nil {
 		return Operation{}, err
 	}
-	return Operation{ID: r.ID, Kind: r.Kind, Status: r.Status, Key: key, BodySHA256: r.BodySha256,
-		ETag: r.Etag, Result: r.Result, CreatedAt: r.CreatedAt}, nil
+	return fromOperation(r), nil
 }
 
-// OperationPrune implements Store.
+func fromOperation(r *ent.Operation) Operation {
+	o := Operation{ID: r.ID, Kind: r.Kind, Status: r.Status, BodySHA256: r.BodySha256,
+		ETag: r.Etag, Result: r.Result, CreatedAt: r.CreatedAt, Subject: r.Subject}
+	if r.IdemKey != nil {
+		o.Key = *r.IdemKey
+	}
+	if r.FinishedAt != nil {
+		o.FinishedAt = new(r.FinishedAt.UTC())
+	}
+	return o
+}
+
+// OperationGet implements Store.
+func (s *SQLite) OperationGet(ctx context.Context, id string) (Operation, error) {
+	return getOperation(ctx, s.client.Operation, id)
+}
+
+// OperationGetIn is OperationGet in the caller's transaction.
+func (s *SQLite) OperationGetIn(ctx context.Context, tx SQLTx, id string) (Operation, error) {
+	etx, err := joinTx(ctx, tx)
+	if err != nil {
+		return Operation{}, err
+	}
+	return getOperation(ctx, etx.Operation, id)
+}
+
+func getOperation(ctx context.Context, c *ent.OperationClient, id string) (Operation, error) {
+	r, err := c.Get(ctx, id)
+	if ent.IsNotFound(err) {
+		return Operation{}, ErrNotFound
+	}
+	if err != nil {
+		return Operation{}, err
+	}
+	return fromOperation(r), nil
+}
+
+// OperationsRunning implements Store.
+func (s *SQLite) OperationsRunning(ctx context.Context, kind string) ([]Operation, error) {
+	rows, err := s.client.Operation.Query().
+		Where(operation.Kind(kind), operation.Status(OperationRunning)).
+		Order(ent.Asc(operation.FieldCreatedAt), ent.Asc(operation.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Operation, len(rows))
+	for i, r := range rows {
+		out[i] = fromOperation(r)
+	}
+	return out, nil
+}
+
+// OperationPrune implements Store. It never deletes a running row.
 func (s *SQLite) OperationPrune(ctx context.Context, before time.Time) (int, error) {
-	return s.client.Operation.Delete().Where(operation.CreatedAtLT(before.UTC())).Exec(ctx)
+	return s.client.Operation.Delete().
+		Where(operation.CreatedAtLT(before.UTC()), operation.StatusNEQ(OperationRunning)).Exec(ctx)
 }

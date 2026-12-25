@@ -447,6 +447,10 @@ func init() {
 	operationDescEtag := operationFields[5].Descriptor()
 	// operation.DefaultEtag holds the default value on creation for the etag field.
 	operation.DefaultEtag = operationDescEtag.Default.(string)
+	// operationDescSubject is the schema descriptor for subject field.
+	operationDescSubject := operationFields[8].Descriptor()
+	// operation.DefaultSubject holds the default value on creation for the subject field.
+	operation.DefaultSubject = operationDescSubject.Default.(string)
 	// operationDescID is the schema descriptor for id field.
 	operationDescID := operationFields[0].Descriptor()
 	// operation.IDValidator is a validator for the "id" field. It is called by the builders before save.
