@@ -2,31 +2,64 @@
 	import { mooring } from '../../../lib/stores/mooring';
 	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
-	import { loadAllNotifications, loadMoreNotifications, markAllRead, markRead, notifications, notificationsNext, unread } from '../../../lib/stores/notifications';
+	import { api, problemOf } from '../../../lib/api/client';
+	import NewRows from '../../../lib/components/NewRows.svelte';
+	import Pager from '../../../lib/components/Pager.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { pagedList } from '../../../lib/paged.svelte';
+	import { onNotification, onOpen } from '../../../lib/stores/drift';
+	import { markAllRead, markRead, pageUnread, unread, type Notification } from '../../../lib/stores/notifications';
 
-	let failed = $state(false);
+	const list = pagedList<Notification>({
+		names: () => [],
+		load: async (q) => {
+			const setUnread = pageUnread();
+			const { data, response, error } = await api.GET('/v1/notifications', { params: { query: { ...(q.offset && { offset: q.offset }), limit: q.limit } } });
+			if (!data) return { rows: [], total: 0, problem: problemOf(response, error) };
+			setUnread(data.unread);
+			return { rows: data.items, total: data.page.total, problem: null };
+		},
+		live: { id: (n) => n.id, newer: (a, b) => Date.parse(b.time) - Date.parse(a.time) }
+	});
+
 	let actionFailed = $state(false);
 	onMount(() => {
-		void loadAllNotifications().then((ok) => (failed = !ok));
+		const offNote = onNotification(list.arrived);
+		const offOpen = onOpen(list.resync);
+		return () => {
+			offNote();
+			offOpen();
+		};
 	});
+
+	const read = (n: Notification, at: string) => ({ ...n, read_at: n.read_at ?? at });
+	async function one(note: Notification) {
+		actionFailed = !(await markRead(note));
+		if (!actionFailed) list.update((rows) => rows.map((n) => (n.id === note.id ? read(n, new Date().toISOString()) : n)));
+	}
+	async function all() {
+		actionFailed = !(await markAllRead());
+		if (!actionFailed) list.update((rows) => rows.map((n) => read(n, new Date().toISOString())));
+	}
 	const local = (t: string) => fmtTime(t, $mooring);
 	const sev = (s: string) => (s === 'error' ? 'sev-error' : s === 'warn' || s === 'warning' ? 'sev-warn' : 'sev-info');
 </script>
 
 <h1>Notifications</h1>
-{#if failed}<p class="error" role="alert">The notifications could not be read</p>{/if}
+<ProblemList problem={list.problem} />
 {#if actionFailed}<p class="error" role="alert">The notification could not be marked read</p>{/if}
-<button disabled={$unread === 0} onclick={async () => (actionFailed = !(await markAllRead()))}>Mark all read</button>
+<button disabled={$unread === 0} onclick={() => void all()}>Mark all read</button>
 <p class="muted">{$unread} unread</p>
+<NewRows count={list.fresh} onshow={() => list.page(0)} />
 <ul class="notes">
-	{#each $notifications as n (n.id)}
+	{#each list.rows as n (n.id)}
 		<li class="{sev(n.severity)} {n.read_at ? 'read' : 'unread'}">
 			{#if n.type.startsWith('change-set-') && n.entity}<a href={`/operations/activity/${encodeURIComponent(n.entity)}`}><strong>{n.title}</strong></a>{:else if n.type === 'engine-leftovers'}<a href="/operations/activity"><strong>{n.title}</strong></a>{:else}<strong>{n.title}</strong>{/if} <span class="muted">{n.type} · {local(n.time)}</span>
-			{#if !n.read_at}<button onclick={async () => (actionFailed = !(await markRead(n.id)))}>Mark read</button>{/if}
+			{#if !n.read_at}<button onclick={() => void one(n)}>Mark read</button>{/if}
 		</li>
 	{/each}
 </ul>
-{#if $notificationsNext}<button onclick={() => void loadMoreNotifications().then((ok) => (failed = !ok))}>Load more</button>{/if}
+<Pager total={list.total} offset={list.query.offset} limit={list.query.limit} onpage={list.page} onsize={list.size} />
 
 <style>
 	.notes { list-style: none; padding: 0; }

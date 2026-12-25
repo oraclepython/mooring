@@ -2,10 +2,13 @@ import { get } from 'svelte/store';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', async () => await import('../testing-page.svelte'));
+import { goto } from '$app/navigation';
+import { page as pg } from '../testing-page.svelte';
 import Header from '../components/Header.svelte';
 import Page from '../../routes/monitoring/notifications/+page.svelte';
 import { connectDrift } from './drift';
-import { loadAllNotifications, loadMoreNotifications, notifications, notificationsNext, resetNotifications, startNotifications, unread } from './notifications';
+import { markRead, notifications, pageUnread, resetNotifications, unread } from './notifications';
 import { fmtDays } from './lifecycle';
 
 class FakeES {
@@ -29,6 +32,11 @@ let failRead = false;
 let override: ((u: URL) => Promise<Response> | null) | null = null;
 let calls: { method: string; path: string; search: string }[] = [];
 beforeEach(() => {
+	pg.url = new URL('http://x/monitoring/notifications');
+	vi.mocked(goto).mockReset();
+	vi.mocked(goto).mockImplementation(async (to) => {
+		pg.url = new URL(String(to), pg.url);
+	});
 	vi.stubGlobal('matchMedia', () => ({ matches: false }));
 	FakeES.made = [];
 	calls = [];
@@ -44,7 +52,7 @@ beforeEach(() => {
 		if (failRead && req.method === 'POST') return new Response('x', { status: 500 });
 		if (u.pathname === '/v1/notifications' && req.method === 'GET') {
 			const items = u.searchParams.get('unread') ? [note(1)] : [note(1), note(2, { read_at: '2026-12-10T11:00:00Z' })];
-			return Response.json({ items, next: '', unread: serverUnread });
+			return Response.json({ items, next: '', unread: serverUnread, page: { total: items.length } });
 		}
 		if (u.pathname === '/v1/notifications/read') return Response.json({ marked: 1 });
 		if (u.pathname.endsWith('/read')) return Response.json(note(1, { read_at: 'x' }));
@@ -73,13 +81,13 @@ it('the bell count is hidden at 0', async () => {
 	expect(bell.querySelector('.badge')).toBeNull();
 });
 
-it('Mark all read zeroes the count', async () => {
+it('Mark all read zeroes the count and marks the rows shown', async () => {
 	render(Page);
 	expect(await screen.findByText('title 2')).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
 	await waitFor(() => expect(get(unread)).toBe(0));
 	expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/notifications/read')).toBe(true);
-	expect(get(notifications).every((n) => n.read_at)).toBe(true);
+	await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull());
 });
 
 it('mark one read', async () => {
@@ -87,6 +95,16 @@ it('mark one read', async () => {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Mark read' }));
 	await waitFor(() => expect(get(unread)).toBe(0));
 	expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/notifications/n1/read')).toBe(true);
+	await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull());
+});
+
+it('mark read lowers the count by one for a notification the store does not hold, once', async () => {
+	unread.set(5);
+	await Promise.all([markRead(note(1)), markRead(note(1))]);
+	expect(get(unread)).toBe(4);
+	await markRead(note(2, { read_at: 'x' }));
+	expect(get(unread)).toBe(4);
+	expect(get(notifications)).toEqual([]);
 });
 
 it('the bell reloads the count when the SSE stream reopens', async () => {
@@ -120,71 +138,74 @@ it('a failed mark read shows an alert and keeps the count', async () => {
 	expect(get(unread)).toBe(1);
 });
 
-it('an older load that resolves last does not overwrite a newer one', async () => {
-	let release1!: () => void;
-	let n = 0;
+/** paged answers GET /v1/notifications from a list the test can grow. */
+function paged(all: ReturnType<typeof note>[]) {
 	override = (u) => {
 		if (u.pathname !== '/v1/notifications') return null;
-		n++;
-		if (n === 1) return new Promise<Response>((res) => (release1 = () => res(Response.json({ items: [note(1)], next: '', unread: 1 }))));
-		return Promise.resolve(Response.json({ items: [note(7)], next: '', unread: 1 }));
+		const offset = Number(u.searchParams.get('offset') ?? 0);
+		const limit = Number(u.searchParams.get('limit'));
+		return Promise.resolve(Response.json({ items: all.slice(offset, offset + limit), unread: all.length, page: { total: all.length } }));
 	};
-	const first = loadAllNotifications();
-	await waitFor(() => expect(n).toBe(1));
-	await loadAllNotifications();
-	release1();
-	await first;
-	expect(get(notifications).map((x) => x.id)).toEqual(['n7']);
-});
+}
+const titles = () => [...document.querySelectorAll('.notes strong')].map((e) => e.textContent);
+const later = (n: number) => note(n, { time: `2026-12-11T10:00:0${n}Z` });
 
-it('an unread reload during the full load keeps the full list and its cursor', async () => {
-	let release!: () => void;
-	override = (u) => {
-		if (u.pathname !== '/v1/notifications') return null;
-		if (u.searchParams.get('unread')) return Promise.resolve(Response.json({ items: [note(1)], next: '', unread: 1 }));
-		return new Promise<Response>((res) => (release = () => res(Response.json({ items: [note(1), note(2)], next: 'c9', unread: 1 }))));
-	};
-	const all = loadAllNotifications();
-	await waitFor(() => expect(release).toBeTypeOf('function'));
-	const stop = startNotifications();
-	await waitFor(() => expect(calls.some((c) => c.search === '?unread=1')).toBe(true));
-	await new Promise((r) => setTimeout(r, 10));
-	release();
-	await all;
-	stop();
-	expect(get(notifications).map((x) => x.id)).toEqual(['n1', 'n2']);
-	expect(get(notificationsNext)).toBe('c9');
-});
-
-it('a Load more page in flight during logout appends nothing', async () => {
-	notificationsNext.set('c1');
-	let release!: () => void;
-	override = (u) => {
-		if (u.pathname !== '/v1/notifications') return null;
-		return new Promise<Response>((res) => (release = () => res(Response.json({ items: [note(5)], next: 'c2', unread: 1 }))));
-	};
-	const more = loadMoreNotifications();
-	await waitFor(() => expect(release).toBeTypeOf('function'));
-	resetNotifications();
-	release();
-	await more;
-	expect(get(notifications)).toEqual([]);
-	expect(get(notificationsNext)).toBe('');
-});
-
-it('Load more appends the next page', async () => {
-	override = (u) => {
-		if (u.pathname !== '/v1/notifications') return null;
-		if (u.searchParams.get('next') === 'c1') return Promise.resolve(Response.json({ items: [note(2), note(3)], next: '', unread: 1 }));
-		return Promise.resolve(Response.json({ items: [note(1), note(2)], next: 'c1', unread: 1 }));
-	};
+it('page 1 takes a live notification at the top and keeps the page size', async () => {
+	pg.url = new URL('http://x/monitoring/notifications?limit=2');
+	paged([note(2), note(1)]);
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	render(Page);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
-	await waitFor(() => expect(get(notifications).map((x) => x.id)).toEqual(['n1', 'n2', 'n3']));
-	await waitFor(() => expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull());
-	expect(loadMoreNotifications).toBeTypeOf('function');
+	await waitFor(() => expect(titles()).toEqual(['title 2', 'title 1']));
+	FakeES.made[0].fire('notification', later(3));
+	await waitFor(() => expect(titles()).toEqual(['title 3', 'title 2']));
+	expect(screen.getByText('1–2 of 3')).toBeInTheDocument();
+	close();
+});
+
+it('a later page stands still, says "1 new" and goes to page 1', async () => {
+	pg.url = new URL('http://x/monitoring/notifications?offset=2&limit=2');
+	paged([note(3), note(2), note(1)]);
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	render(Page);
+	await waitFor(() => expect(titles()).toEqual(['title 1']));
+	FakeES.made[0].fire('notification', later(4));
+	expect(await screen.findByText('1 new')).toBeInTheDocument();
+	expect(titles()).toEqual(['title 1']);
+	await fireEvent.click(screen.getByRole('button', { name: 'Go to the newest' }));
+	expect(pg.url.search).toBe('?limit=2');
+	close();
+});
+
+it('a reopened stream reads page 1 again', async () => {
+	const all = [note(1)];
+	paged(all);
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	render(Page);
+	await waitFor(() => expect(titles()).toEqual(['title 1']));
+	all.unshift(later(2));
+	FakeES.made[0].onopen!();
+	await waitFor(() => expect(titles()).toEqual(['title 2', 'title 1']));
+	close();
+});
+
+it('a failed read shows the problem', async () => {
+	override = (u) => (u.pathname === '/v1/notifications' ? Promise.resolve(Response.json({ title: 'Bad things', status: 500 }, { status: 500 })) : null);
+	render(Page);
+	expect(await screen.findByText(/Bad things/)).toBeInTheDocument();
 });
 
 it('fmtDays pluralises', () => {
 	expect([0, 1, 2].map(fmtDays)).toEqual(['0 days', '1 day', '2 days']);
+});
+
+it('the unread count of an older page read, or of one before a logout, is dropped', () => {
+	const older = pageUnread();
+	const newer = pageUnread();
+	newer(3);
+	older(9);
+	expect(get(unread)).toBe(3);
+	const late = pageUnread();
+	resetNotifications();
+	late(7);
+	expect(get(unread)).toBe(0);
 });

@@ -5,7 +5,7 @@ import { refreshDraft } from './draft';
 import { loadMooring } from './mooring';
 import { loadInstance } from './instance';
 import { loadOperation, onDeployResult, onDeployStep, operation, type ResultEvent, type StepEvent } from './operations';
-import { eventsDropped, onDhcpEvent, refetchEvents, reloadEvents, syncDdns, type DhcpEvent } from './events';
+import { eventsDropped, onDhcpEvent, resyncEvents, syncDdns, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -167,7 +167,7 @@ function start(): void {
 		for (const f of openListeners) f();
 		void refreshDraft(); // it may have moved while the stream was down
 		void refreshDrift();
-		void reloadEvents();
+		resyncEvents();
 		void syncDdns();
 		void catchUpLog();
 		const op = get(operation);
@@ -263,7 +263,7 @@ function start(): void {
 	});
 	// the server skipped some dhcp-event: this client was too slow
 	src.addEventListener('dhcp-events-missed', () => {
-		void refetchEvents();
+		resyncEvents();
 		void syncDdns();
 	});
 	src.addEventListener('dns', () => {

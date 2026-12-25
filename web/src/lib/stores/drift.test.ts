@@ -106,38 +106,33 @@ it('a dhcpd-gate event reads GET /v1/drift once and sets dhcpdLoad', async () =>
 	close();
 });
 
-it('a dhcp-event goes to the events store; reconnect re-reads the events once', async () => {
+it('a dhcp-event goes to the event listeners; a reopened stream asks them to resync', async () => {
 	const ev = await import('./events');
-	GET.mockReset();
-	GET.mockResolvedValue({ data: { items: [], next: '', subscriber: {} }, response: { ok: true } });
 	ev.resetEvents();
-	await ev.loadEvents({ types: [], ip: '', mac: '' });
-	GET.mockClear();
-	GET.mockResolvedValue({ data: { current: cur, items: [], next: '', subscriber: {} }, response: { ok: true } });
+	const got = vi.fn();
+	const resync = vi.fn();
+	const off = [ev.onEvent(got), ev.onEventsResync(resync)];
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	const es = FakeES.made[0];
 	es.fire('dhcp-event', { id: 'x1', type: 'ddns-failure', time: '2026-12-10T10:00:00Z', ip: '', mac: '', name: '', line: '', detail: {} });
 	expect(get(ev.ddns)?.count).toBe(1);
-	expect(get(ev.events).map((e) => e.id)).toEqual(['x1']);
+	expect(got.mock.calls.map((c) => c[0].id)).toEqual(['x1']);
 	es.onopen?.();
-	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/dhcp-events', expect.anything()));
-	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events' && !isBaseline(c))).toHaveLength(1);
+	expect(resync).toHaveBeenCalledTimes(1);
+	off.forEach((f) => f());
 	close();
 });
 
-it('a dhcp-events-missed re-reads the events and the ddns baseline once', async () => {
+it('a dhcp-events-missed asks for a resync and re-reads the ddns baseline once', async () => {
 	const ev = await import('./events');
-	GET.mockReset();
-	GET.mockResolvedValue({ data: { items: [], next: '', subscriber: {} }, response: { ok: true } });
 	ev.resetEvents();
-	await ev.loadEvents({ types: [], ip: '', mac: '' });
-	GET.mockClear();
+	const resync = vi.fn();
+	const off = ev.onEventsResync(resync);
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	FakeES.made[0].fire('dhcp-events-missed', {});
-	await vi.waitFor(() => expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events')).toHaveLength(2));
-	const calls = GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events');
-	expect(calls.filter(isBaseline)).toHaveLength(1);
-	expect(calls.filter((c) => !isBaseline(c))).toHaveLength(1);
+	expect(resync).toHaveBeenCalledTimes(1);
+	expect(GET.mock.calls.filter(isBaseline)).toHaveLength(1);
+	off();
 	close();
 });
 
