@@ -281,8 +281,18 @@ func TestAppliedHookNotAdopted(t *testing.T) {
 	if !errors.Is(err, ErrNotAdopted) || row.Status != store.DeploymentApplied {
 		t.Fatalf("%+v %v", row, err)
 	}
-	if len(*got) != 1 {
-		t.Errorf("hook calls %d, want 1", len(*got))
+	// Not recorded yet: the hooks run once it is, and only then.
+	if len(*got) != 0 {
+		t.Errorf("hook calls %d before the record", len(*got))
+	}
+	f.p.Store = f.st
+	for range 2 {
+		if err := f.p.Relook(context.Background(), f.d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(*got) != 1 || (*got)[0].DeploymentID != row.ID {
+		t.Errorf("hook calls %+v, want 1", *got)
 	}
 }
 

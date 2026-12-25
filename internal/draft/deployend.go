@@ -203,6 +203,10 @@ func (p *Pipeline) claim() bool {
 	return p.held.CompareAndSwap(true, false) || p.deploying.CompareAndSwap(false, true)
 }
 
+// claimFree is claim for a look at a question: a flag held for an undecided
+// deployment is left to EndDeployment.
+func (p *Pipeline) claimFree() bool { return p.deploying.CompareAndSwap(false, true) }
+
 // release gives the flag up: back to a hold while a running operation is
 // undecided, else through endDeploy.
 func (p *Pipeline) release(kind string) {
@@ -269,10 +273,13 @@ func (p *Pipeline) EndDeployment(ctx context.Context, id string, d *deploy.Deplo
 	return err
 }
 
-// Relook looks again at the unresolved deployment and ends it when what it finds decides. It returns at once when there is none or an operation runs.
+// Relook looks again at the unresolved deployment and ends it when what it finds decides. It returns at once when there is none, and with ErrDeploymentRunning when an operation runs: then the look is still to be made.
 func (p *Pipeline) Relook(ctx context.Context, d *deploy.Deployer) error {
-	if p.Unresolved() == "" || !p.claim() {
+	if p.Unresolved() == "" && !p.Deploying() {
 		return nil
+	}
+	if !p.claimFree() {
+		return ErrDeploymentRunning
 	}
 	kind := KindExclusive
 	defer func() { p.release(kind) }()
@@ -376,8 +383,10 @@ func (p *Pipeline) BeginAnswer(ctx context.Context, id, answer string, d *deploy
 	return r, nil
 }
 
-// answer is BeginAnswer's work. finish looks first and restarts only when
-// that does not end the deployment; both look again afterwards.
+// answer is BeginAnswer's work. Both answers look first, and act only when
+// that does not end the deployment, and again afterwards. finish does not
+// restart a dhcpd that runs on the file; put_back does not replace a file that
+// somebody changed since the question was asked: that is a new question.
 func (p *Pipeline) answer(ctx context.Context, o *openDeployment, answer string, caller *deploy.Deployer) (store.Deployment, error) {
 	rec := o.rec
 	d := new(*caller)
@@ -396,9 +405,13 @@ func (p *Pipeline) answer(ctx context.Context, o *openDeployment, answer string,
 	}
 	var problems []string
 	var rerr error
+	asked := rec.state.Reason
+	if _, err := p.decide(ctx, o, d, answerWait, nil); err != nil || rec.isClosed() {
+		return o.row, err
+	}
 	if answer == AnswerFinish {
-		if _, err := p.decide(ctx, o, d, answerWait, nil); err != nil || rec.isClosed() {
-			return o.row, err
+		if o.loaded {
+			return o.row, nil
 		}
 		hash := ""
 		switch o.look {
@@ -412,6 +425,9 @@ func (p *Pipeline) answer(ctx context.Context, o *openDeployment, answer string,
 		}
 		problems, rerr = d.Finish(ctx, hash)
 	} else {
+		if now := rec.state.Reason; now != asked && (now == ReasonOtherFile || now == ReasonUnreadable) {
+			return o.row, nil
+		}
 		dep := o.row
 		dep.Backup = rec.state.Backup
 		problems, rerr = d.PutBack(ctx, dep, rec.state.OldSHA256)
@@ -462,6 +478,7 @@ type openDeployment struct {
 	rec     *deployRun
 	secrets []string
 	look    deploy.FileState // what the last look found
+	loaded  bool             // dhcpd ran on it
 }
 
 // The deployment of op. Without its row, or with a state that cannot be
@@ -596,7 +613,7 @@ func (p *Pipeline) decide(ctx context.Context, o *openDeployment, d *deploy.Depl
 	if ctx.Err() != nil {
 		return false, context.Cause(ctx)
 	}
-	o.look = l.File
+	o.look, o.loaded = l.File, l.Loaded
 	found := l.File == deploy.FileOld || l.File == deploy.FileNew
 	// A record-only deployment has no new file: the live one stays.
 	isNew := l.File == deploy.FileNew || applied && st.RecordOnly && found

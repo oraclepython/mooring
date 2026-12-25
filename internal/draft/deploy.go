@@ -314,7 +314,9 @@ func (p *Pipeline) install(ctx context.Context, caller *deploy.Deployer, pr prep
 				derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
 			}
 		}
-		if v == nil && row.Status == store.DeploymentApplied {
+		// With its operation still open it is not recorded: what ends it later
+		// (decide) runs the hooks.
+		if v == nil && row.Status == store.DeploymentApplied && rec.isClosed() {
 			a := appliedOf(row, pr)
 			a.HistoryStored = historyStored
 			if p.runApplied(ctx, a, pr.secrets) {

@@ -35,6 +35,7 @@ type openDeployments struct {
 	moved   chan struct{}   // closed when a deployment's operation may have changed
 	looking bool
 	again   bool
+	missed  bool // a look found the pipeline busy: look when that ends
 
 	answers map[string]string // the answer that runs, by deployment id
 
@@ -66,6 +67,7 @@ func (s *Server) hookDeployments(p *draft.Pipeline) {
 	p.Attention = s.deploymentAttention
 	p.Told = s.deploymentTold
 	p.OnDeployEnd(s.deploymentsEnded)
+	p.OnDeployEnd(s.lookIfMissed)
 }
 
 // beginDeployment is the pipeline's Ops: it tells of the new operation.
@@ -237,6 +239,28 @@ func (s *Server) DeploymentClose(ctx context.Context, tx store.SQLTx, id string)
 	return nil
 }
 
+// missedLook has the look made when what holds the pipeline ends, or at once
+// when it just has: then lookIfMissed may have come too early.
+func (s *Server) missedLook() {
+	s.open.mu.Lock()
+	defer s.open.mu.Unlock()
+	s.open.missed = true
+	if !s.pipeline.Deploying() {
+		s.open.missed, s.open.again = false, true
+	}
+}
+
+// lookIfMissed makes the look that found the pipeline busy.
+func (s *Server) lookIfMissed(string) {
+	s.open.mu.Lock()
+	missed := s.open.missed
+	s.open.missed = false
+	s.open.mu.Unlock()
+	if missed {
+		s.LookAgain()
+	}
+}
+
 // Relook looks again at the deployment that waits for an answer. One runs at
 // a time: a call during it returns at once and it looks once more.
 func (s *Server) Relook(ctx context.Context) {
@@ -251,7 +275,10 @@ func (s *Server) Relook(ctx context.Context) {
 		s.open.again = false
 		s.open.mu.Unlock()
 		if d, err := s.deployer(); err == nil {
-			if err := s.pipeline.Relook(ctx, d); err != nil && ctx.Err() == nil {
+			err := s.pipeline.Relook(ctx, d)
+			if errors.Is(err, draft.ErrDeploymentRunning) {
+				s.missedLook()
+			} else if err != nil && ctx.Err() == nil {
 				s.log.Warn("the deployment could not be looked at again", "err_type", errType(err))
 			}
 		}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/deploy/deploytest"
+	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/store"
@@ -341,6 +342,44 @@ func (s noRecord) RecordHistory(ctx context.Context, es []store.HistoryEntry) er
 }
 
 // TestHistoryOnce: the entries are stored once, with the deployment's end.
+// finishFails refuses the first *left ends of a deployment.
+type finishFails struct {
+	store.Store
+	left *int
+}
+
+func (f finishFails) DeploymentFinish(ctx context.Context, e store.DeploymentEnd) (store.Draft, *store.Notification, error) {
+	if *f.left > 0 {
+		*f.left--
+		return store.Draft{}, nil, errors.New("database is locked")
+	}
+	return f.Store.DeploymentFinish(ctx, e)
+}
+
+// TestLookAfterHold: a look asked for while something else holds the pipeline
+// is made when that ends.
+func TestLookAfterHold(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.RestartErrs, d.h.WaitErrs = []error{panicOnUse{}}, []error{errors.New("down")}
+	func() {
+		defer func() { _ = recover() }()
+		d.deploy(d.tag)
+	}()
+	p := d.srv.pipeline
+	opWait(t, "it asks", func() bool { return p.Unresolved() != "" && !p.Deploying() })
+	d.srv.SetLook(func() { go d.srv.Relook(context.Background()) })
+	before := len(d.h.CallList())
+	p.Exclusive(func() {
+		d.srv.DhcpdEvent(dhcpevent.Event{Type: dhcpevent.Started, Time: time.Now()})
+		time.Sleep(50 * time.Millisecond) // the look finds the pipeline busy
+		if n := len(d.h.CallList()); n != before {
+			t.Errorf("%d calls during the hold", n-before)
+		}
+	})
+	opWait(t, "the deployment is finished", func() bool { return p.Unresolved() == "" })
+	opWait(t, "the looks end", func() bool { return !p.Deploying() })
+}
+
 func TestHistoryOnce(t *testing.T) {
 	t.Run("a deployment", func(t *testing.T) {
 		d := newDepFixture(t)
@@ -349,6 +388,22 @@ func TestHistoryOnce(t *testing.T) {
 		id, _ := body(t, d.deploy(d.tag), 201)["id"].(string)
 		if n := historyOf(t, d.srv.store, id); n != 1 || apart != 0 {
 			t.Errorf("%d entries, %d written apart", n, apart)
+		}
+	})
+	t.Run("a record that fails at first", func(t *testing.T) {
+		d := newDepFixture(t)
+		left := 2 // the end, and its second try without the entries
+		d.srv.pipeline.Store = finishFails{d.srv.pipeline.Store, &left}
+		if w := d.deploy(d.tag); w.Code != 500 {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+		list, err := d.srv.store.DeploymentList(context.Background())
+		if err != nil || len(list) != 1 {
+			t.Fatal(list, err)
+		}
+		dep := list[0]
+		if n := historyOf(t, d.srv.store, dep.ID); n != 1 || dep.Status != store.DeploymentApplied || d.srv.pipeline.Unresolved() != "" {
+			t.Errorf("%d entries, row %+v", n, dep)
 		}
 	})
 	t.Run("a finished deployment", func(t *testing.T) {

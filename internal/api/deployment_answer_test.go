@@ -338,7 +338,11 @@ func TestDeploymentAnswerRunning(t *testing.T) {
 func TestDeploymentAnswerPutBack(t *testing.T) {
 	for _, reason := range []string{"not_loaded", "other_file"} {
 		t.Run(reason, func(t *testing.T) {
-			a := newAsked(t)
+			var still []error
+			if reason == "not_loaded" { // put_back looks first
+				still = []error{errors.New("never ready")}
+			}
+			a := newAsked(t, still...)
 			if reason == "other_file" {
 				writeText(t, a.path, "default-lease-time 60;\n")
 				d, err := a.srv.deployer()

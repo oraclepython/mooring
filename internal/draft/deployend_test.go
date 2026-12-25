@@ -678,7 +678,7 @@ func TestLoadOpenHoldsWrites(t *testing.T) {
 		if s.p.Exclusive(func() {}) {
 			t.Error("exclusive while held")
 		}
-		if err := s.p.Relook(context.Background(), s.d); err != nil || len(s.h.CallList()) != 0 {
+		if err := s.p.Relook(context.Background(), s.d); !errors.Is(err, ErrDeploymentRunning) || len(s.h.CallList()) != 0 {
 			t.Errorf("relook while held: %v %v", err, s.h.CallList())
 		}
 		s.end(t)
@@ -828,11 +828,16 @@ func TestAnswers(t *testing.T) {
 		})
 		t.Run(reason+"/put_back", func(t *testing.T) {
 			s := unresolved(t, reason)
+			want := []string{"restart", "wait 30s", "wait 1s"}
+			if canFinish { // it looks first; of another file nothing is asked
+				s.h.WaitErrs = []error{errNotUp}
+				want = append([]string{"wait 1s"}, want...)
+			}
 			row, err := s.answer(t, AnswerPutBack)
 			if err != nil || row.Status != store.DeploymentRestored || s.live(t) != s.oldText {
 				t.Fatalf("%+v %v", row, err)
 			}
-			if got := s.h.CallList(); !slices.Equal(got, []string{"restart", "wait 30s", "wait 1s"}) {
+			if got := s.h.CallList(); !slices.Equal(got, want) {
 				t.Errorf("calls %v", got)
 			}
 			s.check(t, endRestored)
@@ -863,9 +868,6 @@ func TestAnswers(t *testing.T) {
 			s := unresolved(t, ReasonNotLoaded)
 			s.h.RestartErrs = []error{errors.New("docker: no such container")}
 			s.h.WaitErrs = []error{errNotUp, errNotUp}
-			if answer == AnswerPutBack {
-				s.h.WaitErrs = []error{errNotUp}
-			}
 			_, err := s.answer(t, answer)
 			if _, ok := errors.AsType[*deploy.Error](err); !ok {
 				t.Errorf("err %v", err)
@@ -879,6 +881,44 @@ func TestAnswers(t *testing.T) {
 			}
 		})
 	}
+	t.Run("put_back, dhcpd loaded the new file meanwhile", func(t *testing.T) {
+		s := unresolved(t, ReasonNotLoaded)
+		s.untouched(t, func() {
+			if row, err := s.answer(t, AnswerPutBack); err != nil || row.Status != store.DeploymentApplied {
+				t.Errorf("%+v %v", row, err)
+			}
+		})
+		s.check(t, endApplied)
+	})
+	t.Run("put_back, somebody wrote the file meanwhile", func(t *testing.T) {
+		s := unresolved(t, ReasonNotLoaded)
+		if err := os.WriteFile(s.d.LivePath(), []byte(otherText), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		s.untouched(t, func() {
+			if row, err := s.answer(t, AnswerPutBack); err != nil || row.Status != store.DeploymentInterrupted {
+				t.Errorf("%+v %v", row, err)
+			}
+		})
+		s.check(t, asks(ReasonOtherFile))
+		// Asked again with that file in place, it is the person's choice.
+		if row, err := s.answer(t, AnswerPutBack); err != nil || row.Status != store.DeploymentRestored || s.live(t) != s.oldText {
+			t.Errorf("%+v %v", row, err)
+		}
+	})
+	t.Run("finish, only the record fails", func(t *testing.T) {
+		s := unresolved(t, ReasonNotRecorded)
+		s.p.Store = opStore{Store: s.st, finish: func(e store.DeploymentEnd) error {
+			if e.Adopt {
+				return errors.New("disk full")
+			}
+			return nil
+		}}
+		s.untouched(t, func() { _, _ = s.answer(t, AnswerFinish) })
+		if s.p.Unresolved() != s.id {
+			t.Error("the question closed")
+		}
+	})
 	t.Run("not the one", func(t *testing.T) {
 		s := unresolved(t, ReasonNotLoaded)
 		s.untouched(t, func() {
@@ -911,7 +951,7 @@ func TestAnswers(t *testing.T) {
 		if err := s.p.Acknowledge(ctx, s.id); !errors.Is(err, ErrDeploymentRunning) {
 			t.Errorf("acknowledge: %v", err)
 		}
-		if err := s.p.Relook(ctx, s.d); err != nil {
+		if err := s.p.Relook(ctx, s.d); !errors.Is(err, ErrDeploymentRunning) {
 			t.Errorf("relook: %v", err)
 		}
 		close(release)
