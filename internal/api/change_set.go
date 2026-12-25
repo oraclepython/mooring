@@ -50,17 +50,21 @@ type changeSetState struct {
 	Via      string `json:"via"`
 	Base     string `json:"base"`
 	Revision string `json:"revision"`
-	// AfterDeployment is the newest deployment when the stage deploying was
-	// stored: the change set's own is newer.
-	AfterDeployment string     `json:"after_deployment"`
-	Deployment      string     `json:"deployment"`
-	Zones           []string   `json:"zones"`
-	Jobs            []string   `json:"jobs"`
-	Outcome         string     `json:"outcome"` // a status of the operation; "" while running
-	Reason          string     `json:"reason"`
-	Problem         *opProblem `json:"problem"`  // masked
-	Problems        []string   `json:"problems"` // the deployment's lines, masked
-	Left            []string   `json:"left"`
+	// Before are the deployments of Revision that existed when a second answer
+	// stored the stage deploying: none of them is this run's. A first run has
+	// none, as its revision was new.
+	Before []string `json:"before"`
+	// Replayed is the head that last carried the change over to a new base (a
+	// reconcile with the change pending); "" if none did.
+	Replayed   string     `json:"replayed"`
+	Deployment string     `json:"deployment"`
+	Zones      []string   `json:"zones"`
+	Jobs       []string   `json:"jobs"`
+	Outcome    string     `json:"outcome"` // a status of the operation; "" while running
+	Reason     string     `json:"reason"`
+	Problem    *opProblem `json:"problem"`  // masked
+	Problems   []string   `json:"problems"` // the deployment's lines, masked
+	Left       []string   `json:"left"`
 	// Attempt numbers the runs of the change set; absent means 1.
 	Attempt int `json:"attempt,omitempty"`
 	// Answer is the batch's masked answer.
@@ -390,12 +394,17 @@ func (s *Server) runChangeSet(ctx context.Context, id string) error {
 
 // deployChangeSet deploys the staged revision, shown in the deploy console.
 func (s *Server) deployChangeSet(ctx context.Context, id string, st changeSetState) error {
-	rows, err := s.store.DeploymentList(ctx)
-	if err != nil {
-		return err
-	}
-	if len(rows) > 0 {
-		st.AfterDeployment = rows[0].ID
+	st.Before = nil
+	if st.Attempt > 1 {
+		rows, err := s.store.DeploymentList(ctx)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row.RevisionID == st.Revision {
+				st.Before = append(st.Before, row.ID)
+			}
+		}
 	}
 	st.Stage = stageDeploying
 	if ok, err := s.storeChangeSet(ctx, id, st); err != nil || !ok {
@@ -424,6 +433,17 @@ func (s *Server) deployChangeSet(ctx context.Context, id string, st changeSetSta
 		return s.pipeline.BeginDeploy(ctx, draft.ETag(st.Revision), d)
 	})
 	if err != nil {
+		// A person may have deployed this revision since the change set
+		// staged it: then their deployment is the change set's.
+		if errors.Is(err, draft.ErrEmptyDraft) || errors.Is(err, draft.ErrDeploymentRunning) {
+			row, found, lerr := s.ownDeployment(ctx, st)
+			if lerr != nil {
+				return lerr
+			}
+			if found {
+				return s.deploymentEnded(ctx, id, st, row, nil, nil)
+			}
+		}
 		s.failDeploy(refused, rr, store.Deployment{}, err)
 		st.Problem = problemOfAnswer(refused)
 		if errors.Is(err, draft.ErrPrecondition) {
@@ -489,23 +509,33 @@ func (s *Server) awaitDeployment(ctx context.Context, id string, st changeSetSta
 	return s.deploymentEnded(ctx, id, st, run.row, run.err, run.problem)
 }
 
-// foundDeployment goes on from the deployment's row: the newest one of the
-// revision that is newer than AfterDeployment. Without one, BeginDeploy was
-// not reached or its refusal was not stored.
+// ownDeployment is the change set's deployment: one of its revision that is
+// not in Before, the newest by the list if there are several.
+func (s *Server) ownDeployment(ctx context.Context, st changeSetState) (store.Deployment, bool, error) {
+	rows, err := s.store.DeploymentList(ctx) // newest first
+	if err != nil {
+		return store.Deployment{}, false, err
+	}
+	i := slices.IndexFunc(rows, func(row store.Deployment) bool {
+		return row.RevisionID == st.Revision && !slices.Contains(st.Before, row.ID)
+	})
+	if i < 0 {
+		return store.Deployment{}, false, nil
+	}
+	return rows[i], true, nil
+}
+
+// foundDeployment goes on from the deployment's row. Without one, BeginDeploy
+// was not reached or its refusal was not stored.
 func (s *Server) foundDeployment(ctx context.Context, id string, st changeSetState) error {
-	rows, err := s.store.DeploymentList(ctx)
+	row, found, err := s.ownDeployment(ctx, st)
 	if err != nil {
 		return err
 	}
-	for _, row := range rows {
-		if row.ID == st.AfterDeployment {
-			break
-		}
-		if row.RevisionID == st.Revision {
-			return s.deploymentEnded(ctx, id, st, row, nil, nil)
-		}
+	if !found {
+		return s.decide(ctx, id, st, store.OperationNeedsAttention, reasonNotDeployed)
 	}
-	return s.decide(ctx, id, st, store.OperationNeedsAttention, reasonNotDeployed)
+	return s.deploymentEnded(ctx, id, st, row, nil, nil)
 }
 
 // deploymentEnded goes on from the end of the change set's deployment; err

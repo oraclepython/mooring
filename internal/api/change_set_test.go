@@ -260,7 +260,7 @@ func TestChangeSetDone(t *testing.T) {
 	if results, _ := answer["results"].([]any); len(results) != 1 {
 		t.Errorf("answer %v", m["answer"])
 	}
-	for _, k := range []string{"start", "after_deployment", "jobs", "repeated"} {
+	for _, k := range []string{"start", "before", "replayed", "jobs", "repeated"} {
 		if _, ok := m[k]; ok {
 			t.Errorf("view shows %s", k)
 		}

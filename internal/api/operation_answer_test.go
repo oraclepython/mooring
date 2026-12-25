@@ -371,6 +371,8 @@ func TestResolveAcknowledge(t *testing.T) {
 			if _, err := f.st.Adopt(context.Background(), f.draftNow(t).HeadID); err != nil {
 				t.Fatal(err)
 			}
+		} else {
+			f.writeLive(t, string(f.old)) // the live file does not hold it either
 		}
 		before, calls := f.draftNow(t), len(f.h.CallList())
 		m := body(t, f.resolve(id, "acknowledge"), 200)
