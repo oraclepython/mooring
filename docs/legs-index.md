@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-25: ns10 d742006 = main (documents only since).
+Last swept 2026-12-25: ns10 b9cad95 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N18](02.legs-index/N18-dbos-status-view.md) | DBOS status view, read-only (B-208): leg 33, in progress |
+| — | Nothing in progress |
 
 ## Next (not approved; Dan chooses)
 

@@ -1,6 +1,6 @@
 # B-208: A read-only view of the DBOS status
 
-- **Status:** open
+- **Status:** done in leg-33
 - **Area:** API
 - **Timeline group:** N18
 - **Source:** Dan, 2026-12-25 (question: is there a DBOS status to query for ongoing or leftover operations?)

@@ -27,3 +27,12 @@ Status: [plan](../plans/leg-33-dbos-status.md) approved by Dan, 2026-12-25. Item
 9. One check 2 minutes after the start raises a notification `engine-leftovers` (warning) when there are problems, but not again for the same ones as last time. One timer, no polling. (Dan's decision 1: taken as recommended.)
 10. Web: a panel at the top of Operations > Activity, no new menu. It reads again on the operation events that the list already uses.
 11. No migration, no new setting.
+
+## 3. Results (2026-12-25)
+
+- Built: `Runner.Open`, the comparison, `GET /v1/engine` and the check after the start (8a4df1e), the panel (4f74931), the end-to-end test (4450aaf), fixes after the checks and the review (45eac61, 9bf9f3c). PR #275, merged as b9cad95.
+- Found in the check of the panel: the failure text was only "Service Unavailable"; finished work could go on showing as "1 open", because DBOS marks the end just after Mooring tells of it.
+- The review found no serious defect and no false alarm, and confirmed that the view only reads. Fixed: steady events could keep the panel empty; a question hid real DBOS problems of its operation. The rest is in [B-210](../01.legs-backlog/B-210-leg-33-review-minors.md).
+- Checks on 9bf9f3c: the full gate (1029 API tests) and all 52 end-to-end tests.
+- Upgrade of a copy from d742006: passed; the old version also runs on the new data.
+- ns10: about 7 s down, no row lost, dhcpd not restarted, no drift. The view shows nothing open and nothing left over.
