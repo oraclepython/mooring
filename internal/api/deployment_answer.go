@@ -126,7 +126,7 @@ func (s *Server) resolveDeployment(w http.ResponseWriter, r *http.Request, op st
 	s.ops.add(console)
 	w.Header().Set("Location", "/v1/operations/"+op.ID)
 	s.writeOperation(w, r, http.StatusAccepted, op.ID)
-	s.finishInConsole(r.Clone(context.WithoutCancel(r.Context())), console, run, s.answerTail(st.Mode),
+	s.finishInConsole(r.Clone(context.WithoutCancel(r.Context())), console, run, s.answerTail(st.Mode, action),
 		func(store.Deployment, error, *captureWriter) { s.answerEnded(op.ID) })
 }
 
@@ -166,8 +166,9 @@ func (s *Server) answerEnded(id string) {
 }
 
 // answerTail renders the end of an answer's run for the deploy console: an
-// applied one as a deployment or restore of mode does, any other as a problem.
-func (s *Server) answerTail(mode string) deployTailFunc {
+// applied one as a deployment or restore of mode does, a put_back that put the
+// old file back as 200, any other as a problem.
+func (s *Server) answerTail(mode, action string) deployTailFunc {
 	return func(w http.ResponseWriter, r *http.Request, row store.Deployment, err error) {
 		op, _, open, rerr := s.deploymentOp(r.Context(), row.ID)
 		var p deployProblem
@@ -179,6 +180,9 @@ func (s *Server) answerTail(mode string) deployTailFunc {
 			}
 		case err != nil:
 			s.failDeploy(w, r, row, err)
+			return
+		case action == draft.AnswerPutBack && row.Status == store.DeploymentRestored:
+			writeJSON(w, http.StatusOK, viewOfDeployment(row))
 			return
 		case row.Status != store.DeploymentApplied:
 			p = newDeployProblem(http.StatusConflict, "not_applied", "the deployment ended as "+string(row.Status))

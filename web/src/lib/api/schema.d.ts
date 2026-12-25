@@ -18992,7 +18992,7 @@ export interface paths {
                         "application/json": components["schemas"]["OperationDetail"];
                     };
                 };
-                /** @description deploy: the deployment follows, as for a new change set. finish, put_back: the work goes on in the background, shown in the deploy console under the same id (deploy-step events, then deploy-result), and the event operation at its end */
+                /** @description deploy: the deployment follows, as for a new change set. finish, put_back: the work goes on in the background, shown in the deploy console under the same id (deploy-step events, then deploy-result: 201 when it is applied, 200 when put_back put the old file back, 409 deployment_unresolved when the question stays, 409 not_applied for any other end), and the event operation at its end */
                 202: {
                     headers: {
                         /** @description /v1/operations/{id} */

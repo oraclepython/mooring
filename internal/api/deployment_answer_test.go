@@ -355,9 +355,8 @@ func TestDeploymentAnswerPutBack(t *testing.T) {
 			a.events.drain()
 			body(t, a.answer(a.id, "put_back"), 202)
 			_, res := a.events.answered(t, "failed")
-			b, _ := json.Marshal(res["body"])
-			if res["status"] != "restored" || res["http_status"] != float64(409) ||
-				!strings.Contains(string(b), "The deployment ended as restored") {
+			got, _ := res["body"].(map[string]any)
+			if res["status"] != "restored" || res["http_status"] != float64(200) || got["id"] != a.id || got["status"] != "restored" {
 				t.Errorf("result %v", res)
 			}
 			m := a.detail(t, a.id)
