@@ -91,9 +91,9 @@ func (s *Subscriber) add(l dhcpevent.LogLine) {
 }
 
 // Page returns up to limit lines, newest first, with Seq below before (0:
-// from the newest), the number of lines kept, and next: the Seq of the last
+// from the newest) after skipping offset of them, the number of lines kept, and next: the Seq of the last
 // line returned when older ones exist, else 0.
-func (s *Subscriber) Page(before uint64, limit int) (lines []Line, total int, next uint64) {
+func (s *Subscriber) Page(before uint64, offset, limit int) (lines []Line, total int, next uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	total = len(s.lines)
@@ -101,6 +101,10 @@ func (s *Subscriber) Page(before uint64, limit int) (lines []Line, total int, ne
 	i := len(s.lines) - 1
 	for ; i >= 0 && len(lines) < limit; i-- {
 		if before != 0 && s.lines[i].Seq >= before {
+			continue
+		}
+		if offset > 0 {
+			offset--
 			continue
 		}
 		lines = append(lines, s.lines[i])

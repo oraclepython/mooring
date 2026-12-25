@@ -132,7 +132,7 @@ func (s *SQLite) ListHistory(ctx context.Context, q HistoryQuery) ([]HistoryEntr
 		ps = append(ps, historyentry.Or(historyentry.TimeLT(bt), historyentry.And(historyentry.TimeEQ(bt), historyentry.IDLT(q.BeforeID))))
 	}
 	rows, err := s.client.HistoryEntry.Query().Where(ps...).
-		Order(ent.Desc(historyentry.FieldTime), ent.Desc(historyentry.FieldID)).Limit(q.Limit).All(ctx)
+		Order(ent.Desc(historyentry.FieldTime), ent.Desc(historyentry.FieldID)).Offset(q.Offset).Limit(q.Limit).All(ctx)
 	if err != nil {
 		return nil, err
 	}

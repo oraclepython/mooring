@@ -30,14 +30,43 @@ func parsePage(r *http.Request) (pageReq, error) {
 		}
 		p.limit, p.limited = n, true
 	}
-	if q.Has("offset") {
-		n, err := strconv.Atoi(q.Get("offset"))
-		if err != nil || n < 0 {
-			return p, badRequest("offset", "invalid_range", "offset must be 0 or more")
-		}
-		p.offset = n
+	offset, err := parseOffset(r)
+	if err != nil {
+		return p, err
 	}
+	p.offset = offset
 	return p, nil
+}
+
+// parseOffset reads ?offset= (0 or more, default 0).
+func parseOffset(r *http.Request) (int, error) {
+	q := r.URL.Query()
+	if !q.Has("offset") {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(q.Get("offset"))
+	if err != nil || n < 0 {
+		return 0, badRequest("offset", "invalid_range", "offset must be 0 or more")
+	}
+	return n, nil
+}
+
+// parseCursorOffset is parseOffset for a list that also has a cursor, in the
+// query parameter cursor: a request gives one or the other.
+func parseCursorOffset(r *http.Request, cursor string) (int, error) {
+	n, err := parseOffset(r)
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 && r.URL.Query().Get(cursor) != "" {
+		return 0, badRequest("offset", "invalid_combination", "offset and "+cursor+" cannot be used together")
+	}
+	return n, nil
+}
+
+// cursorPage is the page object of a list that has a cursor too (leg 34).
+func cursorPage(total int, next string, offset, limit int) map[string]any {
+	return map[string]any{"total": total, "next": next, "offset": offset, "limit": limit}
 }
 
 // applyPage returns the window of list and the page object; total is the

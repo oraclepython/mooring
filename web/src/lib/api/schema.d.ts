@@ -79,6 +79,8 @@ export interface paths {
                     limit?: number;
                     /** @description The next cursor of the previous page (opaque) */
                     before?: string;
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -95,7 +97,7 @@ export interface paths {
                         "application/json": components["schemas"]["DnsFindingPage"];
                     };
                 };
-                /** @description invalid_kind, invalid_open, invalid_range (limit outside 1..1000) or invalid_cursor */
+                /** @description invalid_kind, invalid_open, invalid_range (limit outside 1..1000), invalid_cursor, invalid_range (offset below 0) or invalid_combination (offset above 0 with before) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -371,6 +373,8 @@ export interface paths {
                     limit?: number;
                     /** @description The next cursor of the previous page (opaque) */
                     before?: string;
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -387,7 +391,7 @@ export interface paths {
                         "application/json": components["schemas"]["DhcpEventPage"];
                     };
                 };
-                /** @description invalid_type, invalid_since, invalid_until, invalid_range (limit outside 1..1000) or invalid_cursor */
+                /** @description invalid_type, invalid_since, invalid_until, invalid_range (limit outside 1..1000), invalid_cursor, invalid_range (offset below 0) or invalid_combination (offset above 0 with before) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -16297,6 +16301,8 @@ export interface paths {
                     limit?: number;
                     /** @description The next cursor of the previous page (opaque) */
                     before?: string;
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -16313,7 +16319,7 @@ export interface paths {
                         "application/json": components["schemas"]["HistoryPage"];
                     };
                 };
-                /** @description invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500) or invalid_cursor */
+                /** @description invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500), invalid_cursor, invalid_range (offset below 0) or invalid_combination (offset above 0 with before) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -16625,6 +16631,8 @@ export interface paths {
                     limit?: number;
                     /** @description The cursor a previous page answered as next */
                     next?: string;
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -16641,7 +16649,7 @@ export interface paths {
                         "application/json": components["schemas"]["NotificationPage"];
                     };
                 };
-                /** @description invalid_range (limit) or invalid_cursor (next) */
+                /** @description invalid_range (limit, offset), invalid_cursor (next) or invalid_combination (offset above 0 with next) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -17320,6 +17328,8 @@ export interface paths {
                     limit?: number;
                     /** @description The next value of the previous page: only lines with a smaller seq */
                     before?: number;
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -17336,7 +17346,7 @@ export interface paths {
                         "application/json": components["schemas"]["LogPage"];
                     };
                 };
-                /** @description invalid_range (limit outside 1..500) or invalid_value (before is not a number) */
+                /** @description invalid_range (limit outside 1..500), invalid_value (before is not a number), invalid_range (offset below 0) or invalid_combination (offset above 0 with before) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -20706,6 +20716,10 @@ export interface components {
         CursorPage: {
             /** @description Rows the filters match, ignoring the cursor and the limit. */
             total: number;
+            /** @description Rows skipped. */
+            offset: number;
+            /** @description The page size used. */
+            limit: number;
             /** @description Same as the top-level next; empty at the end. */
             next: string;
         };
@@ -20926,6 +20940,9 @@ export interface components {
             page: {
                 /** @description Lines kept (at most 1000) */
                 total: number;
+                /** @description Rows skipped. */
+                offset: number;
+                /** @description The page size used. */
                 limit: number;
                 /** @description Pass as before for the next, older page; omitted on the last page */
                 next?: number;

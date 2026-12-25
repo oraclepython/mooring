@@ -135,6 +135,12 @@ func (s *Server) handleDNSFindings(w http.ResponseWriter, r *http.Request) {
 		}
 		q.BeforeTime, q.BeforeID = t, id
 	}
+	offset, err := parseCursorOffset(r, "before")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q.Offset = offset
 	rows, err := s.store.DNSFindings(r.Context(), q)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -154,7 +160,7 @@ func (s *Server) handleDNSFindings(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next}})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": cursorPage(total, next, q.Offset, q.Limit)})
 }
 
 func (s *Server) handleDNSFindingGet(w http.ResponseWriter, r *http.Request) {

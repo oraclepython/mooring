@@ -298,6 +298,7 @@ type DNSFindingQuery struct {
 	BeforeTime time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID) by LastSeen
 	BeforeID   string
 	Limit      int // 1..1000
+	Offset     int // rows skipped after filter and order; 0: none
 }
 
 // DNSOwned is a DNS record Mooring manages.
@@ -312,6 +313,7 @@ type DhcpEventQuery struct {
 	BeforeTime time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
 	BeforeID   string    // used only together with BeforeTime (ignored when BeforeTime is zero)
 	Limit      int       // 1..1000
+	Offset     int       // rows skipped after filter and order; 0: none
 }
 
 // HistoryChange is one field change of a history entry, masked.
@@ -339,6 +341,7 @@ type HistoryQuery struct {
 	BeforeTime                                     time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
 	BeforeID                                       string    // used only together with BeforeTime (ignored when BeforeTime is zero)
 	Limit                                          int       // 1..1000
+	Offset                                         int       // rows skipped after filter and order; 0: none
 }
 
 // HistoryGap records that the change history may be incomplete (leg 21).
