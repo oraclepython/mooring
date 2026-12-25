@@ -70,7 +70,7 @@ export function pagedList<T>(o: {
 			problem = a.problem;
 			read = true;
 			if (!a.problem && a.total > 0 && q.offset >= a.total) {
-				go(q.filters, Math.floor((a.total - 1) / q.limit) * q.limit, q.limit);
+				go(q.filters, Math.floor((a.total - 1) / q.limit) * q.limit, q.limit, true); // Back must not land past the end again
 				return;
 			}
 			reading = false;

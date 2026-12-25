@@ -1,5 +1,7 @@
 import { writable } from 'svelte/store';
 import { api, problemOf, type Problem } from '../api/client';
+import type { ListQuery } from '../listquery';
+import type { PageAnswer } from '../paged.svelte';
 import type { components } from '../api/schema';
 
 export type LifecycleRow = components['schemas']['LifecycleRow'];
@@ -12,37 +14,28 @@ export type Counts = components['schemas']['LifecycleResult']['counts'];
 /** Ruling 15e-15: web copy only. */
 export const staleHint = 'Apple device? Check that Private Wi-Fi Address is Fixed or Off for this network.';
 
-export const rows = writable<LifecycleRow[]>([]);
 export const counts = writable<Counts | null>(null);
-export const rowsError = writable<Problem | null>(null);
 export const actionError = writable<Problem | null>(null);
 
 let gen = 0;
 export function resetLifecycle(): void {
-	rows.set([]);
 	counts.set(null);
-	rowsError.set(null);
 	actionError.set(null);
 	gen++;
 }
 
-/** loadRows reads the table; an answer to an older request is dropped. */
-export async function loadRows(state: LifecycleState | '', q: string): Promise<void> {
+const states: string[] = ['active', 'stale', 'not_tracked', 'never_seen'] satisfies LifecycleState[];
+/** stateOf is the state the address names; anything else is All. */
+export const stateOf = (v: string | undefined): LifecycleState | '' => (v && states.includes(v) ? (v as LifecycleState) : '');
+
+/** readRows reads one page of the table and sets the counts; counts of an older request are dropped. */
+export async function readRows({ filters, offset, limit }: ListQuery): Promise<PageAnswer<LifecycleRow>> {
 	const my = ++gen;
-	const query: { state?: LifecycleState; q?: string } = {};
-	if (state) query.state = state;
-	if (q) query.q = q;
-	try {
-		const r = await api.GET('/v1/lifecycle', { params: { query } });
-		if (my !== gen) return;
-		if (r.data) {
-			rows.set(r.data.items);
-			counts.set(r.data.counts);
-			rowsError.set(null);
-		} else rowsError.set(problemOf(r.response, r.error));
-	} catch {
-		if (my === gen) rowsError.set({ status: 0, title: 'The lifecycle list could not be read' });
-	}
+	const state = stateOf(filters.state);
+	const r = await api.GET('/v1/lifecycle', { params: { query: { ...(state && { state }), ...(filters.q && { q: filters.q }), limit, offset } } });
+	if (!r.data) return { rows: [], total: 0, problem: problemOf(r.response, r.error) };
+	if (my === gen) counts.set(r.data.counts);
+	return { rows: r.data.items, total: r.data.page?.total ?? r.data.items.length, problem: null };
 }
 
 /** daysUntil is the whole days from now to t; null for no date. */

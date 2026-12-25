@@ -1,5 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', async () => await import('../../../lib/testing-page.svelte'));
+import { goto } from '$app/navigation';
+import { page as pg } from '../../../lib/testing-page.svelte';
 import Page from './+page.svelte';
 import { resetDns } from '../../../lib/stores/dns';
 import { connectDrift } from '../../../lib/stores/drift';
@@ -29,7 +33,7 @@ function stub() {
 		if (u.pathname === '/v1/dns/sweep') return Response.json({ job_id: 'j1' }, { status: 202 });
 		if (u.pathname.endsWith('/remove')) return removeAnswer();
 		if (u.pathname === '/v1/dns/findings') {
-			const key = u.searchParams.get('zone') || u.searchParams.get('before') || '';
+			const key = u.searchParams.get('zone') || '';
 			await delay[key];
 			return Response.json(pages[key] ?? { items: [], next: '' });
 		}
@@ -43,6 +47,11 @@ beforeEach(() => {
 	pages = {};
 	delay = {};
 	removeAnswer = () => Response.json({ job_id: 'j2' }, { status: 202 });
+	pg.url = new URL('http://x/monitoring/dns');
+	vi.mocked(goto).mockReset();
+	vi.mocked(goto).mockImplementation(async (to) => {
+		pg.url = new URL(String(to), pg.url);
+	});
 	resetDns();
 	stub();
 });
@@ -83,13 +92,33 @@ it('filters build the query', async () => {
 	expect(q.get('open')).toBe('false');
 });
 
-it('Load more passes before=next', async () => {
-	pages = { '': { items: [fnd(2)], next: 'c1' }, c1: { items: [fnd(1)], next: '' } };
+const paged = (items: unknown[], total: number) => ({ items, next: '', page: { total, offset: 0, limit: 25, next: '' } });
+const asked = (i: number) => Object.fromEntries(findingCalls().at(i)!.u.searchParams);
+
+it('page 2 asks for offset 25 with the filters; Apply goes back to offset 0', async () => {
+	pages = { '': paged([fnd(2)], 60), 'z.': paged([fnd(2)], 60) };
+	pg.url = new URL('http://x/monitoring/dns?zone=z.&open=false');
 	render(Page);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
-	expect(await screen.findByText('host1')).toBeInTheDocument();
-	expect(findingCalls()[1].u.searchParams.get('before')).toBe('c1');
-	expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+	await screen.findByText('host2');
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	await vi.waitFor(() => expect(asked(-1)).toEqual({ zone: 'z.', open: 'false', limit: '25', offset: '25' }));
+	await fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'untracked' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+	await vi.waitFor(() => expect(asked(-1)).toEqual({ kind: 'untracked', zone: 'z.', open: 'false', limit: '25', offset: '0' }));
+	expect(goto).toHaveBeenLastCalledWith('/monitoring/dns?kind=untracked&zone=z.&open=false', { reset: false });
+});
+
+it('the address fills the inputs, and Back restores them', async () => {
+	pg.url = new URL('http://x/monitoring/dns?kind=untracked&zone=z.&open=false');
+	render(Page);
+	const kind = () => (screen.getByLabelText('Kind') as HTMLSelectElement).value;
+	const zone = () => (screen.getByLabelText('Zone') as HTMLInputElement).value;
+	const open = () => (screen.getByLabelText('Open only') as HTMLInputElement).checked;
+	expect([kind(), zone(), open()]).toEqual(['untracked', 'z.', false]);
+	await vi.waitFor(() => expect(findingCalls()).toHaveLength(1));
+	pg.url = new URL('http://x/monitoring/dns');
+	await vi.waitFor(() => expect([kind(), zone(), open()]).toEqual(['', '', true]));
+	await vi.waitFor(() => expect(asked(-1)).toEqual({ open: 'true', limit: '25', offset: '0' }));
 });
 
 it('drops a stale answer', async () => {
@@ -148,6 +177,7 @@ it('an SSE dns event reloads status and findings', async () => {
 	const before = calls.length;
 	for (const f of listeners['dns']) f();
 	await vi.waitFor(() => expect(findingCalls()).toHaveLength(2));
+	expect(findingCalls()[1].u.search).toBe(findingCalls()[0].u.search);
 	expect(calls.length).toBeGreaterThan(before + 1);
 	expect(calls.filter((c) => c.u.pathname === '/v1/dns')).toHaveLength(2);
 	close();
@@ -188,17 +218,4 @@ it('a remove 409 survives an SSE-triggered findings reload', async () => {
 	await new Promise((r) => setTimeout(r, 20));
 	expect(screen.getByText('Finding is not open')).toBeInTheDocument();
 	close();
-});
-
-it('a remount shows the store filter in the controls and loads with it', async () => {
-	const first = render(Page);
-	await vi.waitFor(() => expect(findingCalls()).toHaveLength(1));
-	await fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'untracked' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
-	await vi.waitFor(() => expect(findingCalls()).toHaveLength(2));
-	first.unmount();
-	render(Page);
-	expect((screen.getByLabelText('Kind') as HTMLSelectElement).value).toBe('untracked');
-	await vi.waitFor(() => expect(findingCalls()).toHaveLength(3));
-	expect(findingCalls()[2].u.searchParams.get('kind')).toBe('untracked');
 });

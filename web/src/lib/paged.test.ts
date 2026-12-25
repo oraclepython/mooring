@@ -48,7 +48,7 @@ it('a page past the end goes to the last page, never to an empty table', async (
 	pg.url = new URL('http://x/list?offset=100&limit=10');
 	const list = mount({ load: async (q) => answer(q.offset < 30 ? [1] : [], 30) });
 	await settle();
-	expect(goto).toHaveBeenCalledWith('/list?offset=20&limit=10', { reset: false });
+	expect(goto).toHaveBeenCalledWith('/list?offset=20&limit=10', { reset: false, replaceState: true }); // Back must not land past the end again
 	expect(list.query.offset).toBe(20);
 	expect(ids(list)).toEqual(['r1']);
 });

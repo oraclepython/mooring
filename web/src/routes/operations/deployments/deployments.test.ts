@@ -68,7 +68,7 @@ it('goes to the last page when the offset is past the total', async () => {
 	pg.url = new URL('http://x/operations/deployments?offset=100');
 	stubList([], 30);
 	render(List);
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/deployments?offset=25', { reset: false }));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/deployments?offset=25', { reset: false, replaceState: true }));
 });
 
 it('the deployment page shows its times in the one format', async () => {
