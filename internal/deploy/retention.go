@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,31 +94,52 @@ var ErrNoBackup = errors.New("no backup")
 // that is above live.DefaultMax bytes. No error holds a path or a file name.
 // The bytes hold the file's secrets.
 func (d *Deployer) ReadBackup(dep store.Deployment) ([]byte, error) {
-	if dep.Backup == "" {
-		return nil, ErrNoBackup
+	if err := d.checkBackupName(dep); err != nil {
+		return nil, err
 	}
-	if !d.backupPattern(dep.ID).MatchString(dep.Backup) {
-		return nil, errors.New("read backup: backup name is not one of Mooring's")
-	}
-	for _, c := range d.backupFolders() {
-		path := filepath.Join(c.dir, dep.Backup)
-		fi, err := os.Lstat(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		var b []byte
-		if err == nil {
-			b, err = readRegular(path, fi)
-		}
-		if err != nil {
-			if pe, ok := errors.AsType[*fs.PathError](err); ok {
-				err = pe.Err // the path stays out
-			}
-			return nil, fmt.Errorf("read backup: %s: %w", c.role, err)
-		}
-		return b, nil
+	for b, err := range d.backupCopies(dep.Backup) {
+		return b, err
 	}
 	return nil, ErrNoBackup
+}
+
+// checkBackupName is ErrNoBackup when dep names no backup, and an error when
+// the name is not the one backup gives dep.
+func (d *Deployer) checkBackupName(dep store.Deployment) error {
+	if dep.Backup == "" {
+		return ErrNoBackup
+	}
+	if !d.backupPattern(dep.ID).MatchString(dep.Backup) {
+		return errors.New("read backup: backup name is not one of Mooring's")
+	}
+	return nil
+}
+
+// backupCopies yields each copy there is of the backup name, the config
+// folder's first: its content, or why it cannot be read.
+func (d *Deployer) backupCopies(name string) iter.Seq2[[]byte, error] {
+	return func(yield func([]byte, error) bool) {
+		for _, c := range d.backupFolders() {
+			path := filepath.Join(c.dir, name)
+			fi, err := os.Lstat(path)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			var b []byte
+			if err == nil {
+				b, err = readRegular(path, fi)
+			}
+			if err != nil {
+				if pe, ok := errors.AsType[*fs.PathError](err); ok {
+					err = pe.Err // the path stays out
+				}
+				b, err = nil, fmt.Errorf("read backup: %s: %w", c.role, err)
+			}
+			if !yield(b, err) {
+				return
+			}
+		}
+	}
 }
 
 var errNotRegular = errors.New("not a regular file")
