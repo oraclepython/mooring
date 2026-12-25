@@ -22,10 +22,10 @@ number, a row in its area table here, and a place in a timeline group.
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-25 (legs 29, 30), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-25 (legs 29 to 32), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-25: ns10 b4afd30 = main (documents only since).
+Last swept 2026-12-25: ns10 d742006 = main (documents only since).
 
 ## Timeline
 
@@ -47,10 +47,11 @@ or two groups are also listed as **Next** in the legs index.
 | N13 | done 2026-12-24 (leg 26) | **Helper progress signal** ✅ | B-181 | Notice a hung log or event stream, or a stuck follower, while Docker still answers; without polling. Moved out of N9 on 2026-12-23. |
 | N15 | done 2026-12-24 (leg 27) | **Deployments pages, preserved copies, retention** ✅ | B-198 | Dan, 2026-12-24. Three slices. |
 | N16 | done 2026-12-24 (leg 28) | **Deployment details: path, file, differences** ✅ | B-201 | Dan, 2026-12-24. One slice. |
-| N17 | no date; Dan picks | **Durable operations: DNS records, deployments and change sets on DBOS** | B-203 | Dan, 2026-12-24. Slices A and B (leg 29), C (leg 30) and E (leg 31) are done. D (deployments and restores): asked for by Dan, 2026-12-25; the plan of leg 32 waits for approval. |
+| N17 | done 2026-12-25 (legs 29 to 32) | **Durable operations: DNS records, deployments and change sets on DBOS** ✅ | B-203 | Dan, 2026-12-24. Slices A and B (leg 29), C (leg 30), E (leg 31) and D (leg 32). |
+| N18 | no date; Dan picks | **DBOS status view** | B-208 | Dan, 2026-12-25, after leg 32. Read-only. Small. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
-| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197, B-199, B-202, B-204, B-205, B-206, B-207 | Known and harmless today; each entry says why it was parked. |
+| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196, B-197, B-199, B-202, B-204, B-205, B-206, B-207, B-209 | Known and harmless today; each entry says why it was parked. |
 
 Housekeeping items (B-053) are in the legs index.
 
@@ -115,11 +116,13 @@ Housekeeping items (B-053) are in the legs index.
 | [B-194](01.legs-backlog/B-194-stale-openapi-summaries-by-name.md) | OpenAPI summaries still say "by name" | done in leg-25 (PR #220) |
 | [B-195](01.legs-backlog/B-195-nested-create-into-an-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch | done (PR #222, 2026-12-23) |
 | [B-196](01.legs-backlog/B-196-leg-25-review-minors.md) | Leg 25 review minors | parked |
-| [B-203](01.legs-backlog/B-203-durable-operations.md) | Durable operations: lifecycle, deployments, batches | open |
+| [B-203](01.legs-backlog/B-203-durable-operations.md) | Durable operations: lifecycle, deployments, batches | done in leg-32 |
 | [B-204](01.legs-backlog/B-204-leg-29a-review-minors.md) | Leg 29a review minors | parked |
 | [B-205](01.legs-backlog/B-205-leg-29b-review-minors.md) | Leg 29b minors | parked |
 | [B-206](01.legs-backlog/B-206-leg-30-review-minors.md) | Leg 30 minors | parked |
 | [B-207](01.legs-backlog/B-207-leg-31-review-minors.md) | Leg 31 minors | parked |
+| [B-208](01.legs-backlog/B-208-dbos-status-view.md) | A read-only view of the DBOS status | open |
+| [B-209](01.legs-backlog/B-209-leg-32-review-minors.md) | Leg 32 minors | parked |
 
 ## Conf and semantics
 

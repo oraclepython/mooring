@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-25: ns10 b4afd30 = main (documents only since).
+Last swept 2026-12-25: ns10 d742006 = main (documents only since).
 
 ## Legs
 
@@ -73,6 +73,7 @@ Every row is merged into main and deployed on ns10.
 | [29](03.legs-done/leg-29-durable-batches.md) | Atomic records, and batches on DBOS (N17, slices A and B): a stop at a bad moment loses no record, and a batch sent again is not applied twice; PRs #256, #258, on ns10 649d75a |
 | [30](03.legs-done/leg-30-dns-records.md) | DNS records of stale hosts on DBOS (N17, slice C): the DNS work is followed to its end and the true outcome recorded; with the fix of issue #261; PRs #262, #263, on ns10 bf7edd8 |
 | [31](03.legs-done/leg-31-change-sets.md) | Change sets on DBOS (N17, slice E): stage and deploy as one operation that survives a stop, Operations > Activity; with the fix of issue #266; PRs #267, #268, on ns10 b4afd30 |
+| [32](03.legs-done/leg-32-deployments.md) | Deployments and restores on DBOS (N17, slice D): an interrupted one is brought to a true end or asks; PR #271, on ns10 d742006 |
 
 ## Other finished items
 

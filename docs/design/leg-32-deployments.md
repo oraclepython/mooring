@@ -62,3 +62,12 @@ Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, approved by D
     end is recorded. A look that finds the pipeline busy is made when that
     ends. An answer or a restart by hand that comes during a look waits
     for it (a second or so) and is not refused.
+
+## 3. Results (2026-12-25)
+
+- Built: marks, look and put-back (f068b30), store and the workflow `deployment` (3dbefa7), the pipeline (f6f9d1f, 23ec96d, 0e1d24a), start, events and stop (66529fd, 6d923a4), API and answers (594dccd, e7b2a3b), web (755eea9), kill tests (478c303), fixes after the review (872b0a7, be83291, 655d0a4). PR #271, merged as d742006.
+- The whole-branch review found no way for a start, an event or a look to replace the live file or restart dhcpd. It found history stored twice after a failed record, `put_back` acting without looking, looks lost while the pipeline is busy, and a needless restart on `finish`: all fixed (ruling 26). Two rare ones are left ([B-209](../01.legs-backlog/B-209-leg-32-review-minors.md)).
+- The end-to-end tests then found that an answer right after the question was refused for about a second, because a second look was under way: fixed in 655d0a4.
+- Checks on 655d0a4: the full gate (1019 API tests) and all 51 end-to-end tests. Five of them are new and kill or stop the API at each point against a real dhcpd. Not driven there: a put-back that was not restarted yet, then answered; unit tests cover it.
+- Upgrade of a copy from b4afd30: passed; the old version also runs on the new data.
+- ns10: about 6 s down, no row lost, dhcpd not restarted, no drift. No deployment was run on ns10 as a test.
