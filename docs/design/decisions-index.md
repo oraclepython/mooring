@@ -769,6 +769,16 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 28-6 | A broken live file is masked by a wider rule, and every known key is masked everywhere | Claude's call | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 28-7 | Merge and ns10 deployment approved with the plan | Dan, 2026-12-24 | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
 
+## Leg 29: durable operations (2026-12-24)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 29-1 | DBOS is Mooring's engine for work with several steps, its tables in `mooring.db`; its own polling is accepted | Dan, 2026-12-24 | [design §7](2026-12-24-durable-operations-design.md#7-engine-dbos) |
+| 29-2 | Batches are the first to use DBOS; the Go DHCP server is a larger, later plan | Dan, 2026-12-24 | [design §10](2026-12-24-durable-operations-design.md#10-slices) |
+| 29-3 | A batch stays all or nothing: one workflow with one database step; never applied later by itself | Claude → Dan | [leg-29 §2](leg-29-durable-batches.md#2-rulings-claudes-calls-approved-with-the-plan) |
+| 29-4 | `Idempotency-Key`: the first answer again for 24 hours; another body is 422; a refusal is not remembered | Claude → Dan | [leg-29 §2](leg-29-durable-batches.md#2-rulings-claudes-calls-approved-with-the-plan) |
+| 29-5 | DBOS holds ids and hashes only, never a batch's body | Claude → Dan | [leg-29 §2](leg-29-durable-batches.md#2-rulings-claudes-calls-approved-with-the-plan) |
+
 ## Tracking and process (2026-12-11/12)
 
 | ID | Decision | Who | Link |
