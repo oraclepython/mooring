@@ -50,13 +50,13 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| — | Nothing in progress |
+| [N17](02.legs-index/N17-durable-operations.md) | Durable operations: DNS records, deployments and change sets on DBOS (B-203) |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N17](02.legs-index/N17-durable-operations.md) | Durable operations: DNS records, deployments and change sets on DBOS (B-203) |
+| — | Empty: Dan picks from the backlog |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
