@@ -103,3 +103,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [One date and time format](03.legs-done/item-2026-12-24-date-and-time-format.md) | 2026-12-24 · PRs #235, #237 |
 | [Automatic clean-ups keep the newest deployments](03.legs-done/item-2026-12-24-clean-ups-keep-newest.md) | 2026-12-24 · PR #245 |
 | [Leg 26: first day on ns10 checked](03.legs-done/item-2026-12-25-leg-26-first-day-check.md) | 2026-12-25 · no PR |
+| [Saving the retention rules removes nothing](03.legs-done/item-2026-12-25-save-does-not-clean.md) | 2026-12-25 · PR #278 |
