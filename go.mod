@@ -65,3 +65,10 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.0 // indirect
 )
+
+// modernc.org/sqlite must run with exactly the libc its own go.mod names; DBOS
+// asks for a newer one. Change both lines together with modernc.org/sqlite.
+replace (
+	modernc.org/libc => modernc.org/libc v1.80.1
+	modernc.org/memory => modernc.org/memory v1.12.1
+)
