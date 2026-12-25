@@ -23122,6 +23122,55 @@
     ]
    }
   },
+  "/v1/engine": {
+   "get": {
+    "summary": "What DBOS has open or left over",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EngineStatus"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "engine_unavailable: DBOS could not be read, so it is not known whether anything is left over",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/operations": {
    "get": {
     "summary": "List operations (batches, DNS records work, change sets, deployments and restores), newest first",
@@ -23438,6 +23487,155 @@
    }
   },
   "schemas": {
+   "EngineStatus": {
+    "type": "object",
+    "required": [
+     "checked",
+     "open",
+     "open_total",
+     "problems",
+     "problems_total"
+    ],
+    "properties": {
+     "checked": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "open": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+       "$ref": "#/components/schemas/EngineWorkflow"
+      },
+      "description": "the workflows that have not ended, oldest first"
+     },
+     "open_total": {
+      "type": "integer"
+     },
+     "problems": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+       "$ref": "#/components/schemas/EngineProblem"
+      },
+      "description": "what does not fit Mooring's operations, at most one per workflow or operation"
+     },
+     "problems_total": {
+      "type": "integer"
+     }
+    }
+   },
+   "EngineWorkflow": {
+    "type": "object",
+    "required": [
+     "id",
+     "operation",
+     "operation_known",
+     "kind",
+     "status",
+     "started"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "<operation> or <operation>.<n>"
+     },
+     "operation": {
+      "type": "string"
+     },
+     "operation_known": {
+      "type": "boolean",
+      "description": "the operation exists"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "batch",
+       "dns-records",
+       "change-set",
+       "deployment",
+       "other"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "enqueued",
+       "delayed",
+       "suspended",
+       "recovery_used_up"
+      ]
+     },
+     "started": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "EngineProblem": {
+    "type": "object",
+    "required": [
+     "code",
+     "message",
+     "operation",
+     "operation_known",
+     "kind",
+     "since"
+    ],
+    "properties": {
+     "code": {
+      "type": "string",
+      "enum": [
+       "other_version",
+       "not_followed_kind",
+       "suspended",
+       "recovery_used_up",
+       "operation_gone",
+       "operation_ended",
+       "no_workflow"
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "workflow": {
+      "type": "string",
+      "description": "absent for no_workflow"
+     },
+     "operation": {
+      "type": "string"
+     },
+     "operation_known": {
+      "type": "boolean"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "batch",
+       "dns-records",
+       "change-set",
+       "deployment",
+       "other"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "enqueued",
+       "delayed",
+       "suspended",
+       "recovery_used_up"
+      ],
+      "description": "absent for no_workflow"
+     },
+     "since": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
    "DnsStatus": {
     "type": "object",
     "required": [

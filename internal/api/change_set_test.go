@@ -84,6 +84,7 @@ func (f *csFx) start(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.SetTransitions(ops, f.st)
+	srv.SetEngine(ops)
 	if f.deploys {
 		srv.SetDeploymentOps(durable.Operations{Runner: ops, Store: f.st})
 	}

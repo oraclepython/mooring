@@ -94,6 +94,10 @@ const (
 	durableStop   = 10 * time.Second
 )
 
+// engineCheckAfter is how long after the start the one check for work left
+// over in DBOS runs: recovery has had its time by then.
+var engineCheckAfter = 2 * time.Minute
+
 // version is the build version, set with -ldflags "-X main.version=...".
 var version = "dev"
 
@@ -562,6 +566,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.SetHub(hub)
 	handler.SetOperations(durable.Operations{Runner: ops, Store: st})
 	handler.SetDeploymentOps(durable.Operations{Runner: ops, Store: st})
+	handler.SetEngine(ops)
 	handler.SetStop(ctx)
 	// Before anything serves or deploys: what an earlier process left open.
 	if err := pipe.LoadOpen(ctx); err != nil {
@@ -798,6 +803,14 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	deploying, budget = pipe.Running, handler.DeployBudget
 	close(changeSets) // everything a change set uses is wired, the helper included
+	// Once: what recovery and the change sets left over is told of.
+	bg.run(func() {
+		select {
+		case <-time.After(engineCheckAfter):
+			handler.CheckEngine(dnsCtx)
+		case <-dnsCtx.Done():
+		}
+	})
 	if pipe.Unresolved() != "" {
 		handler.LookAgain()
 	}

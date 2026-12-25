@@ -12,6 +12,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/dnsrec"
+	"github.com/oraclepython/mooring/internal/durable"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/logsub"
 	"github.com/oraclepython/mooring/internal/profile"
@@ -132,6 +133,7 @@ func answerFixture(t *testing.T) (*leaseFx, string) {
 	f.srv.SetDNS(&statusDNS{st: dnsrec.Status{Zones: []dnsrec.ZoneStatus{{Name: "example.org.", Server: "192.0.2.1", Mode: "transfer", Updates: "conditional", LastCheck: now}}, LastSweep: now}})
 	t0 := now.Add(-time.Hour)
 	f.putFinding(t, "dns-finding=0190a000-0000-7000-8000-000000000001", "example.org.", "unattributed", t0, nil)
+	f.srv.SetEngine(&fakeLister{answers: [][]durable.OpenWorkflow{{{ID: "a", Operation: "a", Kind: durable.KindChangeSet, Status: "SUSPENDED", Started: t0}}}})
 	sub := &logsub.Subscriber{}
 	sub.Feed(dhcpevent.LogLine{Time: now, Line: "DHCPACK on 192.0.2.5"})
 	s.SetLogSource(sub)
