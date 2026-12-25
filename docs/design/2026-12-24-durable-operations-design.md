@@ -1,8 +1,11 @@
 # Durable operations: lifecycle, deployments, batches
 
-Status: **proposed 2026-12-24**, waiting for Dan. Nothing here is built or
-approved. The engine, DBOS or a
-journal of our own, is **open** (§7.4; §9, 1). Backlog: [B-203](../01.legs-backlog/B-203-durable-operations.md).
+Status: **engine decided, design proposed** (2026-12-24). Dan: Mooring uses
+**DBOS**, "for batches, dns and the rest of proposals", with its tables in
+`mooring.db`. The DHCP server he plans beside Mooring is a larger plan for
+later and not part of this. Nothing is built; each slice still needs its leg
+notes, a plan and Dan's approval.
+Backlog: [B-203](../01.legs-backlog/B-203-durable-operations.md).
 
 Asked by Dan, 2026-12-24: a design for the lifecycle engine that also covers
 every place where several changes must happen in a resilient manner: batches
@@ -18,11 +21,11 @@ question whether Mooring should use DBOS (durable workflows for Go).
   and **change set** (a batch, its deployment and its DNS follow-up).
 - A batch itself stays one transaction, all or nothing (arch-14). It gains
   safe retries, and can be the first step of a change set.
-- **Engine: open (§7.4). For Mooring as it is today, Claude leans to a small
-  journal of its own, in `mooring.db`.** DBOS works with our SQLite and `ent` (tested,
-  §7), but it polls the database every second and cannot share our file.
-  The rest of the design is the same with either. Dan decides (§9, 1).
-- The journal does not enable anything: automatic deletion stays **off**.
+- **Engine: DBOS** (durable workflows for Go), inside `mooring-api`, with its
+  tables in `mooring.db`. No new server, container or database file.
+- DBOS remembers the steps. It cannot know whether dhcpd really restarted, so
+  Mooring adds checks for that (§3.2).
+- This does not enable anything: automatic deletion stays **off**.
 
 **Not goals:** several API instances, Postgres, replacing the draft, changing
 what the DNS runner or the deployer do in each step.
@@ -57,29 +60,32 @@ before each change, so repeating it is safe.
 
 ### 3.1 Records
 
-Two new tables in `mooring.db`:
+DBOS keeps the workflow, its steps and their results in its own tables. Mooring
+adds one table for what DBOS does not know:
 
 | Table | Fields |
 | --- | --- |
-| `operations` | `id` (`op=<uuidv7>`, synthetic), `kind`, `version` of the kind's steps, `state`, `subject` (ids), `input` (ids and ETags), actor, via, optional `request_key`, created, updated, finished |
-| `operation_steps` | operation id, sequence, name, `state` (`started`, `done`, `failed`, `skipped`), attempt, `result` (ids, hashes, masked problems), started, finished |
+| `operations` | `id` (`op=<uuidv7>`, synthetic; also the DBOS workflow ID), `kind`, `state`, `subject` (ids), the outside step under way and the API start that began it, the problem found, actor, via, optional `request_key` with the body's SHA-256, created, updated, finished |
 
-Operation states: `running`, `waiting` (for a due time or an event),
-`needs_attention`, `done`, `failed`, `cancelled`.
+Operation states: `running`, `needs_attention`, `done`, `failed`, `cancelled`.
 
-**No secrets in either table.** They hold ids, ETags and SHA-256 values; the
-model with its TSIG keys stays in the revision, where it already is.
+**No secrets in DBOS.** It stores inputs, results and errors as plain text. They
+hold ids, ETags, SHA-256 values and masked problems only; the model with its
+TSIG keys stays in the revision, where it already is.
 
 ### 3.2 Two kinds of step
 
-1. **Database step.** The change and the step's `done` row are committed in
-   **one transaction**. It happened completely or not at all; there is nothing
-   to recover.
-2. **Outside step** (a file, dhcpd, DNS). `started` is committed first, then
-   the effect runs, then `done` is committed. A crash can leave `started`
-   without `done`, and no engine can know from its own records whether the
-   effect happened. So every outside step has a **probe** that looks at the
-   real thing and answers *done*, *not done* or *cannot tell*.
+1. **Database step** (`RunAsTransaction`). Mooring's change and DBOS's record of
+   the step are committed in **one transaction**. It happened completely or not
+   at all; there is nothing to recover.
+2. **Outside step** (`RunAsStep`: a file, dhcpd, DNS). After a crash DBOS runs
+   an unfinished step **again** (tested, §7.1). So each one is preceded by a
+   database step that writes "about to do this, in this start of the API". When
+   the step runs and finds an intent from an **earlier start**, it does not act:
+   it runs its **probe**, which looks at the real thing and answers *done*, *not
+   done* or *cannot tell*.
+
+DBOS's automatic retries stay off for steps that touch dhcpd or its file.
 
 ### 3.3 Rules after a restart
 
@@ -88,17 +94,25 @@ model with its TSIG keys stays in the revision, where it already is.
 2. Mooring never restarts dhcpd or replaces `dhcpd.conf` on its own because
    it came back up. Reading, and finishing its own records, is allowed.
 3. Conditions are checked again: ETag, drift, still due, deletion still on.
-4. An operation written by a version whose steps this one does not know goes
-   to `needs_attention`. It is never dropped in silence.
+4. `ApplicationVersion` is set by hand and raised only when a kind's steps
+   change. DBOS leaves unfinished work of another version alone, without a word
+   (tested, §7.1), so at each start Mooring lists such work and moves it to
+   `needs_attention`. It is never dropped in silence.
 5. `needs_attention` raises an error notification and shows what was found,
    with the actions that make sense.
 
-Recovery runs once at start, where `recoverInterrupted` runs now, and holds
-the deploying flag until a deployment found open is settled.
+`needs_attention` **ends** the workflow; Dan's answer starts a new one, which
+probes first. So no workflow waits for days across upgrades.
 
-**No polling.** The runner sleeps until it is kicked (a new operation, a DNS
-job finished, a dhcpd event, the gate opening) or until the next stored due
-time, as the lifecycle engine and the DNS runner already do.
+**At start:** Mooring's migrations, then DBOS's; the version check above; the
+helper and the DNS runner; only then `dbos.Launch`, which resumes work at once.
+The deploying flag is held from the beginning if a deployment is found open.
+`recoverInterrupted` keeps cleaning up leftover test files.
+
+**Polling.** DBOS asks the database about once a second whether there is work
+(§7.1). Dan chose it knowing that; it is an exception to his no-polling rule,
+for DBOS's own loops only. Mooring's code still waits for events and due times
+and adds no polling: no DBOS queues or schedules where a kick will do.
 
 ## 4. Lifecycle
 
@@ -107,7 +121,7 @@ time, as the lifecycle engine and the DNS runner already do.
 | Step | Kind | What |
 | --- | --- | --- |
 | 1 `mark` | database | the mark, the history entry, the notification and a DNS job per zone, **all in one transaction** |
-| 2 `dns` | waits | for those jobs; a failing one keeps its own retries |
+| 2 `dns` | waits | for the runner to say those jobs ended; run again after a crash, it reads the jobs first. A failing job keeps its own retries |
 | 3 `close` | database | the outcome: records removed (or restored), or which are left and why |
 
 - Step 1 alone closes G1. The notification then says "DNS records are being
@@ -135,7 +149,7 @@ taken back, provided nobody changed the draft since.
 ## 5. Deployments and restores
 
 The steps and the checks stay those of `deploy.Install`. Each is now stored,
-so the deploy console survives a restart (G9).
+so the deploy console survives a restart (G9): it reads DBOS's steps.
 
 | Step | Kind | Probe after a crash |
 | --- | --- | --- |
@@ -185,6 +199,12 @@ SHA-256 of the body in the same transaction as the revision.
 The key is looked up before `If-Match`. Keys are kept for 24 hours. The web
 page sends one per press of the button.
 
+With DBOS, the batch is a workflow with one database step. Its input is the
+operation's id and the body's SHA-256, **never the body**, which can hold a key
+secret. If the API stops before that step commits, nothing was applied: the
+operation is `cancelled` and the client's retry is a new try. A batch is never
+applied later, on its own, to a draft that may have moved.
+
 ### 6.2 Change set: batch, deploy, follow-up
 
 For "make these changes and put them live" as one thing (closes G8):
@@ -205,76 +225,62 @@ For "make these changes and put them live" as one thing (closes G8):
 - DNS trouble in step 4 does not undo the deployment. The change set ends
   `done` with the leftovers listed; the DNS runner keeps trying.
 
-## 7. Engine: own journal or DBOS
+## 7. Engine: DBOS
 
 ### 7.1 What was tested
 
 A throwaway program, 2026-12-24, on a copy of cabf5e2 with DBOS Go v1.11.0.
 It ran Mooring's migrations, one `ent` transaction and one outside step, was
-killed at chosen points and started again. Never near ns10.
+killed at chosen points and started again. Never near ns10. The crash tests
+ran with DBOS in `mooring.db` and in a file of its own; both passed.
 
 | Question | Result |
 | --- | --- |
 | `ent` writes inside a DBOS transaction | Works, with a small adapter. Killed inside or right after the transaction: the row was there exactly once |
 | Kill between two steps | Resumed by itself at the next start; the finished step did not run again |
-| Kill inside an outside step, after the effect | The step **ran again**: two effects. DBOS needs the probes of §3.2 as well |
-| Sharing `mooring.db` | **Fails**: both have a table `notifications`. It needs its own file, or our table renamed |
-| Idle load | About **480 SQL statements a minute**, 120 of them write transactions, with no work at all |
-| Restart with another application version | The workflow stayed `PENDING`: not resumed, and in this test nothing was logged about it |
+| Kill inside an outside step, after the effect | The step **ran again**: two effects. Hence the probes of §3.2 |
+| Sharing `mooring.db` | Refused at first: both have a table `notifications`. **Works once ours is renamed** |
+| Stopping DBOS | Leaves the database handle we gave it open |
+| Idle load | About 480 SQL statements a minute, 120 of them starting a write transaction, with no work at all |
+| Restart with another application version | The workflow stayed `PENDING`: not resumed, and nothing was logged about it |
 | Size of `mooring-api` | 32.7 MB to 39.6 MB (+21 %) |
 | SQLite driver | The same as ours, `modernc.org/sqlite` v1.62.0 |
 
-The loops run once a second. We found no public setting for the internal
-queue's or the background jobs' interval.
+### 7.2 Setup
 
-### 7.2 Comparison
+- **One database.** DBOS gets Mooring's own open handle to `mooring.db`
+  (`SQLiteSystemDB`), and the same handle is the datasource. DBOS then commits
+  our change and its record together, without a second table.
+- **Rename** Mooring's `notifications` table to `mooring_notifications`, by a
+  migration. The API's names do not change. Going back to an older Mooring
+  means restoring the data backup.
+- **Name clashes later.** DBOS uses general names (`queues`, `streams`, ...) and
+  on SQLite we found no way to prefix them. A test opens a fresh database with
+  both sets of migrations; the DBOS version is pinned and raised on purpose.
+- **Transactions.** The store's `tx` joins a DBOS transaction when the context
+  carries one, so the same store methods work inside and outside a workflow.
+  Checks and rendering run before it opens: SQLite has one writer at a time.
+- **Backups and preserved copies** need no change: there is one database. A
+  copy also holds DBOS's records, see §8.
+- **No Conductor**, no DBOS account, nothing sent off ns10.
 
-| | Own journal (recommended) | DBOS |
-| --- | --- | --- |
-| No polling (Dan's rule) | Yes: kicks and due times | No |
-| Database steps | One transaction, one file | Exactly once, across two files |
-| Backups and preserved copies | Unchanged: one database | The preserved copy's snapshot must also take the second file, at the same moment |
-| Rolling back Mooring | Unknown versions go to Dan | We must manage the version string and look for stranded workflows |
-| Outside steps | Probes, written by us | The same probes, written by us |
-| Code we own | The runner and its tests: a small package | Adapter, version handling, stranded check |
-| Tried by others | No: our tests must prove it | Yes; also has queues, scheduling and a console |
-| New dependencies | None | DBOS, `pgx` and a few more |
+### 7.3 To prove in slice B
 
-**Why the journal:** the hard part is knowing what happened to `dhcpd.conf`,
-dhcpd and DNS. That is the probes, and we write them either way. What DBOS
-would save us is the runner, which is small here: one process, one database,
-few operations at a time.
+- The idle polling does not slow Mooring's writes, measured in a container with
+  the limits of ns10's.
+- DBOS's log lines go through Mooring's logger and carry no secrets.
 
-**When DBOS becomes the better choice:** several API instances, many
-long-running workflows, or a move to Postgres, where DBOS can be notified
-instead of polling for part of its work. Steps and probes are written as plain
-functions that do not know the engine, so a later change stays contained.
+### 7.4 Considered: a journal of our own
 
-### 7.3 If Dan chooses DBOS
+Two tables and a small runner in Mooring: no polling and no new dependency, but
+recovery code that we would have to write and prove ourselves. Not chosen (Dan,
+2026-12-24). Steps and probes are plain functions that do not know the engine.
 
-Its own `dbos.db`, with `mooring.db` as a datasource; `ApplicationVersion` set
-by hand and raised only when steps change; a check at start for workflows
-that DBOS did not pick up; workflow inputs hold ids only, since DBOS stores
-them as plain text; the preserved copy extended to both files; no Conductor.
-§3.3 to §6 stay as written.
+### 7.5 Later: the DHCP server
 
-### 7.4 The planned DHCP server (Dan, 2026-12-24)
-
-Dan plans a DHCP server written in Go as part of Mooring, and expects DBOS to
-bring more there. No design for it exists yet, so what follows is Claude's
-first view, not tested:
-
-- **Fits:** the work around a lease: DNS records added and removed as leases
-  come and go, expiry, rolling out a configuration, keeping a second server in
-  step. That is many small multi-step jobs, retries and due times.
-- **Does not fit:** answering the client. The lease must be stored before the
-  ACK is sent, which is one short transaction; a workflow adds more writes to
-  every packet.
-- It could also change §5: a server of our own might load a new configuration
-  without restarting dhcpd, so some outside steps and probes would go.
-
-So the journal should not be built before that server's needs are known: it
-could be replaced soon after. Slice A does not depend on the engine.
+Dan plans a DHCP server written in Go beside Mooring and expects DBOS to bring
+more there. It is a larger plan of its own, to be tackled later. Nothing here
+prepares for it or waits for it.
 
 ## 8. API, web, clean-up, tests
 
@@ -283,20 +289,23 @@ could be replaced soon after. Slice A does not depend on the engine.
   go out on the existing event stream.
 - Web: under the existing Operations menu, no new menu. An operation that
   needs attention also shows as a band, as drift does.
-- Finished operations go after 30 days with the other clean-ups. One that is
-  open or needs attention is never removed.
+- Finished operations, and their DBOS records, go after 30 days with the other
+  clean-ups. One that is open or needs attention is never removed.
 - A database put back from a backup can hold an operation that was running
   then. It is probed like any other; for a deployment the live file decides.
 - **Tests:** for each step, a run killed before the effect, after the effect
   and after the record, then started again; run in parallel, each in its own
   folder. Deployments also against a real dhcpd container in the e2e suite.
-  A test that an idle runner makes no SQL statements.
 
-## 9. For Dan to decide
+## 9. Decisions
+
+Dan, 2026-12-24: implement DBOS "as you proposed, for batches, dns and the rest
+of proposals". Claude reads that as a yes to the recommendations in 2 to 4;
+they are repeated in the plans, so Dan can still change them there.
 
 | # | Question | Claude recommends |
 | --- | --- | --- |
-| 1 | Engine | **Open.** Dan, 2026-12-24: DBOS brings almost nothing to Mooring in its current state, but is not eliminated: it could bring more to the planned DHCP server. Claude: do slice A now and choose the engine with that server's design (§7.4) |
+| 1 | Engine | **Decided (Dan, 2026-12-24): DBOS**, in `mooring.db` |
 | 2 | New file is live, but dhcpd did not start on it | **Ask you**, with an error notification. The alternative, finishing by itself, brings DHCP back sooner if dhcpd is stopped, but restarts it without you |
 | 3 | Everything succeeded and only Mooring's record is missing | **Finish the record by itself**: it touches nothing on ns10 |
 | 4 | Change sets (§6.2) | **Yes, but last**: the new feature here; the rest repairs gaps |
@@ -306,13 +315,13 @@ could be replaced soon after. Slice A does not depend on the engine.
 Each is useful alone and deployable alone. None starts without leg notes, a
 plan and Dan's approval.
 
-| Slice | What | Closes | Needs the engine |
-| --- | --- | --- | --- |
-| A | Failing tests for G1, G2, G3 and G6, then: one transaction for the stale mark, one for the staged deletion, the lost notification, the unreported history gap | G1, G2, G3, G6 | no |
-| B | Journal, runner, probes; deployments and restores on it; console from the database | G4, G5, G9 | yes |
-| C | Lifecycle on it: waiting for DNS, true outcomes | the rest of §4 | yes |
-| D | `Idempotency-Key` for batches | G7 | no |
-| E | Change sets | G8 | yes |
+| Slice | What | Closes |
+| --- | --- | --- |
+| A | Failing tests for G1, G2, G3 and G6, then the fixes that need no engine: one transaction for the stale mark, one for the staged deletion, the lost notification, the unreported history gap | G1, G2, G3, G6 |
+| B | DBOS in Mooring (§7.2, §7.3): table rename, adapter, start order, version check, `operations`, clean-up. First user: going stale and active again with its DNS records, which never touches dhcpd | the rest of §4.1 |
+| C | Deployments and restores, with the probes; then the automatic deletion's steps (it stays off) | G4, G5, G9, §4.2 |
+| D | Batches: `Idempotency-Key` | G7 |
+| E | Change sets | G8 |
 
-**Start with A**: it is small, right whichever engine is chosen, and may show
-that some gaps need no journal at all.
+**A first**: its transactions become the database steps of B and C. DNS comes
+before deployments so that DBOS proves itself where a mistake cannot stop DHCP.
