@@ -353,21 +353,13 @@ masked lines) and `deployment` (the row, once there is one).
       docker restart isc-dhcpd
 
   Check the restart as in §9 step 6, then look at `GET /v1/drift`.
-- **500 `deploy_unrecorded`** (`step: adopt`): the install and restart
-  succeeded and dhcpd serves the new file, but recording it failed, so the
-  draft was not emptied. Fix it with `POST /v1/live/adopt` and the draft
-  head's ETag (§9 step 7), which answers 200 `"changed": true`.
-- **500 `deploy_unrecorded`** (`step: rollback`, after a restore, §8a):
-  dhcpd serves the restored revision but recording the rollback revision
-  failed, so the draft still points at the previous one and
-  `GET /v1/drift` shows a difference. `POST /v1/live/adopt` cannot fix it.
-  Do not deploy; check the store, then, with Dan's go, reconcile (§8b),
-  which records the restored file as the base, or restore again. Tell Dan.
-- **500 `deploy_unrecorded`** (`step: record`): the deployment or restore
-  succeeded and dhcpd serves the new file, but its deployment row could not
-  be updated; it shows `running` until the next start marks it
-  `interrupted`. Check the store (disk space, permissions) before the next
-  deployment. Tell Dan.
+- **500 `deploy_unrecorded`** (`step: adopt`, `rollback` or `record`): the
+  install and the restart succeeded and dhcpd serves the new file, but
+  Mooring could not store that. It tries again at once; what it still cannot
+  store becomes a question on **Operations > Activity** (see "A deployment
+  waits for your answer" below). Check the store (disk space, permissions),
+  then answer **Finish the deployment**. Do not adopt or reconcile: both are
+  refused while the question is open. Tell Dan.
 - **500 `draft_unreadable`** (after a restore): the restore was applied and
   recorded, but the draft could not be read back for the new ETag. Do not
   restore again; `GET /v1/draft` gives the ETag.
@@ -379,40 +371,38 @@ masked lines) and `deployment` (the row, once there is one).
   Its bind-mounted `docker.sock` can point at a stale socket inode; every
   deployment and validate then fails loudly at step `test` until it is
   restarted.
-- **A deployment `interrupted`** (in `GET /v1/deployments`, and a WARN at the
-  API's start): the API stopped in the middle of it (a crash or a kill;
-  `docker compose stop` waits up to 330 s for a running deployment, and the
-  helper finishes a restart it has begun). The live file holds either
-  revision, and dhcpd may be stopped. Inspect, then tell Dan:
+- **A deployment waits for your answer** (a red band in the web page, the
+  notification `deployment-attention`, 409 `deployment_unresolved` on every
+  change): Mooring stopped in the middle of a deployment or restore, looked
+  at its next start, and dhcpd does not run on the live file, or the file is
+  neither the old nor the new one. Mooring never restarts dhcpd and never
+  replaces the file by itself. `GET /v1/operations/<deployment id>` says why
+  and which answers fit; Dan gives one, on the operation's page or with
+  `POST /v1/operations/<id>/resolve`:
+  - `finish`: dhcpd is restarted on the live file, unless it already runs on
+    it, and the result is recorded;
+  - `put_back`: the backup from before this deployment replaces the live
+    file and dhcpd restarts; the draft is kept;
+  - `acknowledge`: Dan has dealt with it by hand; the deployment stays
+    `interrupted` and drift (§8b) shows the rest.
+
+  The question closes by itself when dhcpd loads the live file, however it
+  was started. If dhcpd already ran on the new file at the start, there is no
+  question: the deployment is `applied`, "finished after a restart of
+  Mooring". DNS jobs wait while a question is open. Look first:
 
       docker inspect -f '{{.State.Running}}' isc-dhcpd
-      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/live
+      docker logs --tail 50 isc-dhcpd
 
-  - `true` and the live file equals the head (`head.equal: true`): the new
-    file is installed, but dhcpd may still run the old config from memory
-    (the API can die after the rename and before the restart). Compare
-    dhcpd's start time with the deployment's `started`:
+  If dhcpd is stopped, check the live file before `finish`, with `dhcpd -t`
+  as in §9 step 4, leaving out the staged-file `-v` line (the folder mount
+  already holds the live `dhcpd.conf`):
 
-        docker inspect -f '{{.State.StartedAt}}' isc-dhcpd
-
-    If dhcpd started after `started`, it serves the new file: adopt it with
-    Dan's go (§9 step 7). If it started earlier, it never loaded the new
-    file: with Dan's go, restart it and check it as in §9 step 6, then
-    adopt only if the checks pass.
-  - `true` and the live file equals the base (`base.equal: true`): nothing
-    was installed; deploy again (step 5) with Dan's go.
-  - `false` (dhcpd stopped): with Dan's go, check the current live file
-    with `dhcpd -t` as in §9 step 4, leaving out the staged-file `-v` line
-    (the folder mount already holds the live `dhcpd.conf`):
-
-        IMG="$(docker inspect -f '{{.Image}}' isc-dhcpd)"
-        docker run --rm --network none --read-only --user 1000:1000 \
-          -v /dockerdata/data/isc-dhcp/config:/config:ro \
-          --entrypoint dhcpd "$IMG" -t -4 -cf /config/dhcpd.conf \
-          && echo "dhcpd -t OK" || { echo "dhcpd -t FAILED: stop here"; false; }
-
-    Only on `dhcpd -t OK` start it, `docker start isc-dhcpd`, and check it
-    as in §9 step 6. On `FAILED` stop and tell Dan. Then decide as above.
+      IMG="$(docker inspect -f '{{.Image}}' isc-dhcpd)"
+      docker run --rm --network none --read-only --user 1000:1000 \
+        -v /dockerdata/data/isc-dhcp/config:/config:ro \
+        --entrypoint dhcpd "$IMG" -t -4 -cf /config/dhcpd.conf \
+        && echo "dhcpd -t OK" || echo "dhcpd -t FAILED: put the old file back"
 
 After a deployment:
 
@@ -598,7 +588,8 @@ deployment. That skip is notified once a day.
 It removes the deployment's record and both its backup files (in the config
 folder and in `data/backups/`). The change history, the revisions and the
 preserved copies stay. The backups of an interrupted deployment, whose record
-does not name them, go with it too. A deployment it cannot remove stays, is logged
+does not name them, go with it too. A deployment that is running or waits for
+an answer is never removed. A deployment it cannot remove stays, is logged
 (`deployment not removed by retention`), is notified once a day and is tried
 again at the next run.
 
@@ -1225,6 +1216,19 @@ Migrations `0022` and `0023` change the database, and DBOS adds its own tables
 to `mooring.db`, so the data backup of section 11 is needed: a rollback
 restores it. `compose.yml` is unchanged; dhcpd is not restarted. No `DBOS_…`
 environment variable may be set for the API, or it refuses to start.
+
+### Upgrade to leg 32 (deployments and restores as operations)
+
+No migration, and `compose.yml` is unchanged; dhcpd is not restarted. Take
+the data backup of section 11 all the same.
+
+- Before stopping the old version, check that no deployment is `running`
+  (`GET /v1/deployments?limit=1`) and no change set is `running` or
+  `needs_attention` (`GET /v1/operations`).
+- Before a rollback, answer every deployment that waits for an answer: the
+  older version neither shows the question nor refuses changes because of
+  it. If it then deploys or adopts, a later upgrade closes the old question
+  by itself, without touching the file.
 
 ### Upgrade to leg 31 (change sets)
 
