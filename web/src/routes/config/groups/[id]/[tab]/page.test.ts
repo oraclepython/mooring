@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', async () => await import('../../../../../lib/testing-page.svelte'));
@@ -41,6 +41,21 @@ it('Members lists a host and a nested group as links by id', async () => {
 	expect(await screen.findByRole('link', { name: 'tv' })).toHaveAttribute('href', `/network/reservations/${H}/general`);
 	expect(screen.getByRole('link', { name: 'inner' })).toHaveAttribute('href', `/config/groups/${G2}/general`);
 	expect(screen.getByText('Members move by their own Parent field')).toBeVisible();
+});
+
+it('Members are paged', async () => {
+	const members = Array.from({ length: 30 }, (_, i) => ({ kind: 'host', id: `${H}${i}`, name: `m${i}` }));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		return Response.json({ ...group, members });
+	});
+	at('members');
+	render(Page);
+	expect(await screen.findByText('1–25 of 30')).toBeInTheDocument();
+	expect(screen.queryByRole('link', { name: 'm25' })).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	expect(screen.getByRole('link', { name: 'm25' })).toBeVisible();
 });
 
 it('Options shows the option editor', async () => {

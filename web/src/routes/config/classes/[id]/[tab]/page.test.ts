@@ -70,3 +70,18 @@ it('a class that exists only in the batch shows the note and its name, and canno
 	expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
 	clear();
 });
+
+it('Subclasses are paged', async () => {
+	const subclasses = Array.from({ length: 30 }, (_, i) => ({ id: `${S}${i}`, data: `"s${i}"` }));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		return Response.json({ ...klass, subclasses });
+	});
+	at('subclasses');
+	render(Page);
+	expect(await screen.findByText('1–25 of 30')).toBeInTheDocument();
+	expect(screen.queryByRole('link', { name: '"s25"' })).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	expect(screen.getByRole('link', { name: '"s25"' })).toBeVisible();
+});

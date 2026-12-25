@@ -2,6 +2,7 @@
 	import EntityPage from '../../../../../lib/components/EntityPage.svelte';
 	import type { Entity, GeneralCtx, TabCtx } from '../../../../../lib/components/EntityPage.svelte';
 	import ClassForm from '../../../../../lib/components/ClassForm.svelte';
+	import LocalPages from '../../../../../lib/components/LocalPages.svelte';
 	import { idPath } from '../../../../../lib/api/paths';
 
 	type Sub = { id: string; data: string };
@@ -29,14 +30,18 @@
 			{#if subs.length === 0}
 				<p class="muted">No subclasses</p>
 			{:else}
-				<table>
-					<thead><tr><th>Data</th></tr></thead>
-					<tbody>
-						{#each subs as s}
-							<tr><td><a class="mono" href={`/config/subclasses/${idPath(s.id)}/general`}>{s.data}</a></td></tr>
-						{/each}
-					</tbody>
-				</table>
+				<LocalPages rows={subs}>
+					{#snippet children(page: Sub[])}
+						<table>
+							<thead><tr><th>Data</th></tr></thead>
+							<tbody>
+								{#each page as s}
+									<tr><td><a class="mono" href={`/config/subclasses/${idPath(s.id)}/general`}>{s.data}</a></td></tr>
+								{/each}
+							</tbody>
+						</table>
+					{/snippet}
+				</LocalPages>
 			{/if}
 			{#if t.entity}<p><a href={`/config/subclasses/new?class=${idPath(t.entity.id)}`}>New subclass</a></p>{/if}
 		{/if}

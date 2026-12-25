@@ -3,6 +3,7 @@
 	import { fmtTime } from '../time';
 	import { tick } from 'svelte';
 	import { answered, api, noRead, problemOf, type Problem } from '../api/client';
+	import LocalPages from './LocalPages.svelte';
 	import ProblemList from './ProblemList.svelte';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
@@ -50,7 +51,9 @@
 	});
 
 	// The selection last scrolled to: later reloads do not scroll again; no selection forgets it.
-	let scrolledTo: string | null = null;
+	let scrolledTo = $state<string | null>(null);
+	// The selected row's place, only until it has been scrolled to: a later reload does not move the page.
+	const show = $derived(selected && scrolledTo !== selected ? leases.findIndex((l) => l.id === selected) : -1);
 	$effect(() => {
 		if (!selected) {
 			scrolledTo = null;
@@ -86,32 +89,40 @@
 		</ul>
 	{/if}
 	{#if leases.length}
-		<table bind:this={table}>
-			<thead><tr><th>Address</th><th>Client</th><th>MAC / uid</th><th>Starts</th><th>Ends</th><th>First seen</th><th></th></tr></thead>
-			<tbody>
-				{#each leases as l (l.id)}
-					<tr data-lease={l.id} class:selected={l.id === selected} aria-selected={l.id === selected}>
-						<td class="mono">{l.address}</td><td>{client(l)}</td><td class="mono">{mac(l)}</td>
-						<td>{when(l.starts)}</td><td>{l.ends ? when(l.ends) : 'never'}</td><td>{when(l.first_seen)}</td>
-						<td><a class="button" href={`/network/reservations/new?parent=${encodeURIComponent(subnetId)}&lease=${encodeURIComponent(l.id)}`}>Reserve device</a></td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+		<LocalPages rows={leases} {show}>
+			{#snippet children(page: Lease[])}
+				<table bind:this={table}>
+					<thead><tr><th>Address</th><th>Client</th><th>MAC / uid</th><th>Starts</th><th>Ends</th><th>First seen</th><th></th></tr></thead>
+					<tbody>
+						{#each page as l (l.id)}
+							<tr data-lease={l.id} class:selected={l.id === selected} aria-selected={l.id === selected}>
+								<td class="mono">{l.address}</td><td>{client(l)}</td><td class="mono">{mac(l)}</td>
+								<td>{when(l.starts)}</td><td>{l.ends ? when(l.ends) : 'never'}</td><td>{when(l.first_seen)}</td>
+								<td><a class="button" href={`/network/reservations/new?parent=${encodeURIComponent(subnetId)}&lease=${encodeURIComponent(l.id)}`}>Reserve device</a></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/snippet}
+		</LocalPages>
 	{:else if leasesAnswered && !leasesProblem}
 		<p class="muted">No active leases</p>
 	{/if}
 	{#if history.length}
 		<details>
 			<summary>History ({history.length})</summary>
-			<table>
-				<thead><tr><th>Address</th><th>Client</th><th>Ended</th><th>End state</th></tr></thead>
-				<tbody>
-					{#each history as h (h.id)}
-						<tr><td class="mono">{h.address}</td><td>{client(h)}</td><td>{when(h.ended_at)}</td><td>{h.end_state ?? ''}</td></tr>
-					{/each}
-				</tbody>
-			</table>
+			<LocalPages rows={history}>
+				{#snippet children(page: History[])}
+					<table>
+						<thead><tr><th>Address</th><th>Client</th><th>Ended</th><th>End state</th></tr></thead>
+						<tbody>
+							{#each page as h (h.id)}
+								<tr><td class="mono">{h.address}</td><td>{client(h)}</td><td>{when(h.ended_at)}</td><td>{h.end_state ?? ''}</td></tr>
+							{/each}
+						</tbody>
+					</table>
+				{/snippet}
+			</LocalPages>
 		</details>
 	{/if}
 </section>
