@@ -1,7 +1,8 @@
 # Durable operations: lifecycle, deployments, batches
 
 Status: **proposed 2026-12-24**, waiting for Dan. Nothing here is built or
-approved. Decided so far: **no DBOS for now** (Dan, 2026-12-24; §9, 1). Backlog: [B-203](../01.legs-backlog/B-203-durable-operations.md).
+approved. The engine, DBOS or a
+journal of our own, is **open** (§7.4; §9, 1). Backlog: [B-203](../01.legs-backlog/B-203-durable-operations.md).
 
 Asked by Dan, 2026-12-24: a design for the lifecycle engine that also covers
 every place where several changes must happen in a resilient manner: batches
@@ -17,8 +18,8 @@ question whether Mooring should use DBOS (durable workflows for Go).
   and **change set** (a batch, its deployment and its DNS follow-up).
 - A batch itself stays one transaction, all or nothing (arch-14). It gains
   safe retries, and can be the first step of a change set.
-- **Engine: Claude recommends a small journal of Mooring's own, in
-  `mooring.db`, not DBOS.** DBOS works with our SQLite and `ent` (tested,
+- **Engine: open (§7.4). For Mooring as it is today, Claude leans to a small
+  journal of its own, in `mooring.db`.** DBOS works with our SQLite and `ent` (tested,
   §7), but it polls the database every second and cannot share our file.
   The rest of the design is the same with either. Dan decides (§9, 1).
 - The journal does not enable anything: automatic deletion stays **off**.
@@ -257,6 +258,24 @@ that DBOS did not pick up; workflow inputs hold ids only, since DBOS stores
 them as plain text; the preserved copy extended to both files; no Conductor.
 §3.3 to §6 stay as written.
 
+### 7.4 The planned DHCP server (Dan, 2026-12-24)
+
+Dan plans a DHCP server written in Go as part of Mooring, and expects DBOS to
+bring more there. No design for it exists yet, so what follows is Claude's
+first view, not tested:
+
+- **Fits:** the work around a lease: DNS records added and removed as leases
+  come and go, expiry, rolling out a configuration, keeping a second server in
+  step. That is many small multi-step jobs, retries and due times.
+- **Does not fit:** answering the client. The lease must be stored before the
+  ACK is sent, which is one short transaction; a workflow adds more writes to
+  every packet.
+- It could also change §5: a server of our own might load a new configuration
+  without restarting dhcpd, so some outside steps and probes would go.
+
+So the journal should not be built before that server's needs are known: it
+could be replaced soon after. Slice A does not depend on the engine.
+
 ## 8. API, web, clean-up, tests
 
 - `GET /v1/operations` (paged, by state and kind) and `GET /v1/operations/{id}`
@@ -277,7 +296,7 @@ them as plain text; the preserved copy extended to both files; no Conductor.
 
 | # | Question | Claude recommends |
 | --- | --- | --- |
-| 1 | Engine | **DBOS: no, for now.** Dan, 2026-12-24: "mooring gains almost nothing from DBOS, in the current state." §7.2 says what would reopen it. Still open: whether the journal is worth building. Claude: decide after slice A |
+| 1 | Engine | **Open.** Dan, 2026-12-24: DBOS brings almost nothing to Mooring in its current state, but is not eliminated: it could bring more to the planned DHCP server. Claude: do slice A now and choose the engine with that server's design (§7.4) |
 | 2 | New file is live, but dhcpd did not start on it | **Ask you**, with an error notification. The alternative, finishing by itself, brings DHCP back sooner if dhcpd is stopped, but restarts it without you |
 | 3 | Everything succeeded and only Mooring's record is missing | **Finish the record by itself**: it touches nothing on ns10 |
 | 4 | Change sets (§6.2) | **Yes, but last**: the new feature here; the rest repairs gaps |
