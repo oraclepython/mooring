@@ -1,6 +1,6 @@
 # Leg 29: atomic records, and batches on DBOS — notes
 
-Status: [plan](../plans/leg-29-durable-batches.md) approved by Dan 2026-12-24 ("Looks good, proceed."), in progress. Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md), slices A and D and the DBOS part of B.
+Status: [plan](../plans/leg-29-durable-batches.md) approved by Dan 2026-12-24 ("Looks good, proceed."), done 2026-12-25. Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md), slices A and D and the DBOS part of B.
 
 **29a:** Mooring stopping at a bad moment no longer loses a history entry, a notification or its own staged deletion.
 **29b:** DBOS comes into Mooring, and batches are the first to use it: sending a batch again never applies it twice.
@@ -46,3 +46,19 @@ Two parts, two PRs, two ns10 upgrades: 29a needs no DBOS and goes live first.
 - Checks: every gate step green (920 API tests), 45 of 45 end to end. The review (sonnet) found nothing important. Four of its five minor findings were fixed before the merge: a deletion is announced also when the user deployed it with an edit on top, when the deployment lands during the engine's pass, and when only its history line could not be stored; a notification that could not be stored is tried again after 10 minutes. The rest is B-204.
 - When the combined save fails after dhcpd is ready, the answer now names step `adopt` (or `rollback`), and `POST /v1/live/adopt` repairs it. Step `record` now only means that a problem line about the history is missing.
 - ns10, 2026-12-25 05:31Z: healthy, no drift, 142 deployments all `applied`, so no old `interrupted` rows; deletion still off; no error in the log; dhcpd not restarted. Data backup `data.bak-2100ade`; no migration.
+
+### 29b (done 2026-12-25, PR #258, ns10 649d75a)
+
+- Built as ruled: migrations 0022 (table rename) and 0023 (`operations`), `internal/durable` (DBOS v1.11.0), `Idempotency-Key`, and the web page that keeps its key after a lost answer.
+- Two rulings were added while building. **16:** a batch is answered as soon as its save is committed, also when DBOS then cannot close its own record (the next start closes it); if the save cannot begin within 10 s (locked database), the batch is refused and never applied later. **17:** when a repeated answer belongs to an older draft, the web page keeps the steps in the queue and says that the draft has changed since.
+- DBOS had raised SQLite's own libraries (`modernc.org/libc`, `memory`) past the versions SQLite is tested with; `go.mod` pins them back.
+- Checks: 933 API tests, 45 of 45 end to end. The review (sonnet) found 0 critical and 2 important problems, both fixed before the merge (ruling 16). Minors left: B-205.
+- Upgrade tried first on a database made by ef1954e: every existing row unchanged; the old version refuses the new data.
+- Measured in containers on the laptop, two runs each, ef1954e against 29b before the fix of ruling 16: batch median 389 and 393 ms against 333 and 322; single write 349 and 340 against 338 and 336; idle CPU 0.34 and 0.35 % against 0.54 and 0.56 %; memory 32 against 36 MB.
+- ns10, 2026-12-25 07:14Z: down for about 6 s; healthy, no drift, 143 deployments, deletion off, dhcpd not restarted by the upgrade. No row lost against the backup. Five batches that change nothing took 183 to 204 ms in the API, a repeat under 1 ms, the draft unchanged; all DBOS records closed. One ERROR line at the start: the leases service pushed before the API was listening; stored 0.1 s later (B-205). Data backup `data.bak-ef1954e`: a rollback restores it.
+
+## 4. Notes for later legs
+
+- Slices C, D and E of the design are open; each needs notes, a plan and Dan's approval.
+- Raise `workflowVersion` in `internal/durable` when the workflow's steps change; work left by another version is reported at the start, not run.
+- DBOS retries a locked database without end: every new use needs its own limit, as in ruling 16.

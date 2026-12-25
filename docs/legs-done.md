@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-24: ns10 2100ade = main (documents only since).
+Last swept 2026-12-25: ns10 649d75a = main (documents only since).
 
 ## Legs
 
@@ -70,6 +70,7 @@ Every row is merged into main and deployed on ns10.
 | [26](03.legs-done/leg-26-helper-progress-signal.md) | Helper progress signal (N13): a hung log or event stream is noticed, repaired and reported; PR #228, on ns10 c06e5d7 |
 | [27](03.legs-done/leg-27-deployment-retention.md) | Deployments pages, preserved copies, retention (N15): old deployments and their backups are removed by rule, a preserved copy stays; PRs #232, #233, #238, on ns10 249f19e |
 | [28](03.legs-done/leg-28-deployment-details.md) | Deployment details (N16): path back to the list, the whole file, what a deployment changed and what restoring it would change; PR #243, on ns10 7fe8370 |
+| [29](03.legs-done/leg-29-durable-batches.md) | Atomic records, and batches on DBOS (N17, slices A and B): a stop at a bad moment loses no record, and a batch sent again is not applied twice; PRs #256, #258, on ns10 649d75a |
 
 ## Other finished items
 
@@ -97,3 +98,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [A nested block cannot be added to an empty switch branch](03.legs-done/item-2026-12-23-empty-switch-branch.md) | 2026-12-23 · PR #222 |
 | [One date and time format](03.legs-done/item-2026-12-24-date-and-time-format.md) | 2026-12-24 · PRs #235, #237 |
 | [Automatic clean-ups keep the newest deployments](03.legs-done/item-2026-12-24-clean-ups-keep-newest.md) | 2026-12-24 · PR #245 |
+| [Leg 26: first day on ns10 checked](03.legs-done/item-2026-12-25-leg-26-first-day-check.md) | 2026-12-25 · no PR |
