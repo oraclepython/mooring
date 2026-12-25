@@ -505,6 +505,13 @@ func TestLookAgain(t *testing.T) {
 		}
 		s.until(t, "the deployment is finished", func() bool { return l.status(t) == store.OperationDone })
 	})
+	t.Run("start with an open question", func(t *testing.T) {
+		l, h, s := ask(t, map[string]string{})
+		s.stopped(t)
+		h.answer(waitReady)
+		s = l.serve(t, map[string]string{"MOORING_HELPER_SOCKET": h.sock})
+		s.until(t, "the deployment is finished", func() bool { return l.status(t) == store.OperationDone })
+	})
 	t.Run("events stream connects", func(t *testing.T) {
 		sock := filepath.Join(t.TempDir(), "later.sock")
 		l, h, s := ask(t, map[string]string{"MOORING_HELPER_EVENTS_SOCKET": sock})

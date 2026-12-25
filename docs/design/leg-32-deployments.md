@@ -52,3 +52,12 @@ Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, approved by D
 23. The restart button stays usable while the question is open: it is one way to answer it. A deployment whose put-back failed while Mooring was running ends as `restore_failed`, as today, and blocks nothing.
 24. (During the build, 2026-12-25.) An open deployment that newer work has overtaken, seen by the draft's base having moved, closes by itself as `cancelled`, without a look, a question or a notification; so does one whose row is gone or whose state cannot be read. It happens after a rollback to an older version that then deployed or adopted. Putting its old file back would undo the newer deployment.
 25. (During the build, 2026-12-25.) While a question is open the dhcpd gate is closed (`deploying`): DNS jobs go by the base, which may not be what dhcpd serves. The lifecycle clock stops with it, so nothing becomes stale because of an open question.
+
+26. From the whole-branch review, 2026-12-25, Claude: `put_back` looks first,
+    as `finish` does. If dhcpd meanwhile runs on the new file, the deployment
+    ends as applied; if somebody changed the file since the question was
+    asked, nothing is replaced and the question is asked anew with that
+    reason. `finish` does not restart a dhcpd that runs on the file when only
+    the record failed. The hooks (history, DNS, lifecycle) run once, when the
+    end is recorded. A look that finds the pipeline busy is made when that
+    ends.
