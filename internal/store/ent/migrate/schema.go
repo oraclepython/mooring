@@ -572,6 +572,8 @@ var (
 		{Name: "etag", Type: field.TypeString, Default: ""},
 		{Name: "result", Type: field.TypeJSON, Nullable: true},
 		{Name: "created_at", Type: field.TypeTime},
+		{Name: "subject", Type: field.TypeString, Default: ""},
+		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
 	}
 	// OperationsTable holds the schema information for the "operations" table.
 	OperationsTable = &schema.Table{
@@ -583,6 +585,11 @@ var (
 				Name:    "operation_created_at",
 				Unique:  false,
 				Columns: []*schema.Column{OperationsColumns[7]},
+			},
+			{
+				Name:    "operation_kind_subject",
+				Unique:  false,
+				Columns: []*schema.Column{OperationsColumns[1], OperationsColumns[8]},
 			},
 		},
 	}

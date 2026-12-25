@@ -1226,6 +1226,12 @@ to `mooring.db`, so the data backup of section 11 is needed: a rollback
 restores it. `compose.yml` is unchanged; dhcpd is not restarted. No `DBOS_…`
 environment variable may be set for the API, or it refuses to start.
 
+### Upgrade to leg 30 (DNS records of stale hosts)
+
+Migration `0024` changes the database, so the data backup of section 11 is
+needed: a rollback restores it. `compose.yml` is unchanged; dhcpd is not
+restarted.
+
 ## 12. Uninstall (needs Dan's go)
 
 `docker compose down`. The data folder (`/dockerdata/mooring/data`) is kept;

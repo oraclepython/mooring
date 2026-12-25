@@ -123,14 +123,20 @@ type Op struct {
 const (
 	// OperationBatch is the kind of a batch of changes.
 	OperationBatch = "batch"
+	// OperationDNSRecords is the kind of the DNS records work of a host that
+	// went stale or active again.
+	OperationDNSRecords = "dns-records"
+	// OperationRunning marks an operation whose work is not finished.
+	OperationRunning = "running"
 	// OperationDone marks an operation whose work is stored.
 	OperationDone = "done"
 	// OperationCancelled marks an operation that was given up.
 	OperationCancelled = "cancelled"
 )
 
-// Operation records one finished operation. Result is the masked answer,
-// never the request.
+// Operation records one operation: running until its work ended, then done or
+// cancelled. Result is the masked answer or the state of the work, never the
+// request.
 type Operation struct {
 	// ID is a UUIDv7 the caller makes.
 	ID     string
@@ -142,6 +148,8 @@ type Operation struct {
 	ETag       string
 	Result     json.RawMessage
 	CreatedAt  time.Time
+	Subject    string     // the id of what it is about; "" for a batch
+	FinishedAt *time.Time // nil while running, and for rows older than leg 30
 }
 
 // DriftKind is the classification of a live-file check.
@@ -452,8 +460,12 @@ type Store interface {
 	// OperationByKey returns the operation holding key that was created at or
 	// after since; ErrNotFound otherwise, also for the key "".
 	OperationByKey(ctx context.Context, key string, since time.Time) (Operation, error)
-	// OperationPrune deletes the operations created before before and returns
-	// how many.
+	// OperationGet returns one operation; ErrNotFound if none.
+	OperationGet(ctx context.Context, id string) (Operation, error)
+	// OperationsRunning lists the running operations of kind, oldest first.
+	OperationsRunning(ctx context.Context, kind string) ([]Operation, error)
+	// OperationPrune deletes the operations created before before, except
+	// running ones, and returns how many.
 	OperationPrune(ctx context.Context, before time.Time) (int, error)
 	// Reset sets the head back to the base and clears the changes. It
 	// returns ErrStale if the head is not expectHead.
@@ -556,6 +568,8 @@ type Store interface {
 	DNSJobDone(ctx context.Context, id string, rev int) error
 	// DNSJobFailed counts an attempt, stores lastErr and moves NotBefore to retryAt.
 	DNSJobFailed(ctx context.Context, id, lastErr string, retryAt time.Time) error
+	// DNSJobsLeft counts how many of the jobs ids still exist.
+	DNSJobsLeft(ctx context.Context, ids []string) (int, error)
 	// DNSJobs lists all jobs by NotBefore, Created.
 	DNSJobs(ctx context.Context) ([]DNSJob, error)
 	// DNSFindingUpsert stores f by (Zone, Name, Type, Value, Kind), reopening a resolved one.

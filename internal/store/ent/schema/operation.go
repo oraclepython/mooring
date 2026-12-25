@@ -10,7 +10,8 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// Operation is one finished operation: a batch that was done or cancelled.
+// Operation is one operation: a finished batch, or work that is followed
+// until it ends.
 type Operation struct {
 	ent.Schema
 }
@@ -31,6 +32,8 @@ func (Operation) Fields() []ent.Field {
 		field.String("etag").Default(""),
 		field.JSON("result", json.RawMessage{}).Optional(),
 		field.Time("created_at"),
+		field.String("subject").Default(""),
+		field.Time("finished_at").Optional().Nillable(),
 	}
 }
 
@@ -38,5 +41,6 @@ func (Operation) Fields() []ent.Field {
 func (Operation) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("created_at"),
+		index.Fields("kind", "subject"),
 	}
 }

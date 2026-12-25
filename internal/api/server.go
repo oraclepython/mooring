@@ -342,9 +342,10 @@ type Server struct {
 	mux                *http.ServeMux
 	routes             []string
 	opStore            OperationStore // nil: the store itself (SetOperations)
-	keys               keyLocks       // held while a batch with an Idempotency-Key runs
-	historyBackfilling atomic.Bool    // a history backfill is decided and not finished (leg 21)
-	writes             []writeRoute   // the core write routes and the profile's
+	dnsOps             dnsOperations
+	keys               keyLocks     // held while a batch with an Idempotency-Key runs
+	historyBackfilling atomic.Bool  // a history backfill is decided and not finished (leg 21)
+	writes             []writeRoute // the core write routes and the profile's
 
 	// auditFailures counts audit rows that could not be written. Known gap:
 	// it is exposed nowhere yet (no metrics endpoint), only through
