@@ -123,7 +123,7 @@ func TestOperationsList(t *testing.T) {
 	if got, want := column(items, "id"), []string{cs, csBare, restore, dnsBare, dns, bare, batch}; !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
-	if got, want := column(items, "title"), []string{"Change set of 1 steps", "Change set", "Restore the DNS records of h2",
+	if got, want := column(items, "title"), []string{"Change set of 1 step", "Change set", "Restore the DNS records of h2",
 		"DNS records", "Remove the DNS records of h1", "Batch", "Batch of 2 steps"}; !slices.Equal(got, want) {
 		t.Errorf("titles %q, want %q", got, want)
 	}
@@ -192,7 +192,7 @@ func TestOperationGet(t *testing.T) {
 		items, _, _ := f.listed(t, "?kind=batch")
 		m, raw := get(t, items[0]["id"].(string))
 		answer, _ := m["answer"].(map[string]any)
-		if results, _ := answer["results"].([]any); m["kind"] != "batch" || m["title"] != "Batch of 1 steps" || len(results) != 1 {
+		if results, _ := answer["results"].([]any); m["kind"] != "batch" || m["title"] != "Batch of 1 step" || len(results) != 1 {
 			t.Errorf("view %v", m)
 		}
 		if strings.Contains(raw, secret) || strings.Contains(raw, "K-idem-78") {
@@ -226,7 +226,7 @@ func TestOperationGet(t *testing.T) {
 		f.ended(t, id)
 		m, raw := get(t, id)
 		actions, ok := m["actions"].([]any)
-		if m["kind"] != "change-set" || m["title"] != "Change set of 1 steps" || m["stage"] != "dns" || !ok || len(actions) != 0 || m["revision"] == "" || m["answer"] == nil {
+		if m["kind"] != "change-set" || m["title"] != "Change set of 1 step" || m["stage"] != "dns" || !ok || len(actions) != 0 || m["revision"] == "" || m["answer"] == nil {
 			t.Errorf("view %v", m)
 		}
 		if strings.Contains(raw, `"jobs"`) || strings.Contains(raw, `"start"`) || strings.Contains(raw, `"attempt"`) {

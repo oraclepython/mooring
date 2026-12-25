@@ -73,8 +73,11 @@ func itemOfOperation(op store.Operation) operationItem {
 	}
 	it := operationItem{ID: op.ID, Kind: op.Kind, Status: op.Status, Created: op.CreatedAt.UTC(), Finished: op.FinishedAt}
 	steps := func(what string, b storedBatch) string {
-		if len(b.Results) == 0 {
+		switch len(b.Results) {
+		case 0:
 			return what
+		case 1:
+			return what + " of 1 step"
 		}
 		return fmt.Sprintf("%s of %d steps", what, len(b.Results))
 	}
