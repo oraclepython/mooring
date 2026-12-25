@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** approved by Dan, 2026-12-25, with the merge and the ns10 upgrade; in progress.
+**Progress:** done 2026-12-25 (PR #271, ns10 d742006); results in the [notes §3](../design/leg-32-deployments.md#3-results-2026-12-25).
 
 **Goal:** a deployment or restore that a stop interrupts is brought to a true end instead of only being marked `interrupted`.
 

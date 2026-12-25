@@ -791,6 +791,11 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 31-9 | An open question closes by itself when the draft is deployed or discarded; an interrupted deployment only by a later good one or a person | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
 | 31-12 | Web: Operations > Activity lists batches, DNS record work and change sets; no new menu | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
 | 31-266 | A stop waits for every running deployment, also one without an open request (#266) | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 32-1 | Slice D: deployments and restores on DBOS, with the merge and the ns10 upgrade | Dan, 2026-12-25 | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
+| 32-4 | Mooring never replaces the live file or restarts dhcpd because it came back up: it looks, records, or asks | Claude → Dan | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
+| 32-24 | An open deployment that newer work has overtaken closes as cancelled, without a look or a question | Claude's call | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
+| 32-25 | While a question is open the dhcpd gate is closed: DNS jobs and the lifecycle clock wait | Claude's call | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
+| 32-26 | Both answers look first; an answer that comes during a look waits for it | Claude's call | [leg-32 §2](leg-32-deployments.md#2-rulings-claudes-calls-approved-with-the-plan-19-to-23-refined-at-the-start-of-the-build) |
 
 ## Tracking and process (2026-12-11/12)
 

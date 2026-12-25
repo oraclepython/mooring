@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-25: ns10 b4afd30 = main (documents only since).
+Last swept 2026-12-25: ns10 d742006 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -56,7 +56,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N17](02.legs-index/N17-durable-operations.md) | Durable operations: DNS records, deployments and change sets on DBOS (B-203) |
+| [N18](02.legs-index/N18-dbos-status-view.md) | DBOS status view, read-only (B-208) |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
