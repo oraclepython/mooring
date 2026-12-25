@@ -112,7 +112,8 @@ func (r *Runner) log() *slog.Logger {
 	return slog.Default()
 }
 
-func (r *Runner) wake() {
+// Wake makes the worker look for due jobs. It never blocks.
+func (r *Runner) Wake() {
 	r.init()
 	select {
 	case r.wakeCh <- struct{}{}:
@@ -124,7 +125,7 @@ func (r *Runner) wake() {
 func (r *Runner) Enqueue(ctx context.Context, kind, target, actor string, notBefore time.Time) (store.DNSJob, error) {
 	j, err := r.Store.DNSJobEnqueue(ctx, store.DNSJob{Kind: kind, Target: target, Actor: actor, NotBefore: notBefore})
 	if err == nil {
-		r.wake()
+		r.Wake()
 	}
 	return j, err
 }
@@ -132,7 +133,7 @@ func (r *Runner) Enqueue(ctx context.Context, kind, target, actor string, notBef
 // GateChanged wakes the worker when the gate opens. It never blocks.
 func (r *Runner) GateChanged(open bool) {
 	if open {
-		r.wake()
+		r.Wake()
 	}
 }
 
