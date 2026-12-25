@@ -110,6 +110,21 @@ it('a later page has no Pause, stands still and says "1 new"', async () => {
 	expect(pg.url.search).toBe('?limit=2');
 });
 
+it('on a later page a reopened stream counts the missed lines once', async () => {
+	pg.url = new URL('http://x/monitoring/log?offset=2&limit=2');
+	const { es, urls } = setup();
+	es.onopen!(); // the store learns where the log stands
+	await new Promise((r) => setTimeout(r, 20));
+	render(Page);
+	await waitFor(() => expect(shown()).toEqual([1]));
+	all = [8, 7, 6, 5, 4, 3, 2, 1].map(line);
+	es.onopen!();
+	expect(await screen.findByText('5 new')).toBeInTheDocument();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByText('5 new')).toBeInTheDocument();
+	expect(urls.filter((u) => u.searchParams.get('limit') === '1')).toEqual([]);
+});
+
 it('leaving page 1 ends the pause', async () => {
 	pg.url = new URL('http://x/monitoring/log?limit=2');
 	setup();

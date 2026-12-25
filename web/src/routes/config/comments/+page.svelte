@@ -51,7 +51,7 @@
 	const stepId = own?.op.method === 'PATCH' ? decodeURIComponent(own.op.path.split('/').pop() ?? '') : null;
 	let stepMissing = $state(false); // the PATCH names a comment that is not in the draft (it exists only in the batch)
 	let stepDone = false;
-	// The queued edit's comment when it is not on the page shown; it is the first row while it is edited.
+	// The queued edit's comment: while it is edited and not on the page shown, it is the first row.
 	let extra = $state<Comment | null>(null);
 	let stepProblem = $state<Problem | null>(null);
 	async function fillStep() {
@@ -70,9 +70,9 @@
 					stepDone = false; // tried again after the next read
 					return;
 				}
-				extra = r.data ?? null;
 				c = r.data;
 			}
+			extra = c ?? null;
 			stepProblem = null;
 			stepMissing = !c;
 			editId = c ? (c.id ?? null) : null;
@@ -90,7 +90,7 @@
 	let editPos = $state('');
 	let editProblem = $state<Problem | null>(null);
 	let busy = $state(false);
-	const shown = $derived(extra && editId === extra.id ? [extra, ...list.rows.filter((c) => c.id !== extra?.id)] : list.rows);
+	const shown = $derived(extra && editId === extra.id && !list.rows.some((c) => c.id === extra?.id) ? [extra, ...list.rows] : list.rows);
 	function startEdit(c: Comment) {
 		editId = c.id ?? null;
 		editText = c.text ?? '';

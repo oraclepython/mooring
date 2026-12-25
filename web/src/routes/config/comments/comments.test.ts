@@ -28,7 +28,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, h);
 		if (c.method === 'GET' && c.path === '/v1/comments') {
 			const q = u.searchParams.get('q') ?? '';
-			const comments = [c1, c2, c3].filter((x) => `${x.anchor_label} ${x.text}`.includes(q));
+			const comments = (later.length && Number(u.searchParams.get('offset')) > 0 ? later : [c1, c2, c3]).filter((x) => `${x.anchor_label} ${x.text}`.includes(q));
 			return Response.json({ comments, page: { total: total || comments.length, offset: 0, limit: 25, next: '' } }, h);
 		}
 		return handler(c) ?? new Response(null, { status: 500 });
@@ -37,11 +37,13 @@ function mock(handler: (c: Call) => Response | undefined) {
 }
 let asked: string[] = [];
 let total = 0;
+let later: (typeof c1)[] = [];
 const lists = () => asked.filter((a) => /^\/v1\/comments(\?|$)/.test(a)).map((a) => Object.fromEntries(new URL(a, 'http://x').searchParams));
 beforeEach(() => {
 	clear();
 	asked = [];
 	total = 0;
+	later = [];
 	pg.url = new URL('http://x/config/comments');
 	vi.mocked(goto).mockReset();
 	vi.mocked(goto).mockImplementation(async (to) => {
@@ -133,6 +135,25 @@ it('a queued edit of a comment on the page does not read it by id', async () => 
 	const text = await screen.findByLabelText('Text');
 	expect(screen.getAllByRole('row')[2]).toContainElement(text);
 	expect(asked.some((a) => a.startsWith('/v1/comments/c-2'))).toBe(false);
+});
+
+it('a queued edit of a comment on the page stays, in edit, when its page is left', async () => {
+	mock(() => undefined);
+	total = 60;
+	later = [far];
+	queued('c-2');
+	render(Page);
+	await fireEvent.input(await screen.findByLabelText('Text'), { target: { value: '# typed' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	await screen.findByText('# far');
+	const text = screen.getByLabelText('Text');
+	expect(text).toHaveValue('# typed');
+	expect(screen.getAllByRole('row')[1]).toContainElement(text);
+	expect(screen.getByRole('button', { name: 'Update step' })).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Prev' }));
+	await screen.findByText('# top');
+	expect(screen.getAllByText('subnet:10.5.0.0_24')).toHaveLength(1);
+	expect(screen.getAllByRole('row')[2]).toContainElement(screen.getByLabelText('Text'));
 });
 
 it('a queued edit of a comment the draft does not have shows the form of its own', async () => {

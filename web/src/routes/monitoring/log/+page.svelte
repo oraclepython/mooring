@@ -50,7 +50,8 @@
 		});
 		const offOpen = onOpen(() => {
 			if (paused) missed = true;
-			else list.resync();
+			// a later page only counts, and the missed lines come through onLogLine: asking the total too would count them twice
+			else if (list.query.offset === 0) list.resync();
 		});
 		return () => {
 			offLine();
