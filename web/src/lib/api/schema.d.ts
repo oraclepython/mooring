@@ -1198,6 +1198,8 @@ export interface paths {
                 header: {
                     /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
                     "If-Match": string;
+                    /** @description 1 to 128 visible ASCII characters, chosen by the caller for one batch. For 24 hours after an accepted batch, the same key with the same body answers with that batch's answer and repeated true, without applying it again (If-Match is not compared); with another body it is 422 idempotency_key_reused. A refused batch is not remembered, so its key can be used again. A dry run ignores the header. */
+                    "Idempotency-Key"?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -1218,7 +1220,7 @@ export interface paths {
                         "application/json": (components["schemas"]["Batch"] & components["schemas"]["WriteResult"]) | components["schemas"]["BatchDryRun"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_value at Idempotency-Key (not 1 to 128 visible ASCII characters) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1270,7 +1272,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); idempotency_key_reused (the Idempotency-Key was used for another batch; send a new key) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -18996,6 +18998,11 @@ export interface components {
         Batch: {
             /** @description On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged. */
             changed?: boolean;
+            /**
+             * @description Present, and true, only when the answer is that of an earlier batch with the same Idempotency-Key; nothing was applied now.
+             * @enum {boolean}
+             */
+            repeated?: true;
             results?: components["schemas"]["BatchResult"][];
             /** @description One entry per id a step creates or uses. A batch is refused with created_later (a step uses an id a later step creates, 422) or id_taken (a second create of an id, or an id the draft's base holds, 409) at operations[i]. */
             entities?: components["schemas"]["BatchEntity"][];

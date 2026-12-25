@@ -18,12 +18,26 @@ const maxAttributedSteps = 200
 // it, and the server's WriteTimeout is one minute. A variable for the tests.
 var attributionBudget = 3 * time.Second
 
-// attributeFindings sets Step on fs: it replays the batch ops on the head
-// revision and analyses after every step. A finding belongs to the first step
+// attributeAt is attributeFindings on the revision headID. It takes the
+// pipeline's lock, so a Save must not call it.
+func (s *Server) attributeAt(ctx context.Context, headID string, ops []batchOp, fs []model.SemanticFinding) {
+	if len(fs) == 0 || headID == "" {
+		return
+	}
+	m, pre, err := s.pipeline.Revision(ctx, headID)
+	if err != nil {
+		s.noStep("replay_failed", len(ops))
+		return
+	}
+	s.attributeFindings(ctx, m, pre, ops, fs)
+}
+
+// attributeFindings sets Step on fs: it replays the batch ops on m, a copy of
+// the head that it changes (pre are its findings), and analyses after every step. A finding belongs to the first step
 // after which it is present until the end. It never fails: without an answer
 // the findings keep no step. fs must be the caller's own copy.
-func (s *Server) attributeFindings(ctx context.Context, headID string, ops []batchOp, fs []model.SemanticFinding) {
-	if len(fs) == 0 || headID == "" {
+func (s *Server) attributeFindings(ctx context.Context, m *model.Model, pre []model.SemanticFinding, ops []batchOp, fs []model.SemanticFinding) {
+	if len(fs) == 0 {
 		return
 	}
 	defer func() { // a panic in the replay never changes the answer; it is logged by type only
@@ -38,11 +52,6 @@ func (s *Server) attributeFindings(ctx context.Context, headID string, ops []bat
 	}
 	if len(plan) > maxAttributedSteps {
 		s.noStep("too_many_steps", len(plan))
-		return
-	}
-	m, pre, err := s.pipeline.Revision(ctx, headID)
-	if err != nil {
-		s.noStep("replay_failed", len(plan))
 		return
 	}
 	// A finding is recognised by its ID under the final host names.
@@ -111,6 +120,6 @@ func (s *Server) attributeRefusal(ctx context.Context, err error, headID string,
 	}
 	c := *ref
 	c.Findings = slices.Clone(ref.Findings)
-	s.attributeFindings(ctx, headID, ops, c.Findings)
+	s.attributeAt(ctx, headID, ops, c.Findings)
 	return &c
 }

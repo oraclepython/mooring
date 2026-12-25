@@ -1194,7 +1194,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_value at Idempotency-Key (not 1 to 128 visible ASCII characters)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1214,7 +1214,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); idempotency_key_reused (the Idempotency-Key was used for another batch; send a new key)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1285,6 +1285,17 @@
         "true",
         "false"
        ]
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "description": "1 to 128 visible ASCII characters, chosen by the caller for one batch. For 24 hours after an accepted batch, the same key with the same body answers with that batch's answer and repeated true, without applying it again (If-Match is not compared); with another body it is 422 idempotency_key_reused. A refused batch is not remembered, so its key can be used again. A dry run ignores the header.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
       }
      }
     ],
@@ -24125,6 +24136,13 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
+     },
+     "repeated": {
+      "type": "boolean",
+      "enum": [
+       true
+      ],
+      "description": "Present, and true, only when the answer is that of an earlier batch with the same Idempotency-Key; nothing was applied now."
      },
      "results": {
       "type": "array",

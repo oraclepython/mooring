@@ -1,0 +1,33 @@
+package durable
+
+import (
+	"context"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+// Operations saves what an operation writes through a Runner, so that it and
+// DBOS's record of it commit in one transaction.
+type Operations struct {
+	Runner *Runner
+	Store  *store.SQLite
+}
+
+// CommitOperation is Store.CommitOperation run as the durable operation op.ID.
+// The draft change is announced after the commit only. Like Do, it runs to its
+// end once begun, whatever becomes of the context.
+func (o Operations) CommitOperation(_ context.Context, keyCut time.Time, expectHead string, rev store.Revision, ch *store.Change, op store.Operation) (store.Draft, error) {
+	var out store.Draft
+	err := o.Runner.Do(op.ID, func(ctx context.Context, tx store.SQLTx) (err error) {
+		out, err = o.Store.CommitOperationIn(ctx, tx, keyCut, expectHead, rev, ch, op)
+		return err
+	})
+	if err != nil {
+		return store.Draft{}, err
+	}
+	if ch != nil {
+		o.Store.AnnounceDraft()
+	}
+	return out, nil
+}

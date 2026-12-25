@@ -271,27 +271,37 @@ func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.R
 	m, _, err := s.pipeline.Revision(r.Context(), res.Draft.HeadID)
 	var body map[string]any
 	if err == nil {
-		body, err = view(m)
+		body, err = answerBody(res, m, view)
 	}
 	if err != nil {
 		s.storedButUnread(w, r, res, err)
 		return
 	}
-	ev := []effectView{}
-	for _, e := range res.Effects {
-		ev = append(ev, newEffectView(e))
-	}
 	s.logFindings(res.PreExisting, res.Warnings)
-	body["etag"] = res.ETag
-	body["changed"] = !res.NoChange
-	body["effects"] = ev
-	body["warnings"] = findingViews(res.Warnings)
-	body["pre_existing"] = findingViews(res.PreExisting)
 	w.Header().Set("ETag", res.ETag)
 	if location != "" {
 		w.Header().Set("Location", location)
 	}
 	writeJSON(w, status, body)
+}
+
+// answerBody is the body answering an accepted write: the resource view
+// builds from the new head m, and the write's ETag, effects and findings.
+func answerBody(res draft.Result, m *model.Model, view func(*model.Model) (map[string]any, error)) (map[string]any, error) {
+	body, err := view(m)
+	if err != nil {
+		return nil, err
+	}
+	ev := []effectView{}
+	for _, e := range res.Effects {
+		ev = append(ev, newEffectView(e))
+	}
+	body["etag"] = res.ETag
+	body["changed"] = !res.NoChange
+	body["effects"] = ev
+	body["warnings"] = findingViews(res.Warnings)
+	body["pre_existing"] = findingViews(res.PreExisting)
+	return body, nil
 }
 
 // storedButUnread answers a write whose change was committed but whose

@@ -506,6 +506,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	hub := events.NewHub()
 	handler := api.NewServer(cfg, st, pipe, log)
 	handler.SetHub(hub)
+	handler.SetOperations(durable.Operations{Runner: ops, Store: st})
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()

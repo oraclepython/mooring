@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"uuid"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -96,6 +97,21 @@ type ChangeDesc struct {
 	// (store.Change.Staged); edit may fill it: it is read after edit ran.
 	// Not stored when the change is not committed.
 	Staged *store.LifecycleStaged
+	// Save, when set, stores the write in place of Store.Commit. Apply calls
+	// it under the pipeline lock after every check, also for a write that
+	// changes nothing (w.Change nil). An error stores nothing.
+	Save func(ctx context.Context, w Write) (store.Draft, error)
+}
+
+// Write is a checked write, ready to be stored.
+type Write struct {
+	ExpectHead     string
+	Revision       store.Revision // ID already set; zero when Change is nil
+	Change         *store.Change  // nil: identical to the head (Ruling R16)
+	Result         Result         // as Apply returns it, ETag included; Draft is still the one before the save
+	Before         *model.Model   // the head as read, a copy of its own
+	BeforeFindings []model.SemanticFinding
+	After          *model.Model // read-only
 }
 
 // Result is an accepted write: the new draft, its ETag, the change's effects,
@@ -212,22 +228,52 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 		return Result{}, err
 	}
 	if same {
-		return Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}, nil
+		res := Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}
+		if desc.Save == nil {
+			return res, nil
+		}
+		res.Draft, err = save(ctx, desc, pr, Write{ExpectHead: d.HeadID, Result: res})
+		if err != nil {
+			return Result{}, commitError(err)
+		}
+		return res, nil
 	}
 	sum := sha256.Sum256(out)
 	summary := nameIDs(desc.Summary, pr.head.model, m)
 	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: summary}
 	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: summary, Result: "accepted", Renames: HostRenames(pr.head.model, m), Body: desc.Body, Ops: desc.Ops, Staged: desc.Staged}
-	nd, err := p.Store.Commit(ctx, d.HeadID, rev, ch)
-	if errors.Is(err, store.ErrStale) {
-		return Result{}, ErrPrecondition
+	var nd store.Draft
+	if desc.Save == nil {
+		nd, err = p.Store.Commit(ctx, d.HeadID, rev, ch)
+	} else {
+		rev.ID = uuid.NewV7().String()
+		res := Result{Draft: d, ETag: ETag(rev.ID), Effects: effects, Warnings: warn, PreExisting: pre}
+		nd, err = save(ctx, desc, pr, Write{ExpectHead: d.HeadID, Revision: rev, Change: &ch, Result: res})
 	}
 	if err != nil {
-		return Result{}, fmt.Errorf("draft: commit: %w", err)
+		return Result{}, commitError(err)
 	}
 	p.snaps[nd.HeadID] = &snapshot{json: b, model: m, findings: next}
 	p.retain(nd)
 	return Result{Draft: nd, ETag: ETag(nd.HeadID), Effects: effects, Warnings: warn, PreExisting: pre}, nil
+}
+
+// save completes w from pr and hands it to desc.Save.
+func save(ctx context.Context, desc ChangeDesc, pr *checked, w Write) (store.Draft, error) {
+	w.Before = new(model.Model)
+	if err := w.Before.UnmarshalJSON(pr.head.json); err != nil {
+		return store.Draft{}, fmt.Errorf("decode head: %w", err)
+	}
+	w.BeforeFindings, w.After = pr.head.findings, pr.m
+	return desc.Save(ctx, w)
+}
+
+// commitError is Apply's error for a failed commit.
+func commitError(err error) error {
+	if errors.Is(err, store.ErrStale) {
+		return ErrPrecondition
+	}
+	return fmt.Errorf("draft: commit: %w", err)
 }
 
 // checked is what Apply and Preview share: the draft, the edited model with
