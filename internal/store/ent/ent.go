@@ -32,6 +32,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclestaged"
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
+	"github.com/oraclepython/mooring/internal/store/ent/operation"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/preserved"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -118,6 +119,7 @@ func checkColumn(t, c string) error {
 			lifecyclestaged.Table:  lifecyclestaged.ValidColumn,
 			mooringsetting.Table:   mooringsetting.ValidColumn,
 			notification.Table:     notification.ValidColumn,
+			operation.Table:        operation.ValidColumn,
 			outage.Table:           outage.ValidColumn,
 			preserved.Table:        preserved.ValidColumn,
 			revision.Table:         revision.ValidColumn,

@@ -167,10 +167,16 @@ func (s *SQLite) draftTx(ctx context.Context, fn func(*ent.Tx) error) error {
 	if err := s.tx(ctx, fn); err != nil {
 		return err
 	}
+	s.AnnounceDraft()
+	return nil
+}
+
+// AnnounceDraft calls the OnDraftChange hook, for a caller of
+// CommitOperationIn after its commit.
+func (s *SQLite) AnnounceDraft() {
 	if s.draftChanged != nil {
 		s.draftChanged()
 	}
-	return nil
 }
 
 // Import stores rev as the first revision, base and head of the draft.
@@ -236,55 +242,59 @@ func (s *SQLite) Revisions(ctx context.Context) ([]Revision, error) {
 // Commit stores rev as the new head with change ch, in one transaction.
 func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch Change) (Draft, error) {
 	var out Draft
-	err := s.draftTx(ctx, func(tx *ent.Tx) error {
-		d, err := currentDraft(ctx, tx.Client(), expectHead)
-		if err != nil {
-			return err
-		}
-		r, err := createRevision(ctx, tx, rev, d.HeadRevisionID, CauseDraft)
-		if err != nil {
-			return err
-		}
-		if s.afterRevision != nil {
-			if err := s.afterRevision(); err != nil {
-				return err
-			}
-		}
-		n, err := tx.DraftChange.Query().Count(ctx)
-		if err != nil {
-			return err
-		}
-		c := tx.DraftChange.Create().SetSeq(n + 1).SetMethod(ch.Method).SetPath(ch.Path).
-			SetSummary(ch.Summary).SetResult(ch.Result).SetRevisionID(r.ID)
-		if len(ch.Renames) > 0 {
-			c.SetRenames(ch.Renames)
-		}
-		if len(ch.Ops) > 0 {
-			ops := make([]schema.Op, len(ch.Ops))
-			for i, o := range ch.Ops {
-				ops[i] = schema.Op(o)
-			}
-			c.SetOps(ops)
-		} else {
-			c.SetBody(string(ch.Body))
-		}
-		if err := c.Exec(ctx); err != nil {
-			return err
-		}
-		if err := tx.Draft.UpdateOneID(draftID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
-			return err
-		}
-		if ch.Staged != nil {
-			staged := *ch.Staged
-			staged.ETag = `"` + r.ID + `"`
-			if err := stagedPutTx(ctx, tx, staged); err != nil {
-				return err
-			}
-		}
-		out, err = readDraft(ctx, tx.Client())
+	err := s.draftTx(ctx, func(tx *ent.Tx) (err error) {
+		out, err = s.commitTx(ctx, tx, expectHead, rev, ch)
 		return err
 	})
 	return out, err
+}
+
+func (s *SQLite) commitTx(ctx context.Context, tx *ent.Tx, expectHead string, rev Revision, ch Change) (Draft, error) {
+	d, err := currentDraft(ctx, tx.Client(), expectHead)
+	if err != nil {
+		return Draft{}, err
+	}
+	r, err := createRevision(ctx, tx, rev, d.HeadRevisionID, CauseDraft)
+	if err != nil {
+		return Draft{}, err
+	}
+	if s.afterRevision != nil {
+		if err := s.afterRevision(); err != nil {
+			return Draft{}, err
+		}
+	}
+	n, err := tx.DraftChange.Query().Count(ctx)
+	if err != nil {
+		return Draft{}, err
+	}
+	c := tx.DraftChange.Create().SetSeq(n + 1).SetMethod(ch.Method).SetPath(ch.Path).
+		SetSummary(ch.Summary).SetResult(ch.Result).SetRevisionID(r.ID)
+	if len(ch.Renames) > 0 {
+		c.SetRenames(ch.Renames)
+	}
+	if len(ch.Ops) > 0 {
+		ops := make([]schema.Op, len(ch.Ops))
+		for i, o := range ch.Ops {
+			ops[i] = schema.Op(o)
+		}
+		c.SetOps(ops)
+	} else {
+		c.SetBody(string(ch.Body))
+	}
+	if err := c.Exec(ctx); err != nil {
+		return Draft{}, err
+	}
+	if err := tx.Draft.UpdateOneID(draftID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
+		return Draft{}, err
+	}
+	if ch.Staged != nil {
+		staged := *ch.Staged
+		staged.ETag = `"` + r.ID + `"`
+		if err := stagedPutTx(ctx, tx, staged); err != nil {
+			return Draft{}, err
+		}
+	}
+	return readDraft(ctx, tx.Client())
 }
 
 // Reset sets the head back to the base and clears the changes.
@@ -625,14 +635,18 @@ func newID() (string, error) {
 	return u.String(), nil
 }
 
-// createRevision inserts rev with a new ID, the given parent and cause.
+// createRevision inserts rev with the given parent and cause, under rev.ID or,
+// when that is empty, a new ID.
 func createRevision(ctx context.Context, tx *ent.Tx, rev Revision, parent string, cause Cause) (*ent.Revision, error) {
 	if rev.ModelVersion != model.ModelVersion {
 		return nil, fmt.Errorf("%w: %d", ErrModelVersion, rev.ModelVersion)
 	}
-	id, err := newID()
-	if err != nil {
-		return nil, err
+	id := rev.ID
+	if id == "" {
+		var err error
+		if id, err = newID(); err != nil {
+			return nil, err
+		}
 	}
 	c := tx.Revision.Create().SetID(id).SetModel(string(rev.Model)).SetModelVersion(rev.ModelVersion).
 		SetRenderedSha256(rev.RenderedSHA256).SetCreatedAt(time.Now().UTC()).

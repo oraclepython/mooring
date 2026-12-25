@@ -126,7 +126,7 @@ func recordsOf(t *testing.T, f *leaseFx, id string) transitionRecords {
 }
 
 func TestEngineTransitionRetried(t *testing.T) {
-	for _, table := range []string{"history_entries", "notifications", "dns_jobs"} {
+	for _, table := range []string{"history_entries", "mooring_notifications", "dns_jobs"} {
 		t.Run(table, func(t *testing.T) {
 			f, e, _, h1, _ := engineFx(t)
 			seedLC(t, f, h1, 20*day)

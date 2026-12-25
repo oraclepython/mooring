@@ -66,6 +66,9 @@ type MooringSetting func(*sql.Selector)
 // Notification is the predicate function for notification builders.
 type Notification func(*sql.Selector)
 
+// Operation is the predicate function for operation builders.
+type Operation func(*sql.Selector)
+
 // Outage is the predicate function for outage builders.
 type Outage func(*sql.Selector)
 

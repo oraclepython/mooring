@@ -25,6 +25,8 @@ var (
 	// ErrModelVersion means a revision carries a model version this build
 	// does not know.
 	ErrModelVersion = errors.New("store: unknown model version")
+	// ErrOperationKey means another operation holds the idempotency key.
+	ErrOperationKey = errors.New("store: the operation key is in use")
 )
 
 // Cause says why a revision was created.
@@ -48,7 +50,8 @@ const (
 // Revision is one immutable snapshot of the model. The store assigns ID,
 // ParentID, CreatedAt and Cause; callers supply the rest.
 type Revision struct {
-	// ID is the revision's UUIDv7.
+	// ID is the revision's UUIDv7. The store makes one, unless the caller of
+	// a method that creates the revision passes it.
 	ID string
 	// ParentID is the previous head, empty for the import revision.
 	ParentID string
@@ -114,6 +117,31 @@ type Op struct {
 	Method string          `json:"method"`
 	Path   string          `json:"path"`
 	Body   json.RawMessage `json:"body,omitempty"`
+}
+
+// Operation kinds and statuses.
+const (
+	// OperationBatch is the kind of a batch of changes.
+	OperationBatch = "batch"
+	// OperationDone marks an operation whose work is stored.
+	OperationDone = "done"
+	// OperationCancelled marks an operation that was given up.
+	OperationCancelled = "cancelled"
+)
+
+// Operation records one finished operation. Result is the masked answer,
+// never the request.
+type Operation struct {
+	// ID is a UUIDv7 the caller makes.
+	ID     string
+	Kind   string
+	Status string
+	// Key is the idempotency key; "" means none.
+	Key        string
+	BodySHA256 string
+	ETag       string
+	Result     json.RawMessage
+	CreatedAt  time.Time
 }
 
 // DriftKind is the classification of a live-file check.
@@ -415,6 +443,18 @@ type Store interface {
 	// Commit stores rev as the new draft head with change ch, in one
 	// transaction. It returns ErrStale if the head is not expectHead.
 	Commit(ctx context.Context, expectHead string, rev Revision, ch Change) (Draft, error)
+	// CommitOperation is Commit and the operation row op in one transaction.
+	// With ch nil the draft does not change and rev is ignored: only the row
+	// is written and the current draft returned. A row holding op.Key that
+	// was created before keyCut loses the key; a younger one makes it return
+	// ErrOperationKey and store nothing.
+	CommitOperation(ctx context.Context, keyCut time.Time, expectHead string, rev Revision, ch *Change, op Operation) (Draft, error)
+	// OperationByKey returns the operation holding key that was created at or
+	// after since; ErrNotFound otherwise, also for the key "".
+	OperationByKey(ctx context.Context, key string, since time.Time) (Operation, error)
+	// OperationPrune deletes the operations created before before and returns
+	// how many.
+	OperationPrune(ctx context.Context, before time.Time) (int, error)
 	// Reset sets the head back to the base and clears the changes. It
 	// returns ErrStale if the head is not expectHead.
 	Reset(ctx context.Context, expectHead string) (Draft, error)

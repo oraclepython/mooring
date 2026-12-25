@@ -26,7 +26,7 @@ const (
 	// FieldReadAt holds the string denoting the read_at field in the database.
 	FieldReadAt = "read_at"
 	// Table holds the table name of the notification in the database.
-	Table = "notifications"
+	Table = "mooring_notifications"
 )
 
 // Columns holds all SQL columns for notification fields.

@@ -33,7 +33,7 @@ func count(t *testing.T, s *SQLite, table string) int {
 
 func wantCounts(t *testing.T, s *SQLite, history, notifications, jobs int) {
 	t.Helper()
-	got := []int{count(t, s, "history_entries"), count(t, s, "notifications"), count(t, s, "dns_jobs")}
+	got := []int{count(t, s, "history_entries"), count(t, s, "mooring_notifications"), count(t, s, "dns_jobs")}
 	if want := []int{history, notifications, jobs}; !slices.Equal(got, want) {
 		t.Errorf("history, notifications, dns_jobs = %v, want %v", got, want)
 	}
@@ -107,7 +107,7 @@ func TestHostTransitionAllOrNothing(t *testing.T) {
 		existing   bool
 	}{
 		{"history", "INSERT ON history_entries", false},
-		{"notification", "INSERT ON notifications", false},
+		{"notification", "INSERT ON mooring_notifications", false},
 		{"dnsjob", "INSERT ON dns_jobs", false},
 		{"lifecycleInsert", "INSERT ON host_lifecycle", false},
 		{"lifecycleUpdate", "UPDATE ON host_lifecycle", true},
@@ -154,7 +154,7 @@ func TestLifecycleStagedFinish(t *testing.T) {
 	}
 	n := Notification{Type: "deleted", Title: "deleted"}
 
-	undo := refuse(t, dir, "refuse", "INSERT ON notifications")
+	undo := refuse(t, dir, "refuse", "INSERT ON mooring_notifications")
 	if _, err := s.LifecycleStagedFinish(ctx, n); err == nil {
 		t.Fatal("refused finish succeeded")
 	}
@@ -173,7 +173,7 @@ func TestLifecycleStagedFinish(t *testing.T) {
 	if _, err := s.LifecycleStagedFinish(ctx, n); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second finish = %v, want ErrNotFound", err)
 	}
-	if got := count(t, s, "notifications"); got != 1 {
+	if got := count(t, s, "mooring_notifications"); got != 1 {
 		t.Errorf("notifications = %d, want 1", got)
 	}
 }

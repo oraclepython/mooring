@@ -528,8 +528,8 @@ var (
 		Columns:    MooringSettingsColumns,
 		PrimaryKey: []*schema.Column{MooringSettingsColumns[0]},
 	}
-	// NotificationsColumns holds the columns for the "notifications" table.
-	NotificationsColumns = []*schema.Column{
+	// MooringNotificationsColumns holds the columns for the "mooring_notifications" table.
+	MooringNotificationsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
 		{Name: "type", Type: field.TypeString},
 		{Name: "severity", Type: field.TypeString, Default: "info"},
@@ -539,26 +539,50 @@ var (
 		{Name: "time", Type: field.TypeTime},
 		{Name: "read_at", Type: field.TypeTime, Nullable: true},
 	}
-	// NotificationsTable holds the schema information for the "notifications" table.
-	NotificationsTable = &schema.Table{
-		Name:       "notifications",
-		Columns:    NotificationsColumns,
-		PrimaryKey: []*schema.Column{NotificationsColumns[0]},
+	// MooringNotificationsTable holds the schema information for the "mooring_notifications" table.
+	MooringNotificationsTable = &schema.Table{
+		Name:       "mooring_notifications",
+		Columns:    MooringNotificationsColumns,
+		PrimaryKey: []*schema.Column{MooringNotificationsColumns[0]},
 		Indexes: []*schema.Index{
 			{
 				Name:    "notification_time_id",
 				Unique:  false,
-				Columns: []*schema.Column{NotificationsColumns[6], NotificationsColumns[0]},
+				Columns: []*schema.Column{MooringNotificationsColumns[6], MooringNotificationsColumns[0]},
 			},
 			{
 				Name:    "notification_type_time",
 				Unique:  false,
-				Columns: []*schema.Column{NotificationsColumns[1], NotificationsColumns[6]},
+				Columns: []*schema.Column{MooringNotificationsColumns[1], MooringNotificationsColumns[6]},
 			},
 			{
 				Name:    "notification_read_at",
 				Unique:  false,
-				Columns: []*schema.Column{NotificationsColumns[7]},
+				Columns: []*schema.Column{MooringNotificationsColumns[7]},
+			},
+		},
+	}
+	// OperationsColumns holds the columns for the "operations" table.
+	OperationsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "status", Type: field.TypeString},
+		{Name: "idem_key", Type: field.TypeString, Unique: true, Nullable: true},
+		{Name: "body_sha256", Type: field.TypeString, Default: ""},
+		{Name: "etag", Type: field.TypeString, Default: ""},
+		{Name: "result", Type: field.TypeJSON, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+	}
+	// OperationsTable holds the schema information for the "operations" table.
+	OperationsTable = &schema.Table{
+		Name:       "operations",
+		Columns:    OperationsColumns,
+		PrimaryKey: []*schema.Column{OperationsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "operation_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{OperationsColumns[7]},
 			},
 		},
 	}
@@ -718,7 +742,8 @@ var (
 		LifecycleSettingsTable,
 		LifecycleStagedTable,
 		MooringSettingsTable,
-		NotificationsTable,
+		MooringNotificationsTable,
+		OperationsTable,
 		OutagesTable,
 		PreservedTable,
 		RevisionsTable,
@@ -777,8 +802,11 @@ func init() {
 	MooringSettingsTable.Annotation = &entsql.Annotation{
 		Table: "mooring_settings",
 	}
-	NotificationsTable.Annotation = &entsql.Annotation{
-		Table: "notifications",
+	MooringNotificationsTable.Annotation = &entsql.Annotation{
+		Table: "mooring_notifications",
+	}
+	OperationsTable.Annotation = &entsql.Annotation{
+		Table: "operations",
 	}
 	OutagesTable.Annotation = &entsql.Annotation{
 		Table: "outages",
