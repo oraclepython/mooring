@@ -329,8 +329,11 @@ it('a block step is grouped under its block and links to its page', () => {
 
 const ITEM = 'mooring-batch-attempt';
 const LOST_STAGE = 'The answer was lost. Press "Stage batch" again: a batch that is already in is not applied twice.';
+const MOVED = 'This batch went in earlier, but the draft has changed since. Check the draft and the change history. The steps are kept here: clear them if the change is there, or press "Stage batch" to stage them again.';
 const AGAIN = 'This batch was already in; it was not applied a second time.';
 const ok = (extra: object = {}) => Response.json({ changed: true, etag: '"d2"', results: dry.results, effects: [], warnings: [], pre_existing: [], ...extra }, { headers: { ETag: '"d2"' } });
+/** repeated is the answer to a key already used, with the draft still at that batch (the mocked ETag). */
+const repeated = () => ok({ repeated: true, etag: '"d1"' });
 const lose = (): Response => {
 	throw new TypeError('connection lost');
 };
@@ -357,7 +360,7 @@ async function press(posts: Call[], name = 'Stage batch') {
 }
 
 it('a lost answer, then Stage again, sends the same key and says the batch was already in', async () => {
-	const posts = scripted(lose, () => ok({ repeated: true }));
+	const posts = scripted(lose, repeated);
 	render(Page);
 	const first = await press(posts);
 	expect(await screen.findByText(LOST_STAGE)).toBeInTheDocument();
@@ -373,7 +376,7 @@ it('a lost answer, then Stage again, sends the same key and says the batch was a
 });
 
 it('the key survives a reload', async () => {
-	const posts = scripted(lose, () => ok({ repeated: true }));
+	const posts = scripted(lose, repeated);
 	const page = render(Page);
 	const first = await press(posts);
 	expect(JSON.parse(localStorage.getItem(ITEM)!).key).toBe(first.key);
@@ -463,7 +466,7 @@ it('with localStorage throwing, a retry in this tab has the same key', async () 
 		throw new Error('blocked');
 	};
 	vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
-	const posts = scripted(lose, () => ok({ repeated: true }), () => ok());
+	const posts = scripted(lose, repeated, () => ok());
 	render(Page);
 	const first = await press(posts);
 	expect(first.key).toBeTruthy();
@@ -472,4 +475,24 @@ it('with localStorage throwing, a retry in this tab has the same key', async () 
 	await waitFor(() => expect(get(batch)).toEqual([]));
 	for (const o of ops) queue({ ...o });
 	expect((await press(posts)).key).not.toBe(first.key);
+});
+
+it('a repeated answer for a draft that has moved on keeps the steps and ends the attempt', async () => {
+	const posts = scripted(lose, () => ok({ repeated: true, etag: '"d0"' }), lose);
+	draft.set({ changes: 0, warnings: 0 });
+	render(Page);
+	const first = await press(posts);
+	const queued = get(batch);
+	draft.set({ changes: 0, warnings: 0 });
+	await press(posts);
+	expect(await screen.findByText(MOVED)).toBeInTheDocument();
+	expect(get(batch)).toEqual(queued);
+	expect(screen.queryByRole('heading', { name: 'Staged' })).toBeNull();
+	expect(screen.queryByText(AGAIN)).toBeNull();
+	expect(screen.queryByText('host b added')).toBeNull();
+	expect(localStorage.getItem(ITEM)).toBeNull();
+	await waitFor(() => expect(get(draft).changes).toBe(2));
+	const third = await press(posts);
+	expect(third.key).toBeTruthy();
+	expect(third.key).not.toBe(first.key);
 });

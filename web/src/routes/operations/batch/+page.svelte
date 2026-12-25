@@ -89,6 +89,15 @@
 			const p = problemOf(r.response, r.error);
 			if (p) return fail(p);
 			const data = r.data;
+			// The batch went in earlier and the draft has moved on since (a change, a deployment or a discard): keep the steps.
+			if (data && 'repeated' in data && data.repeated && data.etag !== etag) {
+				general = {
+					status: 0,
+					title: 'This batch went in earlier, but the draft has changed since. Check the draft and the change history. The steps are kept here: clear them if the change is there, or press "Stage batch" to stage them again.'
+				};
+				await refreshDraft();
+				return;
+			}
 			results = data?.results ?? [];
 			if (data && 'dry_run' in data) {
 				dry = data;
