@@ -37,8 +37,12 @@ const (
 	pruneBatch = 500
 	// recoveryWait bounds Start's wait for one recovered operation.
 	recoveryWait = 30 * time.Second
+	// retryWait is the pause before a failed Wait or Close is tried again.
+	retryWait = time.Minute
 	// maxIDs is how many ids one log line names.
 	maxIDs = 20
+
+	operationName = "operation"
 )
 
 // ErrTooLate is Do's error when the save could not begin in time: nothing was
@@ -55,6 +59,8 @@ func init() { gob.Register(notSaved{}) }
 
 var errNotSaved = notSaved{"the operation was not saved"}
 
+var errCloseNotSaved = notSaved{"the outcome was not saved"}
+
 var errNotRun = errors.New("the save did not run")
 
 // Save writes everything of one operation in tx, which DBOS commits. It must
@@ -62,12 +68,26 @@ var errNotRun = errors.New("the save did not run")
 // retried.
 type Save func(ctx context.Context, tx store.SQLTx) error
 
-// Config is what Start needs; every field is required.
+// Follow finishes the operations begun with Runner.Begin.
+type Follow struct {
+	// Ready is closed when Wait and Close may be called: recovered operations wait for it.
+	Ready <-chan struct{}
+	// Wait returns nil when the operation's outside work has ended. It may run again after a restart.
+	Wait func(ctx context.Context, id string) error
+	// Close writes the outcome in tx, which DBOS commits. It may run again if the transaction is retried.
+	Close func(ctx context.Context, tx store.SQLTx, id string) error
+	// Closed is called after that commit; it is not repeated after a crash.
+	Closed func(id string)
+}
+
+// Config is what Start needs; every field but Follow is required.
 type Config struct {
 	DB  *sql.DB
 	Log *slog.Logger
 	// Abandoned closes an operation a stopped process left behind.
 	Abandoned func(ctx context.Context, tx store.SQLTx, id string) error
+	// Follow is needed by Begin only.
+	Follow Follow
 }
 
 // Runner runs operations. Make one with Start.
@@ -80,9 +100,11 @@ type Runner struct {
 	jobs       sync.Map // id → *job; never given to DBOS
 	maxWait    time.Duration
 	pruneBatch int
+	follow     Follow
+	retryWait  time.Duration
 }
 
-// job is one Do in flight. It stays in Runner.jobs until its workflow ended.
+// job is one Do or Begin in flight. It stays in Runner.jobs until its save's step ended.
 type job struct {
 	save     Save
 	deadline time.Time     // the save does not begin after it
@@ -118,7 +140,7 @@ func (j *job) giveUp() bool {
 	return j.givenUp
 }
 
-// outcome is Do's answer once done is closed.
+// outcome is Do's and Begin's answer once done is closed.
 func (j *job) outcome(id string) error {
 	switch {
 	case j.saved:
@@ -138,7 +160,8 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 			return nil, fmt.Errorf("the environment variable %s is set: DBOS variables can redirect or rename it; unset it", name)
 		}
 	}
-	r := &Runner{log: cfg.Log, abandoned: cfg.Abandoned, maxWait: maxWait, pruneBatch: pruneBatch}
+	r := &Runner{log: cfg.Log, abandoned: cfg.Abandoned, maxWait: maxWait, pruneBatch: pruneBatch,
+		follow: cfg.Follow, retryWait: retryWait}
 	log := slog.New(dbosHandler{cfg.Log.Handler(), &r.stopping}).With("component", "dbos")
 	c, err := dbos.NewContext(context.WithoutCancel(ctx), dbos.Config{AppName: "mooring", ExecutorID: "mooring-api",
 		ApplicationVersion: workflowVersion, SQLiteSystemDB: cfg.DB, Logger: log})
@@ -161,12 +184,16 @@ func (r *Runner) launch(db *sql.DB) error {
 		return err
 	}
 	r.source = source
-	dbos.RegisterWorkflow(r.dbos, r.operation, dbos.WithWorkflowName("operation"))
+	dbos.RegisterWorkflow(r.dbos, r.operation, dbos.WithWorkflowName(operationName))
+	// It may be open through any number of restarts: the default limit of
+	// recoveries would end it in silence. A negative one is never reached.
+	dbos.RegisterWorkflow(r.dbos, r.hostDNS, dbos.WithWorkflowName("host-dns"), dbos.WithMaxRecoveryAttempts(-1))
 	return dbos.Launch(r.dbos)
 }
 
-// settle waits for the operations Launch recovers and warns of those that
-// another version left, which DBOS never runs.
+// settle waits for the operations Launch recovers, but not for the followed
+// ones, which may be open for hours. It warns of those that another version
+// left, which DBOS never runs.
 func (r *Runner) settle() error {
 	open, err := dbos.ListWorkflows(r.dbos,
 		dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued, dbos.WorkflowStatusDelayed),
@@ -178,6 +205,9 @@ func (r *Runner) settle() error {
 	for _, w := range open {
 		if w.ApplicationVersion != workflowVersion {
 			left = append(left, w.ID)
+			continue
+		}
+		if w.Name != operationName {
 			continue
 		}
 		h, err := dbos.RetrieveWorkflow[bool](r.dbos, w.ID)
@@ -195,9 +225,15 @@ func (r *Runner) settle() error {
 	return nil
 }
 
-// operation is the one workflow: it saves the operation id in one step, and
-// tells a waiting Do as soon as that step is committed or has failed.
-func (r *Runner) operation(ctx dbos.Context, id string) (saved bool, err error) {
+// operation is the workflow of Do: it saves the operation id in one step.
+func (r *Runner) operation(ctx dbos.Context, id string) (bool, error) {
+	return r.saveStep(ctx, id, r.abandon)
+}
+
+// saveStep runs the save of id's job in the step "save", and tells a waiting Do
+// or Begin as soon as that step is committed or has failed. Without a job the
+// workflow was recovered and lost decides.
+func (r *Runner) saveStep(ctx dbos.Context, id string, lost func(context.Context, store.SQLTx, string) (bool, error)) (saved bool, err error) {
 	if v, ok := r.jobs.Load(id); ok {
 		j := v.(*job)
 		defer func() {
@@ -207,22 +243,29 @@ func (r *Runner) operation(ctx dbos.Context, id string) (saved bool, err error) 
 		}()
 	}
 	return dbos.RunAsTransaction(ctx, r.source, func(c context.Context, tx dbos.Tx) (bool, error) {
-		if err := r.step(c, dbos.SQLTx(tx), id); err != nil {
+		saved, err := r.step(c, dbos.SQLTx(tx), id, lost)
+		if err != nil {
 			return false, errNotSaved
 		}
-		return true, nil
+		return saved, nil
 	}, dbos.WithStepName("save"))
 }
 
-func (r *Runner) step(ctx context.Context, tx store.SQLTx, id string) (err error) {
+// abandon closes the operation of Do whose save died with its process.
+func (r *Runner) abandon(ctx context.Context, tx store.SQLTx, id string) (bool, error) {
+	if err := r.abandoned(ctx, tx, id); err != nil {
+		r.log.Error("abandoned operation not recorded", "id", id, "err", err)
+		return false, err
+	}
+	r.log.Warn("operation abandoned by a stopped process; nothing was applied", "id", id)
+	return true, nil
+}
+
+func (r *Runner) step(ctx context.Context, tx store.SQLTx, id string,
+	lost func(context.Context, store.SQLTx, string) (bool, error)) (saved bool, err error) {
 	v, ok := r.jobs.Load(id)
 	if !ok { // recovered: the Save died with its process
-		if err := r.abandoned(ctx, tx, id); err != nil {
-			r.log.Error("abandoned operation not recorded", "id", id, "err", err)
-			return err
-		}
-		r.log.Warn("operation abandoned by a stopped process; nothing was applied", "id", id)
-		return nil
+		return lost(ctx, tx, id)
 	}
 	j := v.(*job)
 	defer func() {
@@ -234,9 +277,10 @@ func (r *Runner) step(ctx context.Context, tx store.SQLTx, id string) (err error
 		j.err = err
 	}()
 	if !j.begin() {
-		return ErrTooLate
+		return false, ErrTooLate
 	}
-	return j.save(ctx, tx)
+	err = j.save(ctx, tx)
+	return err == nil, err
 }
 
 // Do runs save and commits what it wrote together with DBOS's record of the
@@ -246,6 +290,22 @@ func (r *Runner) step(ctx context.Context, tx store.SQLTx, id string) (err error
 // save begin within maxWait, and refuses an empty or an already used id. It
 // takes no context: once save has begun it waits for its outcome.
 func (r *Runner) Do(id string, save Save) error {
+	return r.submit(id, save, r.operation)
+}
+
+// Begin is Do for an operation that is not finished when it is saved: it
+// promises about save what Do does and returns at save's commit. The operation
+// then stays open, across restarts, until Config.Follow has waited for it and
+// closed it.
+func (r *Runner) Begin(id string, save Save) error {
+	if r.follow.Ready == nil || r.follow.Wait == nil || r.follow.Close == nil {
+		return errors.New("durable: Begin needs Config.Follow")
+	}
+	return r.submit(id, save, r.hostDNS)
+}
+
+// submit saves the operation id through the workflow wf.
+func (r *Runner) submit(id string, save Save, wf dbos.Workflow[string, bool]) error {
 	if id == "" {
 		return errors.New("durable: an operation needs an id")
 	}
@@ -257,7 +317,7 @@ func (r *Runner) Do(id string, save Save) error {
 	}
 	// Its own goroutine: DBOS waits for a locked database before the step.
 	ended := make(chan error, 1)
-	go func() { ended <- r.run(id, j) }()
+	go func() { ended <- r.run(id, j, wf) }()
 	for {
 		select {
 		case <-j.done:
@@ -281,9 +341,9 @@ func (r *Runner) Do(id string, save Save) error {
 	}
 }
 
-// run runs the workflow of j to its end.
-func (r *Runner) run(id string, j *job) error {
-	h, err := dbos.RunWorkflow(r.dbos, r.operation, id, dbos.WithWorkflowID(id),
+// run runs the workflow wf of j to its end.
+func (r *Runner) run(id string, j *job, wf dbos.Workflow[string, bool]) error {
+	h, err := dbos.RunWorkflow(r.dbos, wf, id, dbos.WithWorkflowID(id),
 		dbos.WithWorkflowIDReusePolicy(dbos.WorkflowIDReusePolicyReject))
 	if err != nil {
 		r.jobs.CompareAndDelete(id, j) // there is no workflow to do it
