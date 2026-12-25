@@ -668,7 +668,8 @@ type Store interface {
 	WatchDeleteTarget(ctx context.Context, kind, target string) ([]Watch, error)
 	// HostLifecycleEnsure inserts the host's row if absent; an existing row is returned unchanged.
 	HostLifecycleEnsure(ctx context.Context, hostID string, since time.Time) (HostLifecycle, error)
-	// HostLifecycleRetrack sets TrackedSince = since and clears LastSeen and StaleMarked.
+	// HostLifecycleRetrack sets TrackedSince = since and clears LastSeen; StaleMarked
+	// stays, for the engine to clear.
 	HostLifecycleRetrack(ctx context.Context, hostID string, since time.Time) error
 	// HostSeen records a sighting (creating the row with TrackedSince = at); LastSeen and LastMAC
 	// only move forward, moved reports whether they did.
