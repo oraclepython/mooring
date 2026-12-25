@@ -785,6 +785,12 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 30-5 | Restore is judged by the records the applied configuration wants at that moment; none wanted is said, without a notification | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
 | 30-6 | A new change of state cancels the running operation in the same transaction | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
 | 30-261 | A host tracked anew counts as active again; the engine, not the tracking, clears the stale mark (#261) | Claude's call | [leg-30 §2](leg-30-dns-records.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 31-1 | A change set needs an empty draft; it is a batch, a deployment and the DNS follow-up in one operation | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 31-4 | Mooring never starts a deployment because it came back up: a change set left open needs a person's answer | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 31-8 | Answers: deploy or discard when nothing was deployed, acknowledge after an interrupted deployment | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 31-9 | An open question closes by itself when the draft is deployed or discarded; an interrupted deployment only by a later good one or a person | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 31-12 | Web: Operations > Activity lists batches, DNS record work and change sets; no new menu | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
+| 31-266 | A stop waits for every running deployment, also one without an open request (#266) | Claude's call | [leg-31 §2](leg-31-change-sets.md#2-rulings-claudes-calls-under-dans-advance-approval) |
 
 ## Tracking and process (2026-12-11/12)
 

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** approved in advance by Dan, 2026-12-25, with the merge and the ns10 upgrade; in progress.
+**Progress:** approved in advance by Dan, 2026-12-25, with the merge and the ns10 upgrade; done 2026-12-25 (PRs #267, #268, ns10 b4afd30).
 
 **Goal:** "make these changes and put them live" is one operation that survives a stop of Mooring and says how it ended.
 
