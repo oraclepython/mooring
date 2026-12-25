@@ -1219,6 +1219,13 @@ the upgrade:
 Rollback: as in section 11, with the data backup and the old images. The data
 backup does not bring back removed backup files of the config folder.
 
+### Upgrade to leg 29 (durable operations)
+
+Migrations `0022` and `0023` change the database, and DBOS adds its own tables
+to `mooring.db`, so the data backup of section 11 is needed: a rollback
+restores it. `compose.yml` is unchanged; dhcpd is not restarted. No `DBOS_…`
+environment variable may be set for the API, or it refuses to start.
+
 ## 12. Uninstall (needs Dan's go)
 
 `docker compose down`. The data folder (`/dockerdata/mooring/data`) is kept;

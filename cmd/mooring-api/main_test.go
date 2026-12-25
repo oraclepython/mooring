@@ -1121,3 +1121,29 @@ func TestBgTasksStopWaits(t *testing.T) {
 		t.Error("task started after stop")
 	}
 }
+
+// TestServeStopsWhenDurableStartFails: a failing durable start ends serve,
+// with its message, before it listens.
+func TestServeStopsWhenDurableStartFails(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// DBOS's table name, taken by a table it cannot use.
+	_, err = st.DB().Exec("CREATE TABLE workflow_status (other TEXT)")
+	st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	out := &syncBuffer{}
+	err = run(ctx, []string{"serve", "-listen", "127.0.0.1:0", "-data", dir}, func(string) string { return "" }, out, io.Discard)
+	if err == nil || !strings.HasPrefix(err.Error(), "durable operations: ") {
+		t.Errorf("err %v", err)
+	}
+	if strings.Contains(out.String(), `"listening"`) {
+		t.Errorf("it listened: %s", out.String())
+	}
+}
