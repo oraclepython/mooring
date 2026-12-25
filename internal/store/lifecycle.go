@@ -159,18 +159,22 @@ func fromHostLifecycle(r *ent.HostLifecycle) HostLifecycle {
 // HostLifecycleEnsure inserts the host's row when absent; an existing row is returned unchanged.
 func (s *SQLite) HostLifecycleEnsure(ctx context.Context, hostID string, since time.Time) (HostLifecycle, error) {
 	var out HostLifecycle
-	err := s.tx(ctx, func(tx *ent.Tx) error {
-		r, err := tx.HostLifecycle.Get(ctx, hostID)
-		if ent.IsNotFound(err) {
-			r, err = tx.HostLifecycle.Create().SetID(hostID).SetTrackedSince(since.UTC()).Save(ctx)
-		}
-		if err != nil {
-			return err
-		}
-		out = fromHostLifecycle(r)
-		return nil
+	err := s.tx(ctx, func(tx *ent.Tx) (err error) {
+		out, err = hostEnsureTx(ctx, tx, hostID, since)
+		return err
 	})
 	return out, err
+}
+
+func hostEnsureTx(ctx context.Context, tx *ent.Tx, hostID string, since time.Time) (HostLifecycle, error) {
+	r, err := tx.HostLifecycle.Get(ctx, hostID)
+	if ent.IsNotFound(err) {
+		r, err = tx.HostLifecycle.Create().SetID(hostID).SetTrackedSince(since.UTC()).Save(ctx)
+	}
+	if err != nil {
+		return HostLifecycle{}, err
+	}
+	return fromHostLifecycle(r), nil
 }
 
 // HostLifecycleRetrack restarts tracking: TrackedSince = since, LastSeen and StaleMarked cleared.
@@ -213,7 +217,11 @@ func (s *SQLite) HostSeen(ctx context.Context, hostID string, at time.Time, mac 
 
 // HostMarkStale sets or (nil) clears the stale mark.
 func (s *SQLite) HostMarkStale(ctx context.Context, hostID string, at *time.Time) error {
-	u := s.client.HostLifecycle.Update().Where(hostlifecycle.ID(hostID))
+	return s.tx(ctx, func(tx *ent.Tx) error { return hostMarkTx(ctx, tx, hostID, at) })
+}
+
+func hostMarkTx(ctx context.Context, tx *ent.Tx, hostID string, at *time.Time) error {
+	u := tx.HostLifecycle.Update().Where(hostlifecycle.ID(hostID))
 	if at == nil {
 		u = u.ClearStaleMarked()
 	} else {
@@ -430,6 +438,10 @@ func (s *SQLite) LifecycleStagedGet(ctx context.Context) (LifecycleStaged, bool,
 
 // LifecycleStagedPut creates or replaces the single staged-deletion row.
 func (s *SQLite) LifecycleStagedPut(ctx context.Context, in LifecycleStaged) error {
+	return s.tx(ctx, func(tx *ent.Tx) error { return stagedPutTx(ctx, tx, in) })
+}
+
+func stagedPutTx(ctx context.Context, tx *ent.Tx, in LifecycleStaged) error {
 	ids, names, reasons := in.IDs, in.Names, in.Reasons
 	if ids == nil {
 		ids = []string{}
@@ -440,13 +452,11 @@ func (s *SQLite) LifecycleStagedPut(ctx context.Context, in LifecycleStaged) err
 	if reasons == nil {
 		reasons = map[string]string{}
 	}
-	return s.tx(ctx, func(tx *ent.Tx) error {
-		if _, err := tx.LifecycleStaged.Delete().Exec(ctx); err != nil {
-			return err
-		}
-		return tx.LifecycleStaged.Create().SetID(lifecycleStagedID).SetEtag(in.ETag).SetIds(ids).
-			SetNames(names).SetReasons(reasons).SetDays(in.Days).SetStagedAt(in.StagedAt.UTC()).Exec(ctx)
-	})
+	if _, err := tx.LifecycleStaged.Delete().Exec(ctx); err != nil {
+		return err
+	}
+	return tx.LifecycleStaged.Create().SetID(lifecycleStagedID).SetEtag(in.ETag).SetIds(ids).
+		SetNames(names).SetReasons(reasons).SetDays(in.Days).SetStagedAt(in.StagedAt.UTC()).Exec(ctx)
 }
 
 // LifecycleStagedClear deletes the staged-deletion row; none is not an error.
@@ -558,6 +568,18 @@ func fromNotification(r *ent.Notification) Notification {
 
 // NotificationAdd stores n with a new ID; Time is now when zero.
 func (s *SQLite) NotificationAdd(ctx context.Context, n Notification) (Notification, error) {
+	var out Notification
+	err := s.tx(ctx, func(tx *ent.Tx) (err error) {
+		out, err = notificationAddTx(ctx, tx, n)
+		return err
+	})
+	if err != nil {
+		return Notification{}, err
+	}
+	return out, nil
+}
+
+func notificationAddTx(ctx context.Context, tx *ent.Tx, n Notification) (Notification, error) {
 	id, err := newID()
 	if err != nil {
 		return Notification{}, err
@@ -568,7 +590,7 @@ func (s *SQLite) NotificationAdd(ctx context.Context, n Notification) (Notificat
 	if n.Severity == "" {
 		n.Severity = "info"
 	}
-	c := s.client.Notification.Create().SetID("notification=" + id).SetType(n.Type).SetSeverity(n.Severity).
+	c := tx.Notification.Create().SetID("notification=" + id).SetType(n.Type).SetSeverity(n.Severity).
 		SetTitle(n.Title).SetEntity(n.Entity).SetTime(n.Time.UTC())
 	if len(n.Detail) > 0 {
 		c.SetDetail(n.Detail)

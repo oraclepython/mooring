@@ -31,35 +31,39 @@ func fromDNSFinding(r *ent.DNSFinding) DNSFinding {
 // DNSJobEnqueue stores j, merging into the row of the same Kind and Target.
 func (s *SQLite) DNSJobEnqueue(ctx context.Context, j DNSJob) (DNSJob, error) {
 	var out DNSJob
-	err := s.tx(ctx, func(tx *ent.Tx) error {
-		nb := j.NotBefore.UTC()
-		r, err := tx.DNSJob.Query().Where(dnsjob.Kind(j.Kind), dnsjob.Target(j.Target)).Only(ctx)
-		switch {
-		case err == nil:
-			u := r.Update().AddRev(1)
-			if nb.Before(r.NotBefore) {
-				u = u.SetNotBefore(nb)
-			}
-			if r, err = u.Save(ctx); err != nil {
-				return err
-			}
-		case ent.IsNotFound(err):
-			id, e := newID()
-			if e != nil {
-				return e
-			}
-			r, err = tx.DNSJob.Create().SetID("dns-job=" + id).SetKind(j.Kind).SetTarget(j.Target).
-				SetActor(j.Actor).SetNotBefore(nb).SetCreated(time.Now().UTC()).Save(ctx)
-			if err != nil {
-				return err
-			}
-		default:
-			return err
-		}
-		out = fromDNSJob(r)
-		return nil
+	err := s.tx(ctx, func(tx *ent.Tx) (err error) {
+		out, err = dnsJobEnqueueTx(ctx, tx, j)
+		return err
 	})
 	return out, err
+}
+
+func dnsJobEnqueueTx(ctx context.Context, tx *ent.Tx, j DNSJob) (DNSJob, error) {
+	nb := j.NotBefore.UTC()
+	r, err := tx.DNSJob.Query().Where(dnsjob.Kind(j.Kind), dnsjob.Target(j.Target)).Only(ctx)
+	switch {
+	case err == nil:
+		u := r.Update().AddRev(1)
+		if nb.Before(r.NotBefore) {
+			u = u.SetNotBefore(nb)
+		}
+		if r, err = u.Save(ctx); err != nil {
+			return DNSJob{}, err
+		}
+	case ent.IsNotFound(err):
+		id, e := newID()
+		if e != nil {
+			return DNSJob{}, e
+		}
+		r, err = tx.DNSJob.Create().SetID("dns-job=" + id).SetKind(j.Kind).SetTarget(j.Target).
+			SetActor(j.Actor).SetNotBefore(nb).SetCreated(time.Now().UTC()).Save(ctx)
+		if err != nil {
+			return DNSJob{}, err
+		}
+	default:
+		return DNSJob{}, err
+	}
+	return fromDNSJob(r), nil
 }
 
 // DNSJobNext returns the earliest due job.

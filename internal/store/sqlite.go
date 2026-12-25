@@ -274,6 +274,13 @@ func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch
 		if err := tx.Draft.UpdateOneID(draftID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
 			return err
 		}
+		if ch.Staged != nil {
+			staged := *ch.Staged
+			staged.ETag = `"` + r.ID + `"`
+			if err := stagedPutTx(ctx, tx, staged); err != nil {
+				return err
+			}
+		}
 		out, err = readDraft(ctx, tx.Client())
 		return err
 	})
@@ -304,21 +311,25 @@ func (s *SQLite) Reset(ctx context.Context, expectHead string) (Draft, error) {
 // transaction; no revision is created or removed.
 func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
 	var out Draft
-	err := s.draftTx(ctx, func(tx *ent.Tx) error {
-		d, err := currentDraft(ctx, tx.Client(), expectHead)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.DraftChange.Delete().Exec(ctx); err != nil {
-			return err
-		}
-		if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(d.HeadRevisionID).Exec(ctx); err != nil {
-			return err
-		}
-		out, err = readDraft(ctx, tx.Client())
+	err := s.draftTx(ctx, func(tx *ent.Tx) (err error) {
+		out, err = adoptTx(ctx, tx, expectHead)
 		return err
 	})
 	return out, err
+}
+
+func adoptTx(ctx context.Context, tx *ent.Tx, expectHead string) (Draft, error) {
+	d, err := currentDraft(ctx, tx.Client(), expectHead)
+	if err != nil {
+		return Draft{}, err
+	}
+	if _, err := tx.DraftChange.Delete().Exec(ctx); err != nil {
+		return Draft{}, err
+	}
+	if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(d.HeadRevisionID).Exec(ctx); err != nil {
+		return Draft{}, err
+	}
+	return readDraft(ctx, tx.Client())
 }
 
 // Rollback stores rev as a CauseRollback revision whose parent is the base
@@ -367,25 +378,29 @@ func (s *SQLite) ReconcileRebase(ctx context.Context, expectHead string, base, h
 // the head of an empty draft (Rollback, Reconcile).
 func (s *SQLite) rebase(ctx context.Context, expectHead string, rev Revision, cause Cause) (Revision, error) {
 	var out Revision
-	err := s.draftTx(ctx, func(tx *ent.Tx) error {
-		d, err := currentDraft(ctx, tx.Client(), expectHead)
-		if err != nil {
-			return err
-		}
-		if d.BaseRevisionID != d.HeadRevisionID {
-			return ErrDraftNotEmpty
-		}
-		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, cause)
-		if err != nil {
-			return err
-		}
-		if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(r.ID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
-			return err
-		}
-		out = fromEnt(r)
-		return nil
+	err := s.draftTx(ctx, func(tx *ent.Tx) (err error) {
+		out, err = rebaseTx(ctx, tx, expectHead, rev, cause)
+		return err
 	})
 	return out, err
+}
+
+func rebaseTx(ctx context.Context, tx *ent.Tx, expectHead string, rev Revision, cause Cause) (Revision, error) {
+	d, err := currentDraft(ctx, tx.Client(), expectHead)
+	if err != nil {
+		return Revision{}, err
+	}
+	if d.BaseRevisionID != d.HeadRevisionID {
+		return Revision{}, ErrDraftNotEmpty
+	}
+	r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, cause)
+	if err != nil {
+		return Revision{}, err
+	}
+	if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(r.ID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
+		return Revision{}, err
+	}
+	return fromEnt(r), nil
 }
 
 // Audit appends an audit log entry; a zero Time means now.
@@ -694,7 +709,11 @@ func (s *SQLite) DeploymentCreate(ctx context.Context, d Deployment) (Deployment
 
 // DeploymentUpdate stores d's Status, Backup, Problems and Finished.
 func (s *SQLite) DeploymentUpdate(ctx context.Context, d Deployment) error {
-	u := s.client.Deployment.UpdateOneID(d.ID).SetStatus(deployment.Status(d.Status)).SetBackup(d.Backup)
+	return s.tx(ctx, func(tx *ent.Tx) error { return deploymentUpdateTx(ctx, tx, d) })
+}
+
+func deploymentUpdateTx(ctx context.Context, tx *ent.Tx, d Deployment) error {
+	u := tx.Deployment.UpdateOneID(d.ID).SetStatus(deployment.Status(d.Status)).SetBackup(d.Backup)
 	if d.Problems != nil {
 		u.SetProblems(d.Problems)
 	} else {

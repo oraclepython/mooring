@@ -102,6 +102,9 @@ type Change struct {
 	// Ops are a batch's ordered operations; nil otherwise. Never filled by
 	// Draft.
 	Ops []Op
+	// Staged is set by callers of Commit, never filled by Draft: stored in
+	// the same transaction, its ETag set by Commit to the new revision's.
+	Staged *LifecycleStaged
 }
 
 // Op is one stored request of a draft change: replayed onto another base
@@ -432,6 +435,10 @@ type Store interface {
 	// re-points every existing draft change to head, in one transaction.
 	// ErrStale when expectHead is not the head.
 	ReconcileRebase(ctx context.Context, expectHead string, base, head Revision) (Draft, error)
+	// AdoptDeployment is Adopt and DeploymentUpdate(d) in one transaction.
+	AdoptDeployment(ctx context.Context, expectHead string, d Deployment) (Draft, error)
+	// RollbackDeployment is Rollback and DeploymentUpdate(d) in one transaction.
+	RollbackDeployment(ctx context.Context, expectHead string, rev Revision, d Deployment) (Revision, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
 	// AuditPrune deletes the audit rows older than before and returns how
@@ -628,6 +635,10 @@ type Store interface {
 	HostSeen(ctx context.Context, hostID string, at time.Time, mac string) (moved bool, err error)
 	// HostMarkStale sets the stale mark; nil clears it. ErrNotFound when the host has no row.
 	HostMarkStale(ctx context.Context, hostID string, at *time.Time) error
+	// HostTransitionApply stores t in one transaction, all or nothing, and returns the stored notification
+	// (nil when t has none). With StaleAt set the host's row is created when absent; clearing the mark of an
+	// absent row is ErrNotFound.
+	HostTransitionApply(ctx context.Context, t HostTransition) (*Notification, error)
 	// HostLifecycles lists every tracked host by id.
 	HostLifecycles(ctx context.Context) ([]HostLifecycle, error)
 	// HostLifecycleDelete removes the host's row; no error if absent.
@@ -654,6 +665,9 @@ type Store interface {
 	LifecycleStagedPut(ctx context.Context, s LifecycleStaged) error
 	// LifecycleStagedClear deletes the staged-deletion row; none is not an error.
 	LifecycleStagedClear(ctx context.Context) error
+	// LifecycleStagedFinish deletes the staged row and adds n in one transaction. ErrNotFound, and n not
+	// added, when there is no staged row.
+	LifecycleStagedFinish(ctx context.Context, n Notification) (Notification, error)
 	// LifecycleSettingsGet returns the settings, the defaults when none are stored.
 	LifecycleSettingsGet(ctx context.Context) (LifecycleSettings, error)
 	// LifecycleSettingsPut stores s as Version ifVersion+1; ErrStale unless the stored Version is ifVersion.
