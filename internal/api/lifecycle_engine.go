@@ -144,7 +144,7 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	}
 	held := e.brake(ctx, rows, now)
 	var changed []string
-	failed := false // a mark was not saved: try again soon
+	failed := false // something was not saved: try again soon
 	sts := make([]lifecycle.Status, len(rows))
 	for i, r := range rows {
 		sts[i] = r.Status
@@ -173,7 +173,9 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	if broken { // no deletion on an unreliable watch record; only re-arm
 		next = lifecycle.NextDue(nil, now)
 	} else {
-		s.lifecycleDelete(ctx, rows)
+		if s.lifecycleDelete(ctx, rows) {
+			failed = true
+		}
 		next = lifecycle.NextDue(sts, now)
 	}
 	if failed {

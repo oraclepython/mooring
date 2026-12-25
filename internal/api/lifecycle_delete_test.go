@@ -777,3 +777,125 @@ func TestLifecycleDeleteWaitingListsPending(t *testing.T) {
 		t.Fatalf("detail %s", ns[0].Detail)
 	}
 }
+
+func userPatch(t *testing.T, f *leaseFx, domain string) {
+	t.Helper()
+	body(t, f.do("PATCH", "/v1/global", f.authHdr(), `{"options":[{"name":"domain-name","op":"option","value":"`+domain+`"}]}`,
+		"If-Match", mustHead(t, f), "Content-Type", "application/json"), 200)
+}
+
+func stagedRows(t *testing.T, f *leaseFx) bool {
+	t.Helper()
+	_, ok, err := f.srv.store.LifecycleStagedGet(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func TestLifecycleDeleteStagedUnderUserEditKept(t *testing.T) {
+	f, rows := stageTwo(t)
+	userPatch(t, f, "open.example")
+	head := mustHead(t, f)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if !stagedRows(t, f) || mustHead(t, f) != head || !hasHost(t, f, rows[0].Host.ID) {
+		t.Fatalf("row kept %v, draft untouched %v", stagedRows(t, f), mustHead(t, f) == head)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-delete-waiting")) != 1 {
+		t.Fatal("no waiting note")
+	}
+	body(t, f.deploy(head), 201)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 || stagedRows(t, f) {
+		t.Fatalf("%d deleted notes, row %v", n, stagedRows(t, f))
+	}
+}
+
+func TestLifecycleDeleteStagedResetThenEditCleared(t *testing.T) {
+	f, rows := stageTwo(t)
+	body(t, f.do("DELETE", "/v1/draft", f.authHdr(), "", "If-Match", mustHead(t, f)), 200)
+	userPatch(t, f, "open.example")
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if stagedRows(t, f) || len(notes(t, f.srv.store, "lifecycle-deleted")) != 0 {
+		t.Fatal("row kept, or a reset deletion announced")
+	}
+}
+
+// settingsHook runs hook once, when the deletion step reads the settings.
+type settingsHook struct {
+	store.Store
+	hook *func()
+}
+
+func (s settingsHook) LifecycleSettingsGet(ctx context.Context) (store.LifecycleSettings, error) {
+	if h := *s.hook; h != nil {
+		*s.hook = nil
+		h()
+	}
+	return s.Store.LifecycleSettingsGet(ctx)
+}
+
+func TestLifecycleDeleteUserDeploysDuringPass(t *testing.T) {
+	f, rows := stageTwo(t)
+	hook := func() { body(t, f.deploy(mustHead(t, f)), 201) }
+	f.srv.store = settingsHook{f.srv.store, &hook}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 || stagedRows(t, f) {
+		t.Fatalf("%d deleted notes, row %v", n, stagedRows(t, f))
+	}
+}
+
+func TestLifecycleDeleteUserDeploysBeforeDeploy(t *testing.T) {
+	f, rows := delFx(t, true, 2)
+	f.srv.afterApply = func() { body(t, f.deploy(mustHead(t, f)), 201) }
+	if !f.srv.lifecycleDelete(t.Context(), rows) {
+		t.Fatal("no early retry asked for")
+	}
+	f.srv.afterApply = nil
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 || !stagedRows(t, f) {
+		t.Fatalf("failure notes %d, row %v", len(notes(t, f.srv.store, "lifecycle-delete-failed")), stagedRows(t, f))
+	}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 || stagedRows(t, f) {
+		t.Fatalf("%d deleted notes, row %v", n, stagedRows(t, f))
+	}
+}
+
+func TestLifecycleDeleteHistoryLineNotStored(t *testing.T) {
+	f, rows := delFx(t, true, 2)
+	f.srv.store = recordPanics{f.srv.store}
+	f.srv.pipeline.Store = historyLineFails{f.srv.pipeline.Store}
+	f.srv.lifecycleDelete(t.Context(), rows)
+	ns := notes(t, f.srv.store, "lifecycle-deleted")
+	if hasHost(t, f, rows[0].Host.ID) || len(ns) != 1 || len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 || stagedRows(t, f) {
+		t.Fatalf("deleted notes %d, failed %d, row %v", len(ns), len(notes(t, f.srv.store, "lifecycle-delete-failed")), stagedRows(t, f))
+	}
+}
+
+func TestLifecyclePassRetriesUnstoredResult(t *testing.T) {
+	f, rows := delFx(t, true, 0)
+	ctx := t.Context()
+	set, err := f.srv.store.LifecycleSettingsGet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.DeleteAfterDays = 15
+	if _, err := f.srv.store.LifecycleSettingsPut(ctx, set, set.Version); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	f.srv.watchReady.Store(true)
+	a := rows[0].Host
+	seedLC(t, f, a.ID, 40*day)
+	execSQL(t, f, "CREATE TRIGGER refuse BEFORE INSERT ON notifications WHEN NEW.type = 'lifecycle-deleted' BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	e := f.srv.NewLifecycleEngine()
+	if wait := e.pass(ctx); wait != 10*time.Minute || hasHost(t, f, a.ID) {
+		t.Fatalf("wait %v, host there %v", wait, hasHost(t, f, a.ID))
+	}
+	execSQL(t, f, "DROP TRIGGER refuse")
+	e.pass(ctx)
+	if n := len(notes(t, f.srv.store, "lifecycle-deleted")); n != 1 {
+		t.Fatalf("%d deleted notes", n)
+	}
+}

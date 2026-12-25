@@ -21,8 +21,9 @@ import (
 // (ruling 15e-8): tracked hosts past the delete age leave the model in one
 // draft change that is deployed as "mooring" with cause lifecycle. It
 // holds behind a mass-deletion guard and waits for an open draft; every
-// refusal is a notification, at most one a day per kind.
-func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) {
+// refusal is a notification, at most one a day per kind. It reports true when
+// the next pass should come soon: a deployed deletion is still to be announced.
+func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) (retry bool) {
 	if s.store == nil || s.pipeline == nil {
 		return
 	}
@@ -41,8 +42,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) {
 		}
 		if deployed {
 			s.log.Info("lifecycle delete: staged change already deployed")
-			s.finishStaged(ctx, st, depID)
-			return
+			return s.finishStaged(ctx, st, depID)
 		}
 	}
 	set, err := s.store.LifecycleSettingsGet(ctx)
@@ -68,6 +68,16 @@ func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) {
 			return
 		}
 		if d.HeadID == d.BaseID {
+			// a deployment may have landed since the check above
+			depID, deployed, err := s.stagedDeployed(ctx, st)
+			if err != nil {
+				s.log.Error("lifecycle delete: deployment of the staged change unreadable", "err_type", errType(err))
+				return
+			}
+			if deployed {
+				s.log.Info("lifecycle delete: staged change already deployed")
+				return s.finishStaged(ctx, st, depID)
+			}
 			s.log.Info("lifecycle delete: staged change is no longer in the draft")
 			s.clearStaged(ctx)
 			return
@@ -88,13 +98,21 @@ func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) {
 				s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, nil)
 				return
 			}
-			s.lifecycleDeploy(ctx, dep, st)
+			return s.lifecycleDeploy(ctx, dep, st)
+		}
+		// The draft changed: the normal logic decides. The row is kept while
+		// the staged change is still under the head, to be announced when the
+		// draft is deployed.
+		kept, err := s.hasAncestor(ctx, d.HeadID, strings.Trim(st.ETag, `"`))
+		if err != nil {
+			s.log.Error("lifecycle delete: revisions unreadable", "err_type", errType(err))
 			return
 		}
-		// the draft changed: the normal logic decides
-		if err := s.store.LifecycleStagedClear(ctx); err != nil {
-			s.log.Error("lifecycle delete: staged row not cleared", "err_type", errType(err))
-			return
+		if !kept {
+			if err := s.store.LifecycleStagedClear(ctx); err != nil {
+				s.log.Error("lifecycle delete: staged row not cleared", "err_type", errType(err))
+				return
+			}
 		}
 	}
 	var ids, names []string
@@ -267,7 +285,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) {
 	if s.afterApply != nil {
 		s.afterApply()
 	}
-	s.lifecycleDeploy(ctx, dep, row)
+	return s.lifecycleDeploy(ctx, dep, row)
 }
 
 // reportFailed logs the hosts whose deletion was refused and, when notify is
@@ -299,6 +317,27 @@ func (s *Server) stagedRow(ids, names []string, reasons map[string]string, days 
 	return store.LifecycleStaged{IDs: ids, Names: names, Reasons: rs, Days: days, StagedAt: s.clock()}
 }
 
+// hasAncestor reports whether rev is the revision from or an ancestor of it. A
+// chain that loops or misses a parent has no further ancestors.
+func (s *Server) hasAncestor(ctx context.Context, from, rev string) (bool, error) {
+	revs, err := s.store.Revisions(ctx)
+	if err != nil {
+		return false, err
+	}
+	parents := make(map[string]string, len(revs))
+	for _, r := range revs {
+		parents[r.ID] = r.ParentID
+	}
+	seen := map[string]bool{}
+	for id := from; id != "" && !seen[id]; id = parents[id] {
+		if id == rev {
+			return true, nil
+		}
+		seen[id] = true
+	}
+	return false, nil
+}
+
 // stagedDeployed reports whether the staged revision is the draft's base or an
 // ancestor of it, and the id of the applied deployment of that revision ("" when
 // there is none).
@@ -307,23 +346,10 @@ func (s *Server) stagedDeployed(ctx context.Context, st store.LifecycleStaged) (
 	if err != nil {
 		return "", false, err
 	}
-	revs, err := s.store.Revisions(ctx)
-	if err != nil {
-		return "", false, err
-	}
-	parents := make(map[string]string, len(revs))
-	for _, r := range revs {
-		parents[r.ID] = r.ParentID
-	}
 	rev := strings.Trim(st.ETag, `"`)
-	seen := map[string]bool{}
-	id := d.BaseID
-	for id != rev {
-		seen[id] = true
-		id = parents[id]
-		if id == "" || seen[id] {
-			return "", false, nil
-		}
+	deployed, err := s.hasAncestor(ctx, d.BaseID, rev)
+	if err != nil || !deployed {
+		return "", false, err
 	}
 	deps, err := s.store.DeploymentList(ctx)
 	if err != nil {
@@ -338,8 +364,9 @@ func (s *Server) stagedDeployed(ctx context.Context, st store.LifecycleStaged) (
 }
 
 // finishStaged reports a deployed staged deletion: the row goes and its
-// notification is stored in one transaction.
-func (s *Server) finishStaged(ctx context.Context, st store.LifecycleStaged, deploymentID string) {
+// notification is stored in one transaction. It reports true when that could
+// not be stored and is still to be done.
+func (s *Server) finishStaged(ctx context.Context, st store.LifecycleStaged, deploymentID string) bool {
 	s.recomputeLeaseSubnets(ctx)
 	detail := map[string]any{"ids": st.IDs, "names": st.Names}
 	if deploymentID != "" {
@@ -352,9 +379,11 @@ func (s *Server) finishStaged(ctx context.Context, st store.LifecycleStaged, dep
 		s.log.Info("lifecycle delete: staged row already finished")
 	case err != nil:
 		s.log.Error("lifecycle delete: result not stored, retried at the next pass", "err_type", errType(err))
+		return true
 	default:
 		s.publishNotification(n)
 	}
+	return false
 }
 
 // stagedStillDue reports whether every staged host is still tracked and
@@ -424,8 +453,9 @@ func dropSkipped(s *Server, ids, names []string, skipped map[string]bool) ([]str
 	return oi, on
 }
 
-// lifecycleDeploy deploys the staged deletion as "mooring"/lifecycle.
-func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st store.LifecycleStaged) {
+// lifecycleDeploy deploys the staged deletion as "mooring"/lifecycle. It
+// reports true as lifecycleDelete does.
+func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st store.LifecycleStaged) (retry bool) {
 	ctx = draft.WithAutomatic(draft.WithActor(ctx, "mooring", "lifecycle"), draft.CauseLifecycle, st.Reasons)
 	defer s.publishDhcpd()
 	row, err := s.pipeline.Deploy(ctx, st.ETag, dep)
@@ -440,12 +470,29 @@ func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st s
 		s.log.Info("lifecycle delete interrupted by shutdown")
 		return
 	}
+	if errors.Is(err, draft.ErrEmptyDraft) {
+		// someone else deployed the draft: the next pass sees what they shipped
+		s.log.Info("lifecycle delete: draft already empty, decided at the next pass")
+		return true
+	}
+	if err != nil && row.Status == store.DeploymentApplied {
+		// e.g. the history line was not stored; an unmoved base is a failure
+		_, deployed, derr := s.stagedDeployed(ctx, st)
+		if derr != nil {
+			s.log.Error("lifecycle delete: deployment of the staged change unreadable", "err_type", errType(derr))
+			return true
+		}
+		if deployed {
+			s.log.Warn("lifecycle delete: deployed, with an error", "err_type", errType(err))
+			return s.finishStaged(ctx, st, row.ID)
+		}
+	}
 	if err != nil {
 		s.clearStaged(ctx)
 		s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, row.Problems)
 		return
 	}
-	s.finishStaged(ctx, st, row.ID)
+	return s.finishStaged(ctx, st, row.ID)
 }
 
 // lifecycleDeleteFailed logs and notifies a refused or failed deletion; the
