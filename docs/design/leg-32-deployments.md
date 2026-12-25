@@ -1,0 +1,47 @@
+# Leg 32: deployments and restores on DBOS — notes
+
+Status: [plan](../plans/leg-32-deployments.md) written 2026-12-25, **waits for Dan's approval**. Asked for by Dan, 2026-12-25: "migrate deployment and restores to DBOS". Item: N17 (B-203). Design: [`2026-12-24-durable-operations-design.md`](2026-12-24-durable-operations-design.md) §5, slice D.
+
+**Goal:** a deployment or restore that a stop of Mooring interrupts is brought to a true end: Mooring finishes the record by itself when dhcpd already runs the new file, and otherwise says what is live and offers what can be done. Today it is only marked `interrupted` (gaps G4, G5, G9).
+**Not in this leg:** the separate steps for the automatic deletion (design §4.2). It stays off, and its deployments get the new behaviour because they use the same code. Also not: the dhcpd restart button.
+
+## 1. Findings (main 65e7317, from the code)
+
+- `draft.BeginDeploy` and `beginRestore` make the row under the pipeline's lock, `deploy.Install` does the work outside it, and the record step moves the base and sets the row `applied` in one transaction (since leg 29a).
+- At a start `recoverInterrupted` marks every `running` row `interrupted`, before DBOS starts. Nothing looks at the live file.
+- **The design's table has a gap.** "Old file live → failed, nothing was installed" is wrong when Mooring stops while it puts the old file *back*: the old file is live, but dhcpd may be stopped or still on the new one. The live file's hash alone cannot tell; it needs a mark stored before the rename.
+- The helper restarts dhcpd in its own container, so a restart can finish while the API is down. A probe right after the start can come too early.
+- Whether dhcpd loaded the live file is known already: `dhcpdLoad` compares dhcpd's own start event and the file's hash.
+- A change set reads its deployment's row; an `interrupted` row makes it ask a question of its own. With this leg one stop would ask Dan twice.
+- `operations.result` can hold all the state needed: no migration.
+
+## 2. Rulings (Claude's calls, for Dan to approve with the plan)
+
+1. One DBOS workflow `deployment` for deployments and restores: **save** (row and operation, one transaction), **run** (outside), **close** (database). Its input is an id only; no configuration and no secret goes to DBOS.
+2. **`deploy.Install` keeps its steps, order and checks.** Its progress is stored in the operation. DBOS does not run the installation's parts as steps of its own (this differs from design §5): a part that is repeated blindly after a crash could install or restart twice, so after a crash Mooring looks first.
+3. Two marks are stored **before** the action they name: "about to replace the live file" and "about to put the old file back". If the first cannot be stored, the deployment is refused and nothing has changed. If the second cannot, the old file is put back all the same: DHCP comes first.
+4. **Mooring never replaces the live file and never restarts dhcpd because it came back up.** After a start it only looks, and writes its own records.
+5. What it finds decides. "Loaded" means dhcpd runs on the file that is live:
+
+   | Live file | dhcpd | Result |
+   | --- | --- | --- |
+   | old, never replaced | any | `failed`: "nothing was installed"; the draft is kept |
+   | old, put back | loaded | `restored`; the draft is kept |
+   | new | loaded | the record is finished: `applied`, "finished after a restart of Mooring" |
+   | old, put back, or new | not loaded, or stopped | asks Dan |
+   | neither | any | asks Dan |
+   | not readable, or the helper is silent | — | asks Dan, and looks again when the helper is back |
+
+6. Before it asks because dhcpd has not loaded the file, it waits once for the restart wait time, for dhcpd's start event. No polling.
+7. The answers, on the operation's page and through `POST /v1/operations/{id}/resolve`: **finish** (restart dhcpd on the live file and record what is live), **put the old file back** (from the backup, whose hash is checked, then restart) and **acknowledge** (Dan has dealt with it by hand; the row stays `interrupted` and drift shows the rest). Each looks again before it acts. Only those that fit are offered; with "neither" only put back and acknowledge.
+8. While the question is open, the row says `interrupted` and every write to the draft, deployment, restore, reconcile and import is refused with 409 `deployment_unresolved` and a link to it. Reading goes on. The reason: the answer decides which revision is the base.
+9. If dhcpd loads the live file meanwhile, by whatever means, the question closes by itself by the table above.
+10. The record step stores base, row, change history and the operation's end in one transaction, for the first run and for a finish after a restart alike. DNS sweeps follow after it, as now.
+11. The deploy console reads the stored steps, so it survives a restart (G9). The answers of `POST /v1/deployments` and of the restore do not change, neither waiting nor with `Prefer: respond-async`.
+12. A change set waits for its deployment's operation and never asks about it itself. Questions of change sets that are open at the upgrade keep their `acknowledge`.
+13. If DBOS cannot begin the operation, the deployment is refused before anything is touched. The way out is the manual install, `deploy/README.md` §9.
+14. A planned stop first waits for the running deployment, then stops DBOS.
+15. The clean-up never removes an open deployment, its revision or its backup.
+16. Rows without an operation (from before this leg) are marked `interrupted` as today. No migration; the previous version can run on the new data.
+17. Notification `deployment-attention` (error) when it asks. Web: the band and the Activity list of leg 31, no new menu.
+18. `workflowVersion` stays "1": the existing workflows keep their steps.
