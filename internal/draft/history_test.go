@@ -285,14 +285,15 @@ func TestAppliedHookNotAdopted(t *testing.T) {
 	}
 }
 
-// failSecondUpdate fails the second DeploymentUpdate only.
-type failSecondUpdate struct {
+// failUpdate fails the first DeploymentUpdate only: after a good record
+// step, that is the one adding HistoryProblem.
+type failUpdate struct {
 	store.Store
 	n int
 }
 
-func (s *failSecondUpdate) DeploymentUpdate(ctx context.Context, d store.Deployment) error {
-	if s.n++; s.n == 2 {
+func (s *failUpdate) DeploymentUpdate(ctx context.Context, d store.Deployment) error {
+	if s.n++; s.n == 1 {
 		return errors.New("disk full")
 	}
 	return s.Store.DeploymentUpdate(ctx, d)
@@ -300,7 +301,7 @@ func (s *failSecondUpdate) DeploymentUpdate(ctx context.Context, d store.Deploym
 
 func TestAppliedHookSecondUpdateFails(t *testing.T) {
 	f := setupDeploy(t)
-	f.p.Store = &failSecondUpdate{Store: f.st}
+	f.p.Store = &failUpdate{Store: f.st}
 	f.p.OnApplied(func(context.Context, Applied) error { return errors.New("write failed") })
 	row, err := f.p.Deploy(context.Background(), f.tag, f.d)
 	if !errors.Is(err, ErrRowNotRecorded) {

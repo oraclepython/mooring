@@ -317,10 +317,14 @@ func TestDeployRestoreFailed(t *testing.T) {
 	}
 }
 
-// adoptFails is a store whose Adopt fails.
+// adoptFails is a store whose Adopt and AdoptDeployment fail.
 type adoptFails struct{ store.Store }
 
 func (adoptFails) Adopt(context.Context, string) (store.Draft, error) {
+	return store.Draft{}, errors.New("disk full")
+}
+
+func (adoptFails) AdoptDeployment(context.Context, string, store.Deployment) (store.Draft, error) {
 	return store.Draft{}, errors.New("disk full")
 }
 
@@ -766,10 +770,14 @@ func TestDeployDeadlineAfterRefusals(t *testing.T) {
 	}
 }
 
-// rollbackFails is a store whose Rollback fails.
+// rollbackFails is a store whose Rollback and RollbackDeployment fail.
 type rollbackFails struct{ store.Store }
 
 func (rollbackFails) Rollback(context.Context, string, store.Revision) (store.Revision, error) {
+	return store.Revision{}, errors.New("disk full")
+}
+
+func (rollbackFails) RollbackDeployment(context.Context, string, store.Revision, store.Deployment) (store.Revision, error) {
 	return store.Revision{}, errors.New("disk full")
 }
 
@@ -898,15 +906,15 @@ func TestDeploySurvivesClientDisconnect(t *testing.T) {
 	}
 }
 
-// draftFailsAfterRollback is a store whose Draft fails once a Rollback
-// has succeeded.
+// draftFailsAfterRollback is a store whose Draft fails once a
+// RollbackDeployment has succeeded.
 type draftFailsAfterRollback struct {
 	store.Store
 	rolled *atomic.Bool
 }
 
-func (s draftFailsAfterRollback) Rollback(ctx context.Context, head string, rev store.Revision) (store.Revision, error) {
-	r, err := s.Store.Rollback(ctx, head, rev)
+func (s draftFailsAfterRollback) RollbackDeployment(ctx context.Context, head string, rev store.Revision, d store.Deployment) (store.Revision, error) {
+	r, err := s.Store.RollbackDeployment(ctx, head, rev, d)
 	if err == nil {
 		s.rolled.Store(true)
 	}
@@ -947,17 +955,26 @@ func TestRestoreRecordedDraftUnread(t *testing.T) {
 	}
 }
 
-// updateFails is a store whose DeploymentUpdate fails.
+// updateFails is a store that cannot write a deployment row: DeploymentUpdate
+// and both calls that save the row with the base fail.
 type updateFails struct{ store.Store }
 
 func (updateFails) DeploymentUpdate(context.Context, store.Deployment) error {
 	return errors.New("disk full")
 }
 
+func (updateFails) AdoptDeployment(context.Context, string, store.Deployment) (store.Draft, error) {
+	return store.Draft{}, errors.New("disk full")
+}
+
+func (updateFails) RollbackDeployment(context.Context, string, store.Revision, store.Deployment) (store.Revision, error) {
+	return store.Revision{}, errors.New("disk full")
+}
+
 // TestDeployRowNotUpdated: the deployment succeeds but its row cannot be
-// updated (M5): deploy_unrecorded at step record, saying dhcpd serves the
-// new file and the row stays running until the next start marks it
-// interrupted; not a bare store error.
+// updated (M5): deploy_unrecorded at step adopt, saying dhcpd serves the
+// new file, with a problem line saying the row stays running until the next
+// start marks it interrupted; not a bare store error.
 func TestDeployRowNotUpdated(t *testing.T) {
 	d := newDepFixture(t)
 	d.srv.pipeline.Store = updateFails{d.srv.pipeline.Store}
@@ -967,8 +984,8 @@ func TestDeployRowNotUpdated(t *testing.T) {
 		t.Fatalf("body %s", w.Body.String())
 	}
 	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
-	if m["step"] != "record" || m["deployment_status"] != "applied" ||
-		!strings.Contains(msg, "dhcpd serves the new file") || !strings.Contains(msg, "interrupted") {
+	if m["step"] != "adopt" || m["deployment_status"] != "applied" ||
+		!strings.Contains(msg, "dhcpd serves the new file") || !strings.Contains(w.Body.String(), "the deployment row could not be updated") {
 		t.Fatalf("body %s", w.Body.String())
 	}
 	if !strings.Contains(d.liveNow(t), "adopted.example") {
@@ -977,8 +994,8 @@ func TestDeployRowNotUpdated(t *testing.T) {
 }
 
 // TestRestoreRowNotUpdated: a restore that succeeds but whose row cannot be
-// updated answers deploy_unrecorded at step record (the restore is live),
-// never a bare store error.
+// updated answers deploy_unrecorded at step rollback (the restore is live),
+// with the row's problem line, never a bare store error.
 func TestRestoreRowNotUpdated(t *testing.T) {
 	d := newDepFixture(t)
 	id1, tag1 := d.deployChange(t, d.tag, "first.example")
@@ -988,8 +1005,9 @@ func TestRestoreRowNotUpdated(t *testing.T) {
 	w := d.restore(id1, tag2)
 	m := body(t, w, 500)
 	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
-	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || m["step"] != "record" ||
-		m["deployment_status"] != "applied" || !strings.Contains(msg, "dhcpd serves the new file") {
+	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || m["step"] != "rollback" ||
+		m["deployment_status"] != "applied" || !strings.Contains(msg, "dhcpd serves the restored revision") ||
+		!strings.Contains(w.Body.String(), "the deployment row could not be updated") {
 		t.Fatalf("body %s", w.Body.String())
 	}
 	if d.liveNow(t) != first {

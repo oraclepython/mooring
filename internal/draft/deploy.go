@@ -72,17 +72,18 @@ const (
 //     DeploymentRunning;
 //  2. without the lock: d.Install runs steps 3 to 6 (and 8), refusing with
 //     deploy.ErrDrift if the live file changed since the drift check;
-//  3. under the lock again, on success: the head becomes the base
-//     (Store.Adopt) and the draft is emptied; when the head renders exactly
-//     like the base (only site-profile data changed) the deployment is
-//     record-only: no file written, no dhcpd -t, no restart, the row is
-//     applied with RecordOnly; a failure there is
-//     ErrNotAdopted with the row applied. On failure the draft is kept.
+//  3. under the lock again, on success: the head becomes the base, the
+//     draft is emptied and the row is set applied, in one transaction
+//     (Store.AdoptDeployment); when the head renders exactly like the base
+//     (only site-profile data changed) the deployment is record-only: no
+//     file written, no dhcpd -t, no restart, the row is applied with
+//     RecordOnly; a failure there is ErrNotAdopted, the row is returned
+//     applied and saved on its own. On failure the draft is kept.
 //
-// The row is updated at the end of every path after it was created, with
-// the status, backup and secret-masked problems, and returned with
-// Install's *deploy.Error, if any; when that update fails, the error also
-// wraps ErrRowNotRecorded. A panic in Install is recorded as
+// The row is saved at the end of every path after it was created (by step
+// 3 when that succeeds), with the status, backup and secret-masked
+// problems, and returned with Install's *deploy.Error, if any; when that
+// save fails, the error also wraps ErrRowNotRecorded. A panic in Install is recorded as
 // DeploymentFailed with the panic in the problems, then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
 func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
@@ -115,12 +116,14 @@ func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.De
 	finish := func(ctx context.Context, row *store.Deployment) error {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		nd, err := p.Store.Adopt(ctx, row.RevisionID)
+		done := appliedRow(*row)
+		nd, err := p.Store.AdoptDeployment(ctx, row.RevisionID, done)
 		if err != nil {
 			// dhcpd serves the new file; only the draft's record lags.
 			row.Problems = append(row.Problems, "the draft could not be emptied onto the deployed revision")
 			return fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
 		}
+		*row = done
 		p.retain(nd)
 		return nil
 	}
@@ -202,13 +205,15 @@ func (p *Pipeline) beginRestore(ctx context.Context, ifMatch string, target rest
 		defer p.mu.Unlock()
 		rb := store.Revision{Model: pr.model, ModelVersion: model.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
 			Summary: "restore of " + pr.what}
-		nr, err := p.Store.Rollback(ctx, pr.expectHead, rb)
+		done := appliedRow(*row)
+		nr, err := p.Store.RollbackDeployment(ctx, pr.expectHead, rb, done)
 		if err != nil {
 			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
 			return fmt.Errorf("%w: deployment %s: %w", ErrRollbackNotRecorded, row.ID, err)
 		}
 		// Rollback made nr both base and head: no read of the draft
 		// that could fail after the restore was recorded.
+		*row = done
 		p.retain(store.Draft{BaseID: nr.ID, HeadID: nr.ID})
 		return nil
 	}
@@ -267,9 +272,16 @@ func (p *Pipeline) goInstall(ctx context.Context, d *deploy.Deployer, pr prepare
 	return r
 }
 
+// appliedRow is row as the record step saves it, in the same transaction
+// as the new base.
+func appliedRow(row store.Deployment) store.Deployment {
+	row.Status, row.Finished = store.DeploymentApplied, time.Now().UTC()
+	return row
+}
+
 // install runs d.Install for the prepared deployment and finishes it: it
-// updates the row at the end of every path, calls finish on success (under
-// no lock) and re-raises a panic after recording it. See Deploy.
+// calls finish on success (under no lock), updates the row at the end of
+// every path where finish did not save it and re-raises a panic after recording it. See Deploy.
 func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 	finish func(context.Context, *store.Deployment) error) (out store.Deployment, derr error) {
 	row := pr.row
@@ -288,9 +300,12 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 			}
 			row.Problems = append(row.Problems, deploy.Mask(fmt.Sprintf("panic during the deployment: %v", v), pr.secrets))
 		}
-		row.Finished = time.Now().UTC()
-		if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
-			derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
+		// A finish that succeeded has saved the row with the base.
+		if row.Finished.IsZero() {
+			row.Finished = time.Now().UTC()
+			if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
+				derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
+			}
 		}
 		if v == nil && row.Status == store.DeploymentApplied {
 			actor, via := ActorOf(ctx)
@@ -531,12 +546,14 @@ func (p *Pipeline) Restarting() bool { return p.restarting.Load() }
 
 // ErrRowNotRecorded means the deployment's row could not be updated at the
 // end: the store keeps it running until the next start marks it
-// interrupted, whatever the deployment did. It is joined to the
-// deployment's own error, if any.
+// interrupted, whatever the deployment did. When only the later update that
+// adds HistoryProblem fails, the row stays as saved, without that line. It
+// is joined to the deployment's own error, if any.
 var ErrRowNotRecorded = errors.New("draft: the deployment's row could not be updated")
 
 // ErrNotAdopted means a deployment was applied (dhcpd serves the new
-// file) but Store.Adopt failed, so the draft still shows it as pending.
+// file) but Store.AdoptDeployment failed, so the draft still shows it as
+// pending; the row is then saved on its own.
 var ErrNotAdopted = errors.New("draft: deployment applied, but the draft was not adopted")
 
 // ErrRollbackNotRecorded means a restore was applied (dhcpd serves the

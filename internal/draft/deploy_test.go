@@ -3,6 +3,7 @@ package draft
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -499,6 +500,10 @@ func (failAdopt) Adopt(context.Context, string) (store.Draft, error) {
 	return store.Draft{}, errors.New("disk full")
 }
 
+func (failAdopt) AdoptDeployment(context.Context, string, store.Deployment) (store.Draft, error) {
+	return store.Draft{}, errors.New("disk full")
+}
+
 // profileOnly resets the fixture's draft and applies an edit that only sets
 // profile data: the rendering stays the base's.
 func (f *deployFixture) profileOnly(t *testing.T) string {
@@ -956,4 +961,134 @@ func TestRestartHookKinds(t *testing.T) {
 	if s, e := next(starts), next(ends); s != KindDeployment || e != "deployment" {
 		t.Errorf("deploy: start %q end %q", s, e)
 	}
+}
+
+// TestAppliedWithBase: the base and the row's applied status are saved
+// together, so a crash never leaves the new base with a running row.
+func TestAppliedWithBase(t *testing.T) {
+	// watch reads the newest row each time a commit moved the base.
+	watch := func(t *testing.T, f *deployFixture) *[]store.Deployment {
+		t.Helper()
+		var seen []store.Deployment
+		base := head(t, f.st).BaseID
+		f.st.OnDraftChange(func() {
+			if d := head(t, f.st); d.BaseID != base {
+				base = d.BaseID
+				seen = append(seen, f.rows(t)[0])
+			}
+		})
+		return &seen
+	}
+	check := func(t *testing.T, seen []store.Deployment, dep store.Deployment) {
+		t.Helper()
+		if len(seen) != 1 || seen[0].ID != dep.ID || seen[0].Status != store.DeploymentApplied || seen[0].Finished.IsZero() {
+			t.Fatalf("rows when the base moved %+v, want %s applied and finished", seen, dep.ID)
+		}
+		if dep.Status != store.DeploymentApplied || !dep.Finished.Equal(seen[0].Finished) {
+			t.Errorf("returned %+v, stored %+v: the row was written again", dep, seen[0])
+		}
+	}
+	t.Run("deployment", func(t *testing.T) {
+		f := setupDeploy(t)
+		seen := watch(t, f)
+		dep, err := f.p.Deploy(t.Context(), f.tag, f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, *seen, dep)
+	})
+	t.Run("restore", func(t *testing.T) {
+		f := setupDeploy(t)
+		imported := head(t, f.st).BaseID
+		first, err := f.p.Deploy(t.Context(), f.tag, f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := watch(t, f)
+		dep, err := f.p.Restore(t.Context(), ETag(first.RevisionID), imported, f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, *seen, dep)
+	})
+	t.Run("record only", func(t *testing.T) {
+		f := setupDeploy(t)
+		tag := f.profileOnly(t)
+		seen := watch(t, f)
+		dep, err := f.p.Deploy(t.Context(), tag, f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !dep.RecordOnly {
+			t.Fatalf("deployment %+v", dep)
+		}
+		check(t, *seen, dep)
+	})
+}
+
+// refuseApplied makes the store refuse to set a row to applied, until the
+// returned func is called.
+func (f *deployFixture) refuseApplied(t *testing.T) func() {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(f.dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	exec := func(stmt string) {
+		t.Helper()
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TRIGGER refuse_applied BEFORE UPDATE ON deployments WHEN NEW.status = 'applied' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	return func() { exec(`DROP TRIGGER refuse_applied`) }
+}
+
+// TestDeployStatusRefused: when the applied status cannot be saved, the
+// base does not move either.
+func TestDeployStatusRefused(t *testing.T) {
+	t.Run("deployment", func(t *testing.T) {
+		f := setupDeploy(t)
+		want, _ := f.renderedHead(t)
+		base := head(t, f.st).BaseID
+		drop := f.refuseApplied(t)
+		_, err := f.p.Deploy(t.Context(), f.tag, f.d)
+		if !errors.Is(err, ErrNotAdopted) || !errors.Is(err, ErrRowNotRecorded) {
+			t.Fatalf("err %v", err)
+		}
+		if d := head(t, f.st); d.BaseID != base || len(d.Changes) != 1 || ETag(d.HeadID) != f.tag {
+			t.Fatalf("draft %+v, want the old base and the changes", d)
+		}
+		if f.live(t) != want {
+			t.Fatal("the new file is not live")
+		}
+		drop()
+		read := func() ([]byte, error) { return live.Read(f.d.LivePath(), 0) }
+		if _, err := f.p.Adopt(t.Context(), f.tag, read); err != nil {
+			t.Fatal(err)
+		}
+		if d := head(t, f.st); d.BaseID != d.HeadID || len(d.Changes) != 0 {
+			t.Fatalf("draft %+v not emptied by adopt", d)
+		}
+	})
+	t.Run("restore", func(t *testing.T) {
+		f := setupDeploy(t)
+		imported := head(t, f.st).BaseID
+		first, err := f.p.Deploy(t.Context(), f.tag, f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.refuseApplied(t)
+		_, err = f.p.Restore(t.Context(), ETag(first.RevisionID), imported, f.d)
+		if !errors.Is(err, ErrRollbackNotRecorded) || !errors.Is(err, ErrRowNotRecorded) {
+			t.Fatalf("err %v", err)
+		}
+		if d := head(t, f.st); d.BaseID != first.RevisionID || d.HeadID != first.RevisionID {
+			t.Fatalf("draft %+v, want the old base", d)
+		}
+		if f.live(t) != f.old {
+			t.Fatal("the restored file is not live")
+		}
+	})
 }

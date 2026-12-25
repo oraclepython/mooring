@@ -3,15 +3,19 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/store"
@@ -920,5 +924,113 @@ func TestBackfillRetriesAfterFailure(t *testing.T) {
 			}
 			d.entry(t, "bfre", "created")
 		})
+	}
+}
+
+// historyLineFails refuses the only DeploymentUpdate of a good deployment:
+// the one adding the history problem line.
+type historyLineFails struct{ store.Store }
+
+func (historyLineFails) DeploymentUpdate(context.Context, store.Deployment) error {
+	return errors.New("disk full")
+}
+
+// TestDeployHistoryLineNotStored: the deployment is applied and recorded,
+// only the line about its change history is not: the answer says just that.
+func TestDeployHistoryLineNotStored(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	d.srv.store = recordPanics{real}
+	d.srv.pipeline.Store = historyLineFails{d.srv.pipeline.Store}
+	w := d.deploy(d.tag)
+	m := body(t, w, 500)
+	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
+	want := "the deployment was applied and recorded, and dhcpd serves the new file, but a problem line about its change history " +
+		"could not be stored; check the store before the next deployment"
+	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || m["step"] != "record" || m["deployment_status"] != "applied" ||
+		msg != want || strings.Contains(w.Body.String(), "the deployment row could not be updated") {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	list, err := real.DeploymentList(t.Context())
+	if err != nil || len(list) != 1 || list[0].Status != store.DeploymentApplied || len(list[0].Problems) != 0 {
+		t.Fatalf("rows %+v, %v; want one applied without problems", list, err)
+	}
+}
+
+// TestHistoryGapAfterCrash: a crash right after the base moved leaves an
+// applied row, so the history check reports the missing entries and the
+// deployment can still be restored.
+func TestHistoryGapAfterCrash(t *testing.T) {
+	d := newDepFixture(t)
+	ctx := t.Context()
+	real := d.srv.store
+	tag := d.addHost(t, d.tag, "chk3", "02:00:00:00:00:e3", "192.168.30.73")
+	w := d.deploy(tag)
+	body(t, w, 201)
+	tag = d.addHost(t, w.Header().Get("ETag"), "chk4", "02:00:00:00:00:e4", "192.168.30.74")
+
+	// The copy is the disk as a crash right after the save would leave it.
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(d.fixture.dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	dr, err := real.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, dir := dr.BaseID, filepath.Join(t.TempDir(), "crashed")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	copied := false
+	real.OnDraftChange(func() {
+		if dr, err := real.Draft(ctx); err != nil || dr.BaseID == base || copied {
+			return
+		}
+		copied = true
+		if _, err := db.Exec(`VACUUM INTO ?`, filepath.Join(dir, "mooring.db")); err != nil {
+			t.Error(err)
+		}
+	})
+	m := body(t, d.deploy(tag), 201)
+	if !copied {
+		t.Fatal("the database was not copied")
+	}
+	id := m["id"].(string)
+
+	crashed, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = crashed.Close() })
+	if _, err := deploy.MarkInterrupted(ctx, crashed, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	d.srv.store, d.srv.pipeline = crashed, &draft.Pipeline{Store: crashed}
+	row, err := crashed.DeploymentGet(ctx, id)
+	if err != nil || row.Status != store.DeploymentApplied {
+		t.Fatalf("row %+v, %v; want applied", row, err)
+	}
+	if n, err := crashed.HistoryCount(ctx, store.HistoryQuery{DeploymentID: id}); err != nil || n != 0 {
+		t.Fatalf("%d history entries, %v; want none", n, err)
+	}
+	for range 2 {
+		if err := d.srv.HistoryCheckUnrecorded(ctx); err != nil {
+			t.Fatal(err)
+		}
+		gs, _ := crashed.HistoryGaps(ctx, 10)
+		if len(gs) != 1 || gs[0].Kind != store.HistoryGapNotRecorded || gs[0].DeploymentID != id {
+			t.Fatalf("gaps %+v want %s", gs, id)
+		}
+	}
+	dr, err = crashed.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restorable: it is refused only for being the deployed one already.
+	w = d.restore(id, draft.ETag(dr.HeadID))
+	if body(t, w, 409); problemCode(t, w.Body.String()) != "already_current" {
+		t.Fatalf("restore: %s", w.Body.String())
 	}
 }
