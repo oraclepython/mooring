@@ -24,7 +24,7 @@ Two parts, two PRs, two ns10 upgrades: 29a needs no DBOS and goes live first.
 29b, branch `leg/29b-dbos-batches`, after 29a is live.
 - [x] **6. Database** (`internal/store`): the rename, the `operations` table, and a store that joins a DBOS transaction. Tests: a database from today's version upgrades with its notifications; DBOS's tables and ours fit in one file.
 - [x] **7. DBOS in the API** (new `internal/durable`, `cmd/mooring-api`): start after the migrations and before serving, stop before the store closes, Mooring's logger, a check for work left by another version, clean-up after 30 days. Tests: start, stop, killed and started again, leftover work reported, no secret in any DBOS table or log line.
-- [ ] **8. Batches** (`internal/api/batch.go`, `internal/draft`, `openapi.json`): rulings 8 to 13. Tests: killed before and after the save; same key at the same moment twice; same key with another body; refused, then sent again; the draft moved on before the retry; key expired; every existing batch test unchanged.
+- [x] **8. Batches** (`internal/api/batch.go`, `internal/draft`, `openapi.json`): rulings 8 to 13. Tests: killed before and after the save; same key at the same moment twice; same key with another body; refused, then sent again; the draft moved on before the retry; key expired; every existing batch test unchanged.
 - [ ] **9. Web:** one key per press of the button, kept for a retry after a lost answer; the page then says the batch is already in. Tests: lost answer, double click, changed batch gets a new key.
 - [ ] **10. Close 29b:** measure idle load and batch time with DBOS in a container; review, gate, all end-to-end tests, PR, merge, ns10, checkpoint.
 
