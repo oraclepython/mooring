@@ -706,7 +706,13 @@ func (s *SQLite) DeploymentCreate(ctx context.Context, d Deployment) (Deployment
 		return Deployment{}, err
 	}
 	d.ID = id
-	c := s.client.Deployment.Create().SetID(id).SetRevisionID(d.RevisionID).SetStatus(deployment.Status(d.Status)).
+	return deploymentCreateTx(ctx, s.client, d)
+}
+
+// deploymentCreateTx inserts d under d.ID through c, a transaction's client or
+// the store's.
+func deploymentCreateTx(ctx context.Context, client *ent.Client, d Deployment) (Deployment, error) {
+	c := client.Deployment.Create().SetID(d.ID).SetRevisionID(d.RevisionID).SetStatus(deployment.Status(d.Status)).
 		SetRenderedSha256(d.RenderedSHA256).SetBackup(d.Backup).SetRecordOnly(d.RecordOnly).SetStarted(d.Started.UTC())
 	if d.Problems != nil {
 		c.SetProblems(d.Problems)

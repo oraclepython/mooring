@@ -355,6 +355,9 @@ func TestChild(t *testing.T) {
 	if at, ok := strings.CutPrefix(mode, "again-"); ok {
 		childAgain(t, at)
 	}
+	if at, ok := strings.CutPrefix(mode, "deploy-"); ok {
+		childDeploy(t, at)
+	}
 	e := startOn(t, openDB(t, os.Getenv(childDir)))
 	err := e.r.Do("op1", func(ctx context.Context, tx store.SQLTx) error {
 		if err := insert("op1")(ctx, tx); err != nil {

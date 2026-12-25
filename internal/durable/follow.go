@@ -21,13 +21,17 @@ const (
 	closedPanicMsg      = "telling of the operation's end panicked"
 )
 
-// hostDNS and changeSet are the workflows of their kinds.
+// hostDNS, changeSet and deployment are the workflows of their kinds.
 func (r *Runner) hostDNS(ctx dbos.Context, id string) (bool, error) {
 	return r.followed(ctx, r.follow[KindHostDNS], id)
 }
 
 func (r *Runner) changeSet(ctx dbos.Context, id string) (bool, error) {
 	return r.followed(ctx, r.follow[KindChangeSet], id)
+}
+
+func (r *Runner) deployment(ctx dbos.Context, id string) (bool, error) {
+	return r.followed(ctx, r.follow[KindDeployment], id)
 }
 
 // operationID is the operation of the workflow id, which Again gave a suffix.
