@@ -15,6 +15,7 @@ import (
 
 const (
 	waitFailedMsg       = "waiting for the operation's outside work failed; it is tried again"
+	waitStepFailedMsg   = "DBOS could not run or record the waiting step; the operation is closed all the same"
 	closeFailedRetryMsg = "the operation's outcome could not be saved; it is tried again"
 	closedPanicMsg      = "telling of the operation's end panicked"
 )
@@ -40,10 +41,24 @@ func (r *Runner) hostDNS(ctx dbos.Context, id string) (saved bool, err error) {
 		return true, err
 	}
 	// The retries are inside the step: DBOS records only the end.
+	waited := false
 	if _, err := dbos.RunAsStep(ctx, func(c context.Context) (bool, error) {
-		return true, r.await(c, id)
-	}, dbos.WithStepName("wait")); err != nil {
+		err := r.await(c, id)
+		waited = err == nil
 		return true, err
+	}, dbos.WithStepName("wait")); err != nil {
+		if ctx.Err() != nil {
+			return true, err
+		}
+		// The step is lost but its number is used, so close follows at the same
+		// one in a replay too. Never start a second "wait" step: it would take
+		// close's number.
+		r.failed(waitStepFailedMsg, id, err)
+		if !waited {
+			if err := r.await(ctx, id); err != nil {
+				return true, err
+			}
+		}
 	}
 	return true, r.closeOperation(ctx, id)
 }

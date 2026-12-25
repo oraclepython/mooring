@@ -1220,3 +1220,129 @@ func TestManyWaiting(t *testing.T) {
 		t.Errorf("%d rows", got)
 	}
 }
+
+// errorLines is the log's lines at ERROR.
+func errorLines(log string) []string {
+	var out []string
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, `"level":"ERROR"`) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// steps is the recorded steps of the workflow id, as number and name.
+func steps(t *testing.T, db *sql.DB, id string) []string {
+	t.Helper()
+	return column(t, db, "SELECT function_id || ' ' || function_name FROM operation_outputs WHERE workflow_uuid = '"+id+"' ORDER BY function_id")
+}
+
+// oneWaitError fails unless log's only ERROR line is the one of a lost wait step.
+func oneWaitError(t *testing.T, log string) {
+	t.Helper()
+	got := errorLines(log)
+	want := `"msg":"` + waitStepFailedMsg + `","id":"op1","type":"`
+	if len(got) != 1 || !strings.Contains(got[0], want) || strings.Contains(got[0], "s3cret") {
+		t.Errorf("ERROR lines: %v", got)
+	}
+}
+
+// unrecorded runs op1 to its end while DBOS cannot record the end of its wait.
+func unrecorded(t *testing.T) env {
+	t.Helper()
+	st := openDB(t, t.TempDir())
+	stop(t, startOn(t, st)) // DBOS makes its tables at its first start
+	if _, err := st.DB().Exec(`CREATE TRIGGER nowait BEFORE INSERT ON operation_outputs
+		WHEN NEW.function_name = 'wait' BEGIN SELECT RAISE(ABORT, 's3cret'); END`); err != nil {
+		t.Fatal(err)
+	}
+	f := readyFollower()
+	e := startWith(t, st, f.follow())
+	begin(t, e, "op1")
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{1, 1, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	if got := steps(t, st.DB(), "op1"); !slices.Equal(got, []string{"0 save", "2 close"}) {
+		t.Errorf("steps %v", got)
+	}
+	oneWaitError(t, e.log.String())
+	return e
+}
+
+func TestWaitNotRecorded(t *testing.T) {
+	t.Run("then a restart", func(t *testing.T) {
+		e := unrecorded(t)
+		stop(t, e)
+		f := readyFollower()
+		e2 := startWith(t, e.st, f.follow())
+		succeeded(t, e2, "op1")
+		wantRows(t, e2, "closed op1", "op1")
+		if got := f.calls(); got != [3]int32{} {
+			t.Errorf("wait, close, closed: %v", got)
+		}
+		quiet(t, e2.log.String())
+	})
+	// The process died after close and before the workflow's end: wait runs
+	// again, close is replayed, whether DBOS can record wait by now or not.
+	for _, still := range []bool{true, false} {
+		t.Run(fmt.Sprintf("replayed, still refused %v", still), func(t *testing.T) {
+			e := unrecorded(t)
+			stop(t, e)
+			exec1(t, e.st.DB(), "UPDATE workflow_status SET status = 'PENDING', completed_at = NULL WHERE workflow_uuid = 'op1'")
+			wantSteps := []string{"0 save", "2 close"}
+			if !still {
+				if _, err := e.st.DB().Exec("DROP TRIGGER nowait"); err != nil {
+					t.Fatal(err)
+				}
+				wantSteps = []string{"0 save", "1 wait", "2 close"}
+			}
+			f := readyFollower()
+			e2 := startWith(t, e.st, f.follow())
+			succeeded(t, e2, "op1")
+			wantRows(t, e2, "closed op1", "op1")
+			if got := f.calls(); got != [3]int32{1, 0, 0} {
+				t.Errorf("wait, close, closed: %v", got)
+			}
+			if got := steps(t, e.st.DB(), "op1"); !slices.Equal(got, wantSteps) {
+				t.Errorf("steps %v", got)
+			}
+			if still {
+				oneWaitError(t, e2.log.String())
+			} else {
+				quiet(t, e2.log.String())
+			}
+		})
+	}
+}
+
+// Another step's record at wait's number makes DBOS refuse before it runs it.
+func TestWaitStepRefused(t *testing.T) {
+	f := newFollower()
+	f.wait = func(context.Context, string) error {
+		if f.waits.Load() == 1 {
+			return secretError{}
+		}
+		return nil
+	}
+	e := startWith(t, openDB(t, t.TempDir()), f.follow())
+	e.r.retryWait = 10 * time.Millisecond
+	begin(t, e, "op1")
+	exec1(t, e.st.DB(), "INSERT INTO operation_outputs (workflow_uuid, function_id, function_name) VALUES ('op1', 1, 'other')")
+	close(f.ready)
+	succeeded(t, e, "op1")
+	wantRows(t, e, "closed op1", "op1")
+	if got := f.calls(); got != [3]int32{2, 1, 1} {
+		t.Errorf("wait, close, closed: %v", got)
+	}
+	if got := steps(t, e.st.DB(), "op1"); !slices.Equal(got, []string{"0 save", "1 other", "2 close"}) {
+		t.Errorf("steps %v", got)
+	}
+	got := errorLines(e.log.String())
+	// One for the refused step, one for the failed Wait outside it.
+	if len(got) != 2 || !strings.Contains(got[0], waitStepFailedMsg) || !strings.Contains(got[1], waitFailedMsg) {
+		t.Errorf("ERROR lines: %v", got)
+	}
+}
