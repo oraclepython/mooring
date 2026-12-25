@@ -35,6 +35,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclestaged"
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
+	"github.com/oraclepython/mooring/internal/store/ent/operation"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/preserved"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -88,6 +89,8 @@ type Client struct {
 	MooringSetting *MooringSettingClient
 	// Notification is the client for interacting with the Notification builders.
 	Notification *NotificationClient
+	// Operation is the client for interacting with the Operation builders.
+	Operation *OperationClient
 	// Outage is the client for interacting with the Outage builders.
 	Outage *OutageClient
 	// Preserved is the client for interacting with the Preserved builders.
@@ -131,6 +134,7 @@ func (c *Client) init() {
 	c.LifecycleStaged = NewLifecycleStagedClient(c.config)
 	c.MooringSetting = NewMooringSettingClient(c.config)
 	c.Notification = NewNotificationClient(c.config)
+	c.Operation = NewOperationClient(c.config)
 	c.Outage = NewOutageClient(c.config)
 	c.Preserved = NewPreservedClient(c.config)
 	c.Revision = NewRevisionClient(c.config)
@@ -249,6 +253,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		LifecycleStaged:  NewLifecycleStagedClient(cfg),
 		MooringSetting:   NewMooringSettingClient(cfg),
 		Notification:     NewNotificationClient(cfg),
+		Operation:        NewOperationClient(cfg),
 		Outage:           NewOutageClient(cfg),
 		Preserved:        NewPreservedClient(cfg),
 		Revision:         NewRevisionClient(cfg),
@@ -294,6 +299,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		LifecycleStaged:  NewLifecycleStagedClient(cfg),
 		MooringSetting:   NewMooringSettingClient(cfg),
 		Notification:     NewNotificationClient(cfg),
+		Operation:        NewOperationClient(cfg),
 		Outage:           NewOutageClient(cfg),
 		Preserved:        NewPreservedClient(cfg),
 		Revision:         NewRevisionClient(cfg),
@@ -333,7 +339,7 @@ func (c *Client) Use(hooks ...Hook) {
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
 		c.HistoryGap, c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync,
 		c.LifecycleSetting, c.LifecycleStaged, c.MooringSetting, c.Notification,
-		c.Outage, c.Preserved, c.Revision, c.Session, c.Token, c.Watch,
+		c.Operation, c.Outage, c.Preserved, c.Revision, c.Session, c.Token, c.Watch,
 	} {
 		n.Use(hooks...)
 	}
@@ -347,7 +353,7 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
 		c.HistoryGap, c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync,
 		c.LifecycleSetting, c.LifecycleStaged, c.MooringSetting, c.Notification,
-		c.Outage, c.Preserved, c.Revision, c.Session, c.Token, c.Watch,
+		c.Operation, c.Outage, c.Preserved, c.Revision, c.Session, c.Token, c.Watch,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -396,6 +402,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.MooringSetting.mutate(ctx, m)
 	case *NotificationMutation:
 		return c.Notification.mutate(ctx, m)
+	case *OperationMutation:
+		return c.Operation.mutate(ctx, m)
 	case *OutageMutation:
 		return c.Outage.mutate(ctx, m)
 	case *PreservedMutation:
@@ -3121,6 +3129,139 @@ func (c *NotificationClient) mutate(ctx context.Context, m *NotificationMutation
 	}
 }
 
+// OperationClient is a client for the Operation schema.
+type OperationClient struct {
+	config
+}
+
+// NewOperationClient returns a client for the Operation from the given config.
+func NewOperationClient(c config) *OperationClient {
+	return &OperationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operation.Hooks(f(g(h())))`.
+func (c *OperationClient) Use(hooks ...Hook) {
+	c.hooks.Operation = append(c.hooks.Operation, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operation.Intercept(f(g(h())))`.
+func (c *OperationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Operation = append(c.inters.Operation, interceptors...)
+}
+
+// Create returns a builder for creating a Operation entity.
+func (c *OperationClient) Create() *OperationCreate {
+	mutation := newOperationMutation(c.config, OpCreate)
+	return &OperationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Operation entities.
+func (c *OperationClient) CreateBulk(builders ...*OperationCreate) *OperationCreateBulk {
+	return &OperationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperationClient) MapCreateBulk(slice any, setFunc func(*OperationCreate, int)) *OperationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperationCreateBulk{err: fmt.Errorf("calling to OperationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Operation.
+func (c *OperationClient) Update() *OperationUpdate {
+	mutation := newOperationMutation(c.config, OpUpdate)
+	return &OperationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperationClient) UpdateOne(_m *Operation) *OperationUpdateOne {
+	mutation := newOperationMutation(c.config, OpUpdateOne, withOperation(_m))
+	return &OperationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperationClient) UpdateOneID(id string) *OperationUpdateOne {
+	mutation := newOperationMutation(c.config, OpUpdateOne, withOperationID(id))
+	return &OperationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Operation.
+func (c *OperationClient) Delete() *OperationDelete {
+	mutation := newOperationMutation(c.config, OpDelete)
+	return &OperationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperationClient) DeleteOne(_m *Operation) *OperationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperationClient) DeleteOneID(id string) *OperationDeleteOne {
+	builder := c.Delete().Where(operation.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperationDeleteOne{builder}
+}
+
+// Query returns a query builder for Operation.
+func (c *OperationClient) Query() *OperationQuery {
+	return &OperationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperation},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Operation entity by its id.
+func (c *OperationClient) Get(ctx context.Context, id string) (*Operation, error) {
+	return c.Query().Where(operation.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperationClient) GetX(ctx context.Context, id string) *Operation {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *OperationClient) Hooks() []Hook {
+	return c.hooks.Operation
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperationClient) Interceptors() []Interceptor {
+	return c.inters.Operation
+}
+
+func (c *OperationClient) mutate(ctx context.Context, m *OperationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Operation mutation op: %q", m.Op())
+	}
+}
+
 // OutageClient is a client for the Outage schema.
 type OutageClient struct {
 	config
@@ -3926,14 +4067,14 @@ type (
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
 		DraftChange, DriftEvent, EventCursor, HistoryEntry, HistoryGap, HostLifecycle,
 		Lease, LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged,
-		MooringSetting, Notification, Outage, Preserved, Revision, Session, Token,
-		Watch []ent.Hook
+		MooringSetting, Notification, Operation, Outage, Preserved, Revision, Session,
+		Token, Watch []ent.Hook
 	}
 	inters struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
 		DraftChange, DriftEvent, EventCursor, HistoryEntry, HistoryGap, HostLifecycle,
 		Lease, LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged,
-		MooringSetting, Notification, Outage, Preserved, Revision, Session, Token,
-		Watch []ent.Interceptor
+		MooringSetting, Notification, Operation, Outage, Preserved, Revision, Session,
+		Token, Watch []ent.Interceptor
 	}
 )

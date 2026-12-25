@@ -20,9 +20,10 @@ type Notification struct {
 	ent.Schema
 }
 
-// Annotations of Notification: the table is notifications.
+// Annotations of Notification: the table is mooring_notifications (DBOS
+// owns the name notifications in the same database).
 func (Notification) Annotations() []schema.Annotation {
-	return []schema.Annotation{entsql.Annotation{Table: "notifications"}}
+	return []schema.Annotation{entsql.Annotation{Table: "mooring_notifications"}}
 }
 
 // Fields of Notification.

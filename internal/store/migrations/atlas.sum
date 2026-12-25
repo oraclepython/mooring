@@ -1,4 +1,4 @@
-h1:MDhjx9mxUjocknrUZDuZ12cUU4qj7lrQ2fCVVy8k0QM=
+h1:vs4CeCr3vDm05EQWJ7SZdAR3G9YI96MZn7ItSNxlKyY=
 0001_schema.sql h1:y2/KY3jxidn8EhT9IrtiUPrzwttd7paPvYWVkBSxtCs=
 0002_renames.sql h1:Ai8jClHeScS9JdPyP51IHdXDl0zYu8yNdCR+GkUnJ/Q=
 0003_live_sha256.sql h1:KPhG9UZjUMH/2FTZgRo/YWuQj25mcmhNHmIAi2KUtSQ=
@@ -20,3 +20,5 @@ h1:MDhjx9mxUjocknrUZDuZ12cUU4qj7lrQ2fCVVy8k0QM=
 0019_history_gaps.sql h1:hAPgiJLh7C6cHLxHHkpHMz4E4wVZ1id6MBI8PY86ZcY=
 0020_preserved.sql h1:c6nSnPUJs8lfyeuqbu8ritEzrTG+YgzA4A3DKwoPrF0=
 0021_deployment_retention.sql h1:HuS19S0tUUC08mDDveKrKKekDnrzjCr2icLfEAcUKrE=
+0022_rename_notifications.sql h1:DJU5i4mfC7qpO+tZ0MqzJ8kuE3Zep+iSvM/xPWurMwk=
+0023_operations.sql h1:jmOaNi7fIITBd89RSxW0aBZ7dzAre/JVd1rsdcsbMLM=

@@ -561,7 +561,7 @@ func TestLifecycleDeleteNotificationNotLost(t *testing.T) {
 	}{{"enabled", false}, {"disabled", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, rows := delFx(t, true, 2)
-			refuseInserts(t, f, "notifications")
+			refuseInserts(t, f, "mooring_notifications")
 			f.srv.lifecycleDelete(t.Context(), rows)
 			_, ok, err := f.srv.store.LifecycleStagedGet(t.Context())
 			if err != nil || !ok || hasHost(t, f, rows[0].Host.ID) || len(notes(t, f.srv.store, "lifecycle-deleted")) != 0 {
@@ -888,7 +888,7 @@ func TestLifecyclePassRetriesUnstoredResult(t *testing.T) {
 	f.srv.watchReady.Store(true)
 	a := rows[0].Host
 	seedLC(t, f, a.ID, 40*day)
-	execSQL(t, f, "CREATE TRIGGER refuse BEFORE INSERT ON notifications WHEN NEW.type = 'lifecycle-deleted' BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	execSQL(t, f, "CREATE TRIGGER refuse BEFORE INSERT ON mooring_notifications WHEN NEW.type = 'lifecycle-deleted' BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	e := f.srv.NewLifecycleEngine()
 	if wait := e.pass(ctx); wait != 10*time.Minute || hasHost(t, f, a.ID) {
 		t.Fatalf("wait %v, host there %v", wait, hasHost(t, f, a.ID))

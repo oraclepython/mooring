@@ -472,11 +472,21 @@ func TestOpenAPIBatchSchemaMatchesResponse(t *testing.T) {
 		t.Fatalf("dry run: %d %s", code, raw2)
 	}
 	check("dry run", raw2, oneOf.OneOf[1])
-	w := d.do("POST", "/v1/draft/batch", d.authHdr(), dryOps, "If-Match", d.tag)
-	if w.Code != 200 {
-		t.Fatalf("batch: %d %s", w.Code, w.Body.String())
+	// Sent twice with one key: the repeated answer has every property, the
+	// first one all but "repeated".
+	send := func() string {
+		w := d.do("POST", "/v1/draft/batch", d.authHdr(), dryOps, "If-Match", d.tag, "Idempotency-Key", "schema")
+		if w.Code != 200 {
+			t.Fatalf("batch: %d %s", w.Code, w.Body.String())
+		}
+		return w.Body.String()
 	}
-	check("batch", w.Body.String(), oneOf.OneOf[0])
+	first := send()
+	if strings.Contains(first, `"repeated"`) {
+		t.Errorf("a first answer says repeated: %s", first)
+	}
+	check("batch", `{"repeated":true,`+strings.TrimPrefix(first, "{"), oneOf.OneOf[0])
+	check("repeated batch", send(), oneOf.OneOf[0])
 }
 
 // Every write route declares the If-Match header parameter (on the operation

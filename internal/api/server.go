@@ -341,8 +341,10 @@ type Server struct {
 	streams            streamSet   // open event streams by session (leg 19)
 	mux                *http.ServeMux
 	routes             []string
-	historyBackfilling atomic.Bool  // a history backfill is decided and not finished (leg 21)
-	writes             []writeRoute // the core write routes and the profile's
+	opStore            OperationStore // nil: the store itself (SetOperations)
+	keys               keyLocks       // held while a batch with an Idempotency-Key runs
+	historyBackfilling atomic.Bool    // a history backfill is decided and not finished (leg 21)
+	writes             []writeRoute   // the core write routes and the profile's
 
 	// auditFailures counts audit rows that could not be written. Known gap:
 	// it is exposed nowhere yet (no metrics endpoint), only through
@@ -461,6 +463,15 @@ func (w errorLogWriter) Write(p []byte) (int, error) {
 func New(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) http.Handler {
 	return NewServer(cfg, st, p, log)
 }
+
+// OperationStore stores what a batch writes together with its operation row.
+type OperationStore interface {
+	CommitOperation(ctx context.Context, keyCut time.Time, expectHead string, rev store.Revision, ch *store.Change, op store.Operation) (store.Draft, error)
+}
+
+// SetOperations replaces the store as the place a batch is saved through
+// (durable.Operations); call it before serving.
+func (s *Server) SetOperations(o OperationStore) { s.opStore = o }
 
 // SetHub gives the server the hub the GUI event stream reads, and announces
 // every move of the draft on it (event `draft`); call it before serving.

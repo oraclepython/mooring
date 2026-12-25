@@ -70,6 +70,7 @@ import (
 	"github.com/oraclepython/mooring/internal/dnsrec"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/driftwatch"
+	"github.com/oraclepython/mooring/internal/durable"
 	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/filewatch"
 	"github.com/oraclepython/mooring/internal/helperproto"
@@ -83,6 +84,14 @@ const usage = "usage: mooring-api serve [flags] | mooring-api token create [flag
 // shutdownGrace is how long a stop waits for requests other than a
 // running deployment.
 var shutdownGrace = 10 * time.Second
+
+// An operation is kept operationKeep, checked every pruneEvery; durableStop
+// bounds the stop of each part of DBOS.
+const (
+	operationKeep = 30 * 24 * time.Hour
+	pruneEvery    = 24 * time.Hour
+	durableStop   = 10 * time.Second
+)
 
 // version is the build version, set with -ldflags "-X main.version=...".
 var version = "dev"
@@ -470,6 +479,20 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err := recoverInterrupted(ctx, cfg, st, log); err != nil {
 		return err
 	}
+	ops, err := durable.Start(ctx, durable.Config{DB: st.DB(), Log: log,
+		Abandoned: func(c context.Context, tx store.SQLTx, id string) error {
+			return st.CancelOperationIn(c, tx, store.Operation{ID: id, Kind: store.OperationBatch, CreatedAt: time.Now()})
+		}})
+	if err != nil {
+		return fmt.Errorf("durable operations: %w", err)
+	}
+	// Deferred here: it runs after the requests and background tasks ended
+	// and before the store closes.
+	defer func() {
+		if err := ops.Stop(durableStop); err != nil {
+			log.Warn("durable operations did not stop cleanly", "err", err)
+		}
+	}()
 	var helper deploy.Helper // nil without a socket: deployments answer 503
 	if cfg.LiveFile != "" && cfg.HelperSocket == "" {
 		log.Warn("no helper socket configured (MOORING_HELPER_SOCKET): deployments, restores and validate answer 503 helper_unavailable",
@@ -483,6 +506,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	hub := events.NewHub()
 	handler := api.NewServer(cfg, st, pipe, log)
 	handler.SetHub(hub)
+	handler.SetOperations(durable.Operations{Runner: ops, Store: st})
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
@@ -554,6 +578,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		}
 	}
 	bg.run(enqueueSweep)
+	bg.run(func() { pruneLoop(dnsCtx, ops, st, log) })
 	// A change of dns_sweep_hours restarts the timer at once: the hook signals
 	// the loop (never blocking), nothing is polled.
 	sweepChanged := make(chan struct{}, 1)
@@ -711,6 +736,29 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// pruneLoop deletes the operations older than operationKeep, once now and
+// then every pruneEvery until ctx is done.
+func pruneLoop(ctx context.Context, ops *durable.Runner, st store.Store, log *slog.Logger) {
+	tick := time.NewTicker(pruneEvery)
+	defer tick.Stop()
+	for {
+		before := time.Now().Add(-operationKeep)
+		records, errRecords := ops.Prune(ctx, before)
+		rows, errRows := st.OperationPrune(ctx, before)
+		if err := errors.Join(errRecords, errRows); err != nil && ctx.Err() == nil {
+			log.Warn("operations not pruned", "err", err)
+		}
+		if records > 0 || rows > 0 {
+			log.Info("operations pruned", "operations", rows, "workflows", records)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // bgTasks tracks short background goroutines so shutdown can wait for them

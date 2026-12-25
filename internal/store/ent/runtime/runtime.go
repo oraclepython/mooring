@@ -23,6 +23,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclestaged"
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
+	"github.com/oraclepython/mooring/internal/store/ent/operation"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/preserved"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -436,6 +437,20 @@ func init() {
 	notificationDescID := notificationFields[0].Descriptor()
 	// notification.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	notification.IDValidator = notificationDescID.Validators[0].(func(string) error)
+	operationFields := schema.Operation{}.Fields()
+	_ = operationFields
+	// operationDescBodySha256 is the schema descriptor for body_sha256 field.
+	operationDescBodySha256 := operationFields[4].Descriptor()
+	// operation.DefaultBodySha256 holds the default value on creation for the body_sha256 field.
+	operation.DefaultBodySha256 = operationDescBodySha256.Default.(string)
+	// operationDescEtag is the schema descriptor for etag field.
+	operationDescEtag := operationFields[5].Descriptor()
+	// operation.DefaultEtag holds the default value on creation for the etag field.
+	operation.DefaultEtag = operationDescEtag.Default.(string)
+	// operationDescID is the schema descriptor for id field.
+	operationDescID := operationFields[0].Descriptor()
+	// operation.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	operation.IDValidator = operationDescID.Validators[0].(func(string) error)
 	outageFields := schema.Outage{}.Fields()
 	_ = outageFields
 	// outageDescReason is the schema descriptor for reason field.

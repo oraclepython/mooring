@@ -8,13 +8,13 @@ import { draft } from '../../../lib/stores/draft';
 import { forgetSecrets } from '../../../lib/stores/secrets';
 import Page from './+page.svelte';
 
-type Call = { method: string; path: string; query: string; ifMatch: string | null; body: any };
+type Call = { method: string; path: string; query: string; ifMatch: string | null; key: string | null; body: any };
 function mock(answer: (c: Call) => Response) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
-		const c = { method: req.method, path: u.pathname, query: u.search, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		const c = { method: req.method, path: u.pathname, query: u.search, ifMatch: req.headers.get('If-Match'), key: req.headers.get('Idempotency-Key'), body: text ? JSON.parse(text) : null };
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft')
@@ -28,6 +28,7 @@ const ops = [
 	{ method: 'POST', path: '/v1/reservations', body: { name: 'b', mac: 'zz' } }
 ] as const;
 beforeEach(() => {
+	localStorage.clear();
 	clear();
 	for (const o of ops) queue({ ...o });
 });
@@ -324,4 +325,174 @@ it('a block step is grouped under its block and links to its page', () => {
 		[`on block ${c}`, [2], false, null],
 		['Global and comments', [3], false, null]
 	]);
+});
+
+const ITEM = 'mooring-batch-attempt';
+const LOST_STAGE = 'The answer was lost. Press "Stage batch" again: a batch that is already in is not applied twice.';
+const MOVED = 'This batch went in earlier, but the draft has changed since. Check the draft and the change history. The steps are kept here: clear them if the change is there, or press "Stage batch" to stage them again.';
+const AGAIN = 'This batch was already in; it was not applied a second time.';
+const ok = (extra: object = {}) => Response.json({ changed: true, etag: '"d2"', results: dry.results, effects: [], warnings: [], pre_existing: [], ...extra }, { headers: { ETag: '"d2"' } });
+/** repeated is the answer to a key already used, with the draft still at that batch (the mocked ETag). */
+const repeated = () => ok({ repeated: true, etag: '"d1"' });
+const lose = (): Response => {
+	throw new TypeError('connection lost');
+};
+const refusal = (status: number) => Response.json({ status, title: `refused ${status}` }, { status, headers: { 'Content-Type': 'application/problem+json' } });
+/** scripted answers the batch POSTs in order and returns those requests. */
+function scripted(...answers: (() => Response)[]) {
+	const posts: Call[] = [];
+	mock((c) => {
+		posts.push(c);
+		return answers[posts.length - 1]();
+	});
+	return posts;
+}
+async function press(posts: Call[], name = 'Stage batch') {
+	const n = posts.length;
+	await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+	await fireEvent.click(screen.getByRole('button', { name }));
+	await waitFor(() => expect(posts).toHaveLength(n + 1));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument());
+	await waitFor(() => {
+		if (get(batch).length) expect(screen.getByRole('button', { name })).toBeEnabled();
+	});
+	return posts[n];
+}
+
+it('a lost answer, then Stage again, sends the same key and says the batch was already in', async () => {
+	const posts = scripted(lose, repeated);
+	render(Page);
+	const first = await press(posts);
+	expect(await screen.findByText(LOST_STAGE)).toBeInTheDocument();
+	expect(first.key).toMatch(/^[0-9a-f]{32}$/);
+	expect(get(batch)).toHaveLength(2);
+	const second = await press(posts);
+	expect(second.key).toBe(first.key);
+	expect(await screen.findByText(AGAIN)).toBeInTheDocument();
+	expect(screen.getByRole('heading', { name: 'Staged' })).toBeInTheDocument();
+	expect(screen.getByText('host b added')).toBeInTheDocument();
+	expect(get(batch)).toEqual([]);
+	expect(localStorage.getItem(ITEM)).toBeNull();
+});
+
+it('the key survives a reload', async () => {
+	const posts = scripted(lose, repeated);
+	const page = render(Page);
+	const first = await press(posts);
+	expect(JSON.parse(localStorage.getItem(ITEM)!).key).toBe(first.key);
+	page.unmount();
+	render(Page);
+	expect((await press(posts)).key).toBe(first.key);
+	expect(await screen.findByText(AGAIN)).toBeInTheDocument();
+});
+
+it('a first Stage does not say the batch was already in', async () => {
+	const posts = scripted(() => ok());
+	render(Page);
+	await press(posts);
+	expect(await screen.findByRole('heading', { name: 'Staged' })).toBeInTheDocument();
+	expect(screen.queryByText(AGAIN)).toBeNull();
+});
+
+it('502 keeps the key; 422, 412 and 200 end it', async () => {
+	const posts = scripted(() => refusal(502), () => refusal(422), () => refusal(412), () => ok(), () => ok());
+	render(Page);
+	const a = await press(posts);
+	const b = await press(posts);
+	expect(b.key).toBe(a.key);
+	const c = await press(posts);
+	expect(c.key).not.toBe(b.key);
+	const d = await press(posts);
+	expect(d.key).not.toBe(c.key);
+	await waitFor(() => expect(get(batch)).toEqual([]));
+	for (const o of ops) queue({ ...o });
+	const e = await press(posts);
+	expect(e.key).not.toBe(d.key);
+	expect(e.key).toBeTruthy();
+});
+
+it('a changed queue gets another key: moved, added, removed', async () => {
+	const posts = scripted(lose, lose, lose, lose);
+	render(Page);
+	const keys = [(await press(posts)).key];
+	await fireEvent.click(screen.getByRole('button', { name: 'Move step 2 up' }));
+	keys.push((await press(posts)).key);
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'c' } });
+	keys.push((await press(posts)).key);
+	await fireEvent.click(screen.getByRole('button', { name: 'Remove step 1' }));
+	keys.push((await press(posts)).key);
+	expect(new Set(keys).size).toBe(4);
+});
+
+it('Test sends no key and leaves a kept attempt alone; its lost answer says to test again', async () => {
+	const posts = scripted(lose, () => Response.json(dry), () => refusal(422), lose);
+	render(Page);
+	await press(posts);
+	const kept = localStorage.getItem(ITEM);
+	expect(kept).not.toBeNull();
+	for (let i = 0; i < 2; i++) {
+		expect((await press(posts, 'Test batch')).key).toBeNull();
+		expect(localStorage.getItem(ITEM)).toBe(kept);
+	}
+	await press(posts, 'Test batch');
+	expect(await screen.findByText('The answer was lost; test the batch again')).toBeInTheDocument();
+	expect(localStorage.getItem(ITEM)).toBe(kept);
+});
+
+it('two quick clicks on Stage send one request', async () => {
+	const posts = scripted(() => ok(), () => ok());
+	render(Page);
+	const button = screen.getByRole('button', { name: 'Stage batch' });
+	await Promise.all([fireEvent.click(button), fireEvent.click(button)]);
+	await screen.findByRole('heading', { name: 'Staged' });
+	expect(posts).toHaveLength(1);
+});
+
+it('a lost answer leaves no key secret in storage or on the page', async () => {
+	const SECRET = 'ZXhhbXBsZS1vbmx5';
+	clear();
+	queue({ method: 'POST', path: '/v1/keys', body: { id: 'k1', name: 'k', secret: SECRET } });
+	const posts = scripted(lose);
+	render(Page);
+	expect((await press(posts)).body.operations[0].body.secret).toBe(SECRET);
+	await screen.findByText(LOST_STAGE);
+	const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join('\n');
+	expect(stored).not.toContain(SECRET);
+	expect(document.body.innerHTML).not.toContain(SECRET);
+});
+
+it('with localStorage throwing, a retry in this tab has the same key', async () => {
+	const blocked = () => {
+		throw new Error('blocked');
+	};
+	vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+	const posts = scripted(lose, repeated, () => ok());
+	render(Page);
+	const first = await press(posts);
+	expect(first.key).toBeTruthy();
+	expect((await press(posts)).key).toBe(first.key);
+	expect(await screen.findByText(AGAIN)).toBeInTheDocument();
+	await waitFor(() => expect(get(batch)).toEqual([]));
+	for (const o of ops) queue({ ...o });
+	expect((await press(posts)).key).not.toBe(first.key);
+});
+
+it('a repeated answer for a draft that has moved on keeps the steps and ends the attempt', async () => {
+	const posts = scripted(lose, () => ok({ repeated: true, etag: '"d0"' }), lose);
+	draft.set({ changes: 0, warnings: 0 });
+	render(Page);
+	const first = await press(posts);
+	const queued = get(batch);
+	draft.set({ changes: 0, warnings: 0 });
+	await press(posts);
+	expect(await screen.findByText(MOVED)).toBeInTheDocument();
+	expect(get(batch)).toEqual(queued);
+	expect(screen.queryByRole('heading', { name: 'Staged' })).toBeNull();
+	expect(screen.queryByText(AGAIN)).toBeNull();
+	expect(screen.queryByText('host b added')).toBeNull();
+	expect(localStorage.getItem(ITEM)).toBeNull();
+	await waitFor(() => expect(get(draft).changes).toBe(2));
+	const third = await press(posts);
+	expect(third.key).toBeTruthy();
+	expect(third.key).not.toBe(first.key);
 });

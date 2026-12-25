@@ -3,6 +3,8 @@ package api
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"uuid"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
@@ -29,7 +33,12 @@ const (
 	codeBatchRefused  = "refused"
 	codeBatchNotFound = "not_found"
 	codeBatchConflict = "conflict"
+	codeKeyReused     = "idempotency_key_reused"
 )
+
+// idempotencyWindow is how long an accepted batch's Idempotency-Key is
+// answered with that batch's answer.
+const idempotencyWindow = 24 * time.Hour
 
 // maxBatchOps is the most operations a batch takes.
 const maxBatchOps = 1000
@@ -103,6 +112,26 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	var key, bodyHash string
+	if !dry {
+		if key, err = idempotencyKey(r); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if key != "" {
+		unlock, err := s.keys.lock(r.Context(), key)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer unlock()
+		sum := sha256.Sum256(b)
+		bodyHash = hex.EncodeToString(sum[:])
+		if s.answerRepeated(w, r, key, bodyHash) {
+			return
+		}
+	}
 	// A body that does not decode is refused below, through the pipeline.
 	ops, perr := decodeBatch(b)
 	var plan []plannedOp
@@ -145,21 +174,92 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.dryRunBatch(w, r, tag, headID, ops, desc, edit, results, func() *model.Model { return before }, steps, warn)
 		return
 	}
+	var answer struct {
+		body          map[string]any
+		pre, warnings []model.SemanticFinding
+	}
+	// The answer is built before anything is stored, and stored with the
+	// change. The pipeline's lock is held.
+	desc.Save = func(ctx context.Context, wr draft.Write) (store.Draft, error) {
+		res := wr.Result
+		res.Warnings = slices.Clone(res.Warnings)
+		s.attributeFindings(ctx, wr.Before, wr.BeforeFindings, ops, res.Warnings)
+		if warn != nil {
+			res.Warnings = append(res.Warnings, *warn)
+		}
+		after := wr.After
+		if wr.Change == nil {
+			after = before // the head stays, with its ids
+		}
+		body, err := answerBody(res, after, func(after *model.Model) (map[string]any, error) {
+			nameSummaries(results, before, after)
+			return map[string]any{"results": results, "entities": batchEntities(steps, before, after)}, nil
+		})
+		if err != nil {
+			return store.Draft{}, err
+		}
+		result, err := json.Marshal(body)
+		if err != nil {
+			return store.Draft{}, err
+		}
+		answer.body, answer.pre, answer.warnings = body, res.PreExisting, res.Warnings
+		now := time.Now()
+		op := store.Operation{ID: uuid.NewV7().String(), Kind: store.OperationBatch, Status: store.OperationDone,
+			Key: key, BodySHA256: bodyHash, ETag: res.ETag, Result: result, CreatedAt: now}
+		var ops OperationStore = s.store
+		if s.opStore != nil {
+			ops = s.opStore
+		}
+		return ops.CommitOperation(ctx, now.Add(-idempotencyWindow), wr.ExpectHead, wr.Revision, wr.Change, op)
+	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
 		err = s.attributeRefusal(r.Context(), err, headID, ops)
 		s.failStore(w, r, err)
 		return
 	}
-	res.Warnings = slices.Clone(res.Warnings)
-	s.attributeFindings(r.Context(), headID, ops, res.Warnings)
-	if warn != nil {
-		res.Warnings = append(res.Warnings, *warn)
+	s.logFindings(answer.pre, answer.warnings)
+	w.Header().Set("ETag", res.ETag)
+	writeJSON(w, http.StatusOK, answer.body)
+}
+
+// idempotencyKey is the request's Idempotency-Key, "" without one.
+func idempotencyKey(r *http.Request) (string, error) {
+	v := r.Header.Values("Idempotency-Key")
+	if len(v) == 0 {
+		return "", nil
 	}
-	s.writeResult(w, r, res, func(after *model.Model) (map[string]any, error) {
-		nameSummaries(results, before, after)
-		return map[string]any{"results": results, "entities": batchEntities(steps, before, after)}, nil
-	}, http.StatusOK, "")
+	if len(v) == 1 && len(v[0]) >= 1 && len(v[0]) <= 128 &&
+		!strings.ContainsFunc(v[0], func(c rune) bool { return c < 0x21 || c > 0x7e }) {
+		return v[0], nil
+	}
+	return "", validate.Errors{{Path: "Idempotency-Key", Code: "invalid_value", Message: "Idempotency-Key is 1 to 128 visible ASCII characters"}}
+}
+
+// answerRepeated answers a batch whose key an accepted one holds: with that
+// one's answer for the same body, else with a refusal. It reports whether it
+// answered; false means the key is free.
+func (s *Server) answerRepeated(w http.ResponseWriter, r *http.Request, key, bodyHash string) bool {
+	op, err := s.store.OperationByKey(r.Context(), key, time.Now().Add(-idempotencyWindow))
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return false
+	case err != nil:
+		s.failStore(w, r, err)
+	case op.BodySHA256 != bodyHash:
+		writeProblem(w, http.StatusUnprocessableEntity, "", validate.Errors{{Code: codeKeyReused,
+			Message: "this Idempotency-Key was used for another batch; send a new key"}}, nil)
+	default:
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(op.Result, &body); err != nil {
+			s.fail(w, r, err)
+			return true
+		}
+		body["repeated"] = json.RawMessage("true")
+		w.Header().Set("ETag", op.ETag)
+		writeJSON(w, http.StatusOK, body)
+	}
+	return true
 }
 
 // nameSummaries replaces the entity ids in the steps' summaries by the
@@ -606,7 +706,7 @@ func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag, headID
 		return
 	}
 	res.Warnings = slices.Clone(res.Warnings)
-	s.attributeFindings(r.Context(), headID, ops, res.Warnings)
+	s.attributeAt(r.Context(), headID, ops, res.Warnings)
 	if warn != nil {
 		res.Warnings = append(res.Warnings, *warn)
 	}

@@ -52,6 +52,8 @@ type Tx struct {
 	MooringSetting *MooringSettingClient
 	// Notification is the client for interacting with the Notification builders.
 	Notification *NotificationClient
+	// Operation is the client for interacting with the Operation builders.
+	Operation *OperationClient
 	// Outage is the client for interacting with the Outage builders.
 	Outage *OutageClient
 	// Preserved is the client for interacting with the Preserved builders.
@@ -215,6 +217,7 @@ func (tx *Tx) init() {
 	tx.LifecycleStaged = NewLifecycleStagedClient(tx.config)
 	tx.MooringSetting = NewMooringSettingClient(tx.config)
 	tx.Notification = NewNotificationClient(tx.config)
+	tx.Operation = NewOperationClient(tx.config)
 	tx.Outage = NewOutageClient(tx.config)
 	tx.Preserved = NewPreservedClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)
