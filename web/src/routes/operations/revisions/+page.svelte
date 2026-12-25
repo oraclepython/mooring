@@ -1,40 +1,26 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import type { components } from '../../../lib/api/schema';
+	import { api, problemOf } from '../../../lib/api/client';
+	import ListPage from '../../../lib/components/ListPage.svelte';
+	import type { ListQuery } from '../../../lib/listquery';
 	import { mooring } from '../../../lib/stores/mooring';
 	import { fmtTime } from '../../../lib/time';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
-	let revisions = $state<components['schemas']['Revision'][]>([]);
-	let problem = $state<Problem | null>(null);
-	onMount(async () => {
-		try {
-			const { data, response, error } = await api.GET('/v1/revisions');
-			if (data) revisions = data.revisions ?? [];
-			else problem = problemOf(response, error);
-		} catch {
-			problem = { status: 0, title: 'No answer from the API' };
-		}
-	});
+	const fields = [{ name: 'q', label: 'Id, cause or summary', kind: 'text' as const }];
+	const columns = [
+		{ key: 'id', label: 'Id', mono: true },
+		{ key: 'cause', label: 'Cause' },
+		{ key: 'summary', label: 'Summary' },
+		{ key: 'created', label: 'Created' }
+	];
+	async function load(q: ListQuery) {
+		const { data, response, error } = await api.GET('/v1/revisions', { params: { query: { ...q.filters, limit: q.limit, offset: q.offset } } });
+		return {
+			problem: problemOf(response, error),
+			total: data?.page?.total ?? 0,
+			rows: (data?.revisions ?? []).map((r) => ({ id: (r.id ?? '').slice(0, 8), cause: r.cause, summary: r.summary, created: r.created_at ?? '' }))
+		};
+	}
+	const format = (k: string, v: unknown) => (k === 'created' && v ? fmtTime(String(v), $mooring) : String(v ?? ''));
 </script>
 
-<h1>Revisions</h1>
-<ProblemList {problem} />
-<table>
-	<thead><tr><th>Id</th><th>Cause</th><th>Summary</th><th>Created</th></tr></thead>
-	<tbody>
-		{#each revisions as r (r.id)}
-			<tr>
-				<td class="mono">{(r.id ?? '').slice(0, 8)}</td>
-				<td>{r.cause}</td>
-				<td>{r.summary}</td>
-				<td>{r.created_at ? fmtTime(r.created_at, $mooring) : ''}</td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
-
-<style>
-	.mono { font-family: ui-monospace, monospace; }
-</style>
+<ListPage title="Revisions" noun="revisions" {fields} {columns} {load} {format} />
