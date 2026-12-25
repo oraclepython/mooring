@@ -524,6 +524,8 @@ func TestDNSOpTwoHosts(t *testing.T) {
 // sqlTransitions saves a transition and its operation without following it.
 type sqlTransitions struct{ st *store.SQLite }
 
+func (s sqlTransitions) Again(string, string, int, durable.Save) error { return nil }
+
 func (s sqlTransitions) Begin(_, _ string, save durable.Save) error {
 	tx, err := s.st.DB().BeginTx(context.Background(), nil)
 	if err != nil {

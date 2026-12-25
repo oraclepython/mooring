@@ -481,7 +481,10 @@ func (s *Server) SetOperations(o OperationStore) { s.opStore = o }
 func (s *Server) SetHub(h *events.Hub) {
 	s.hub = h
 	if s.store != nil {
-		s.store.OnDraftChange(func() { h.Publish(events.Event{Name: "draft", Data: map[string]any{}}) })
+		s.store.OnDraftChange(func() {
+			h.Publish(events.Event{Name: "draft", Data: map[string]any{}})
+			s.draftMoved()
+		})
 	}
 }
 
@@ -496,7 +499,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	}
 	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler(),
 		retentionDue: make(chan struct{}, 1),
-		changes:      changeSets{start: uuid.NewV7().String()}}
+		changes:      changeSets{start: uuid.NewV7().String(), moved: make(chan struct{}, 1)}}
 	if p != nil {
 		p.OnApplied(s.historyHook)
 		p.OnApplied(s.dnsApplied)

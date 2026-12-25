@@ -33,6 +33,9 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.helper = h
 	s.HandleFunc("POST /v1/deployments", s.handleDeploy)
 	s.HandleFunc("POST /v1/change-sets", s.handleChangeSet)
+	s.HandleFunc("GET /v1/operations", s.handleOperations)
+	s.HandleFunc("GET /v1/operations/{id}", s.handleOperation)
+	s.HandleFunc("POST /v1/operations/{id}/resolve", s.handleResolveOperation)
 	s.HandleFunc("GET /v1/deployments/retention", s.handleRetention)
 	s.HandleFunc("POST /v1/deployments/cleanup", s.handleCleanup)
 	s.HandleFunc("GET /v1/deployments", s.handleDeployments)

@@ -38,6 +38,8 @@ listing the collection, e.g. `GET /api/v1/reservations?name=printer`.
 | GET | `/api/v1/deployments`, `/api/v1/deployments/{id}` | Deployment history |
 | GET | `/api/v1/deployments/{id}/file` | The `dhcpd.conf` a deployment installed, secrets masked |
 | GET | `/api/v1/deployments/{id}/diff?against=before\|live` | Line difference to that file, from the one before it or from the live file |
+| GET | `/api/v1/operations?kind=&status=` | Operations: batches, DNS records work, change sets |
+| GET | `/api/v1/operations/{id}` | One operation, with the answers it waits for |
 | GET | `/api/v1/revisions`, `/api/v1/revisions/{id}` | Revision history |
 | GET | `/api/v1/history`, `/api/v1/history/{id}` | Change history |
 | GET | `/api/v1/leases`, `/api/v1/leases/history`, `/api/v1/leases/{id}` | Current and ended leases |
@@ -120,6 +122,7 @@ the operator's go first.
 | POST | `/api/v1/deployments` | Deploy the draft (`If-Match`) |
 | POST | `/api/v1/change-sets` | Stage a batch and deploy it as one operation (`If-Match`; the draft must be empty) |
 | POST | `/api/v1/deployments/{id}/restore` | Restore an earlier deployment's revision |
+| POST | `/api/v1/operations/{id}/resolve` | Answer a change set that needs attention: `deploy`, `discard` (resets the draft) or `acknowledge` |
 | POST | `/api/v1/dhcpd/restart` | Restart dhcpd |
 | POST | `/api/v1/reconcile` | Adopt a drifted live file as the new base |
 | POST | `/api/v1/live/adopt` | Record a supervised install |

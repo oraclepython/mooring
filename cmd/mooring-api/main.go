@@ -606,6 +606,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	bg.run(enqueueSweep)
 	bg.run(func() { pruneLoop(dnsCtx, ops, st, log) })
+	// Ends what the draft has answered for the change sets that need attention.
+	bg.run(func() { handler.RunChangeSets(dnsCtx) })
 	// A change of dns_sweep_hours restarts the timer at once: the hook signals
 	// the loop (never blocking), nothing is polled.
 	sweepChanged := make(chan struct{}, 1)

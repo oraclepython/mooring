@@ -61,6 +61,8 @@ type changeSetState struct {
 	Problem         *opProblem `json:"problem"`  // masked
 	Problems        []string   `json:"problems"` // the deployment's lines, masked
 	Left            []string   `json:"left"`
+	// Attempt numbers the runs of the change set; absent means 1.
+	Attempt int `json:"attempt,omitempty"`
 	// Answer is the batch's masked answer.
 	Answer jsontext.Value `json:"answer"`
 }
@@ -78,6 +80,12 @@ type changeSets struct {
 	// Tests: before BeginDeploy, and in Close.
 	deployHook func(context.Context)
 	closeHook  func(context.Context) error
+
+	// answering is held while a resolve or the settling decides about the
+	// change sets that need attention.
+	answering sync.Mutex
+	// moved, of size 1, signals RunChangeSets that the draft moved.
+	moved chan struct{}
 
 	mu sync.Mutex
 	// runs are the deployments this process started, by operation id.
@@ -99,7 +107,9 @@ type changeSetRun struct {
 // closedChangeSet is what ChangeSetClose left for ChangeSetClosed.
 type closedChangeSet struct {
 	status, stage string
-	n             *store.Notification
+	// recheck: the draft may have moved while the change set was still running.
+	recheck bool
+	n       *store.Notification
 }
 
 // publishOperation tells the GUI stream of a stored change of an operation.
@@ -180,32 +190,46 @@ func (s *Server) handleChangeSet(w http.ResponseWriter, r *http.Request) {
 // saveChangeSet saves the staged revision of wr with the operation op, whose
 // run then begins.
 func (s *Server) saveChangeSet(ctx context.Context, wr draft.Write, op store.Operation) (store.Draft, error) {
+	st := s.dnsOps.store
+	var out store.Draft
+	err := s.startChangeSetRun(op.ID, func() error {
+		err := s.dnsOps.transitions.Begin(durable.KindChangeSet, op.ID, func(ctx context.Context, tx store.SQLTx) (err error) {
+			out, err = st.CommitOperationIn(ctx, tx, op.CreatedAt.Add(-idempotencyWindow), wr.ExpectHead, wr.Revision, wr.Change, op)
+			return err
+		})
+		if err == nil {
+			st.AnnounceDraft()
+		}
+		return err
+	})
+	if err != nil {
+		return store.Draft{}, err
+	}
+	return out, nil
+}
+
+// startChangeSetRun saves a run of the change set id through submit. The run
+// waits until the event of the staged change set is out.
+func (s *Server) startChangeSetRun(id string, submit func() error) error {
 	c := &s.changes
 	saved := make(chan struct{})
 	c.mu.Lock()
 	if c.saving == nil {
 		c.saving = map[string]chan struct{}{}
 	}
-	c.saving[op.ID] = saved
+	c.saving[id] = saved
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		delete(c.saving, op.ID)
+		delete(c.saving, id)
 		close(saved)
 	}()
-	st := s.dnsOps.store
-	var out store.Draft
-	err := s.dnsOps.transitions.Begin(durable.KindChangeSet, op.ID, func(ctx context.Context, tx store.SQLTx) (err error) {
-		out, err = st.CommitOperationIn(ctx, tx, op.CreatedAt.Add(-idempotencyWindow), wr.ExpectHead, wr.Revision, wr.Change, op)
+	if err := submit(); err != nil {
 		return err
-	})
-	if err != nil {
-		return store.Draft{}, err
 	}
-	st.AnnounceDraft()
-	s.publishOperation(op.ID, op.Kind, op.Status, stageStaged)
-	return out, nil
+	s.publishOperation(id, store.OperationChangeSet, store.OperationRunning, stageStaged)
+	return nil
 }
 
 // changeSetView is a change set as shown.
@@ -402,6 +426,10 @@ func (s *Server) deployChangeSet(ctx context.Context, id string, st changeSetSta
 	if err != nil {
 		s.failDeploy(refused, rr, store.Deployment{}, err)
 		st.Problem = problemOfAnswer(refused)
+		if errors.Is(err, draft.ErrPrecondition) {
+			st.Problem = &opProblem{Code: "draft_changed",
+				Message: "the draft was changed after the change set was staged; nothing was deployed"}
+		}
 		return s.decide(ctx, id, st, store.OperationFailed, "")
 	}
 	run := &changeSetRun{done: make(chan struct{})}
@@ -429,7 +457,7 @@ func (s *Server) deployChangeSet(ctx context.Context, id string, st changeSetSta
 }
 
 // problemOfAnswer is the masked code and message of the problem in cw. A
-// problem without a code (412, 500) is named by its status.
+// problem without a code (500) is named by its status.
 func problemOfAnswer(cw *captureWriter) *opProblem {
 	var p struct {
 		Title  string `json:"title"`
@@ -652,7 +680,7 @@ func (s *Server) ChangeSetClose(ctx context.Context, tx store.SQLTx, id string) 
 	if ok, err := s.dnsOps.store.OperationUpdateIn(ctx, tx, u); err != nil || !ok {
 		return err
 	}
-	closed := closedChangeSet{status: st.Outcome, stage: st.Stage}
+	closed := closedChangeSet{status: st.Outcome, stage: st.Stage, recheck: st.Reason == reasonNotDeployed}
 	if typ, severity, title := changeSetNote(st); typ != "" {
 		n, err := s.dnsOps.store.NotificationAddIn(ctx, tx, s.newNotification(typ, severity, title, id,
 			map[string]any{"operation": id, "deployment": st.Deployment, "revision": st.Revision,
@@ -689,4 +717,7 @@ func (s *Server) ChangeSetClosed(id string) {
 		s.publishNotification(*c.n)
 	}
 	s.publishOperation(id, store.OperationChangeSet, c.status, c.stage)
+	if c.recheck {
+		s.draftMoved()
+	}
 }

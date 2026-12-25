@@ -18816,6 +18816,280 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List operations (batches, DNS records work, change sets), newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only this kind */
+                    kind?: "batch" | "dns-records" | "change-set";
+                    /** @description Only this status */
+                    status?: "running" | "done" | "failed" | "needs_attention" | "cancelled";
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationList"];
+                    };
+                };
+                /** @description invalid_range at limit or offset */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description invalid_value at kind or status */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/operations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One operation */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationDetail"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/operations/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a change set that needs attention. deploy and discard fit one that was staged and not deployed, acknowledge one whose deployment was interrupted. No If-Match: the operation names its revision. A change set whose revision is deployed or discarded by the ordinary means is closed without an answer */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResolveRequest"];
+                };
+            };
+            responses: {
+                /** @description discard or acknowledge: the operation is closed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationDetail"];
+                    };
+                };
+                /** @description deploy: the deployment follows, as for a new change set */
+                202: {
+                    headers: {
+                        /** @description /v1/operations/{id} */
+                        Location?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationDetail"];
+                    };
+                };
+                /** @description invalid_body: the body is not JSON */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description operation_not_open: the operation is not waiting for an answer; action_not_possible; draft_changed: the draft was changed since; deployment_running. Nothing was changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description discard: the draft moved while it was reset */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Body over the limit */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description invalid_value at action; invalid_body: an unknown field */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description deploy: operations_unavailable or helper_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19432,7 +19706,7 @@ export interface components {
                 [key: string]: string;
             }[];
         };
-        /** @description An operation; today a change set */
+        /** @description A change set */
         OperationView: {
             id: string;
             /** @enum {string} */
@@ -19450,10 +19724,10 @@ export interface components {
             revision: string;
             deployment?: string;
             /**
-             * @description why it needs attention
+             * @description why it needs attention, or how that question was closed
              * @enum {string}
              */
-            reason?: "not_deployed" | "interrupted";
+            reason?: "not_deployed" | "interrupted" | "discarded" | "acknowledged" | "deployed_otherwise" | "discarded_otherwise";
             problem?: {
                 code: string;
                 message: string;
@@ -19470,6 +19744,10 @@ export interface components {
             /** @description the staged batch's answer, secrets masked */
             answer: components["schemas"]["Batch"] & components["schemas"]["WriteResult"];
             repeated?: boolean;
+            /** @description one line; GET and resolve only */
+            title?: string;
+            /** @description what resolve takes now; empty when none. GET and resolve only */
+            actions?: ("deploy" | "discard" | "acknowledge")[];
         };
         Deployment: {
             id: string;
@@ -20605,6 +20883,92 @@ export interface components {
         PreservedCreate: {
             /** @description Trimmed; no control characters */
             note: string;
+        };
+        OperationItem: {
+            id: string;
+            /** @enum {string} */
+            kind: "batch" | "dns-records" | "change-set";
+            /** @enum {string} */
+            status: "running" | "done" | "failed" | "needs_attention" | "cancelled";
+            /**
+             * @description of a change set; empty for the other kinds
+             * @enum {string}
+             */
+            stage: "" | "staged" | "deploying" | "dns";
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            finished?: string;
+            /** @description one line about it */
+            title: string;
+            /** @enum {string} */
+            reason?: "not_deployed" | "interrupted" | "discarded" | "acknowledged" | "deployed_otherwise" | "discarded_otherwise";
+        };
+        OperationList: {
+            operations: components["schemas"]["OperationItem"][];
+            page: components["schemas"]["Page"];
+        };
+        BatchOperationDetail: {
+            id: string;
+            /** @enum {string} */
+            kind: "batch";
+            /** @enum {string} */
+            status: "running" | "done" | "failed" | "needs_attention" | "cancelled";
+            /**
+             * @description of a change set; empty for the other kinds
+             * @enum {string}
+             */
+            stage: "";
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            finished?: string;
+            /** @description one line about it */
+            title: string;
+            /** @enum {string} */
+            reason?: "not_deployed" | "interrupted" | "discarded" | "acknowledged" | "deployed_otherwise" | "discarded_otherwise";
+            /** @description the batch's answer, secrets masked; absent when none was stored */
+            answer?: components["schemas"]["Batch"] & components["schemas"]["WriteResult"];
+        };
+        DNSRecordsOperationDetail: {
+            id: string;
+            /** @enum {string} */
+            kind: "dns-records";
+            /** @enum {string} */
+            status: "running" | "done" | "failed" | "needs_attention" | "cancelled";
+            /**
+             * @description of a change set; empty for the other kinds
+             * @enum {string}
+             */
+            stage: "";
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            finished?: string;
+            /** @description one line about it */
+            title: string;
+            /** @enum {string} */
+            reason?: "not_deployed" | "interrupted" | "discarded" | "acknowledged" | "deployed_otherwise" | "discarded_otherwise";
+            host: {
+                id: string;
+                name: string;
+            };
+            /** @enum {string} */
+            action: "remove" | "restore" | "";
+            dns: {
+                /** @description of the jobs still queued */
+                zones: string[];
+                /** @description jobs still queued */
+                waiting: number;
+                /** @description records that are not done */
+                left: string[];
+            };
+        };
+        ChangeSetOperationDetail: components["schemas"]["OperationView"] & Record<string, never>;
+        OperationDetail: components["schemas"]["ChangeSetOperationDetail"] | components["schemas"]["BatchOperationDetail"] | components["schemas"]["DNSRecordsOperationDetail"];
+        ResolveRequest: {
+            /** @enum {string} */
+            action: "deploy" | "discard" | "acknowledge";
         };
     };
     responses: never;

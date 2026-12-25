@@ -35,6 +35,7 @@ const namedLeft = 3
 // Transitions saves a host transition and follows its DNS jobs to their end.
 type Transitions interface {
 	Begin(kind, id string, save durable.Save) error
+	Again(kind, id string, n int, save durable.Save) error
 }
 
 // dnsOperations is the Server's part in the dns-records operations.

@@ -423,10 +423,11 @@ func TestChangeSetDraftChangedMeanwhile(t *testing.T) {
 	patchDomain(t, f.fixture, w.Header().Get("ETag"))
 	f.open()
 	op, st := f.ended(t, id)
-	if op.Status != store.OperationFailed || st.Problem == nil || st.Problem.Code != "precondition_failed" {
+	if op.Status != store.OperationFailed || st.Problem == nil || st.Problem.Code != "draft_changed" ||
+		st.Problem.Message != "the draft was changed after the change set was staged; nothing was deployed" {
 		t.Fatalf("operation %+v problem %+v", op, st.Problem)
 	}
-	f.wantNote(t, id, "change-set-failed", "error", "Change set not deployed: Precondition Failed")
+	f.wantNote(t, id, "change-set-failed", "error", "Change set not deployed: the draft was changed after the change set was staged; nothing was deployed")
 	if len(f.h.CallList()) != 0 {
 		t.Errorf("helper %v", f.h.CallList())
 	}

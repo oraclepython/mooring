@@ -23121,6 +23121,306 @@
      }
     ]
    }
+  },
+  "/v1/operations": {
+   "get": {
+    "summary": "List operations (batches, DNS records work, change sets), newest first",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "batch",
+        "dns-records",
+        "change-set"
+       ]
+      },
+      "description": "Only this kind"
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "running",
+        "done",
+        "failed",
+        "needs_attention",
+        "cancelled"
+       ]
+      },
+      "description": "Only this status"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationList"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_range at limit or offset",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "422": {
+      "description": "invalid_value at kind or status",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/operations/{id}": {
+   "get": {
+    "summary": "One operation",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationDetail"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/operations/{id}/resolve": {
+   "post": {
+    "summary": "Answer a change set that needs attention. deploy and discard fit one that was staged and not deployed, acknowledge one whose deployment was interrupted. No If-Match: the operation names its revision. A change set whose revision is deployed or discarded by the ordinary means is closed without an answer",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResolveRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "discard or acknowledge: the operation is closed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationDetail"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "deploy: the deployment follows, as for a new change set",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationDetail"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        },
+        "description": "/v1/operations/{id}"
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_body: the body is not JSON",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "operation_not_open: the operation is not waiting for an answer; action_not_possible; draft_changed: the draft was changed since; deployment_running. Nothing was changed",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "discard: the draft moved while it was reset",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_value at action; invalid_body: an unknown field",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "deploy: operations_unavailable or helper_unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -25269,7 +25569,7 @@
    },
    "OperationView": {
     "type": "object",
-    "description": "An operation; today a change set",
+    "description": "A change set",
     "required": [
      "id",
      "kind",
@@ -25333,9 +25633,13 @@
       "type": "string",
       "enum": [
        "not_deployed",
-       "interrupted"
+       "interrupted",
+       "discarded",
+       "acknowledged",
+       "deployed_otherwise",
+       "discarded_otherwise"
       ],
-      "description": "why it needs attention"
+      "description": "why it needs attention, or how that question was closed"
      },
      "problem": {
       "type": "object",
@@ -25399,6 +25703,22 @@
      },
      "repeated": {
       "type": "boolean"
+     },
+     "title": {
+      "type": "string",
+      "description": "one line; GET and resolve only"
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "deploy",
+        "discard",
+        "acknowledge"
+       ]
+      },
+      "description": "what resolve takes now; empty when none. GET and resolve only"
      }
     }
    },
@@ -29248,6 +29568,324 @@
       "minLength": 1,
       "maxLength": 200,
       "description": "Trimmed; no control characters"
+     }
+    }
+   },
+   "OperationItem": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "status",
+     "stage",
+     "created",
+     "title"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "batch",
+       "dns-records",
+       "change-set"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "needs_attention",
+       "cancelled"
+      ]
+     },
+     "stage": {
+      "type": "string",
+      "enum": [
+       "",
+       "staged",
+       "deploying",
+       "dns"
+      ],
+      "description": "of a change set; empty for the other kinds"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "finished": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "title": {
+      "type": "string",
+      "description": "one line about it"
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "not_deployed",
+       "interrupted",
+       "discarded",
+       "acknowledged",
+       "deployed_otherwise",
+       "discarded_otherwise"
+      ]
+     }
+    }
+   },
+   "OperationList": {
+    "type": "object",
+    "required": [
+     "operations",
+     "page"
+    ],
+    "properties": {
+     "operations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OperationItem"
+      }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
+     }
+    }
+   },
+   "BatchOperationDetail": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "status",
+     "stage",
+     "created",
+     "title"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "batch"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "needs_attention",
+       "cancelled"
+      ]
+     },
+     "stage": {
+      "type": "string",
+      "enum": [
+       ""
+      ],
+      "description": "of a change set; empty for the other kinds"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "finished": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "title": {
+      "type": "string",
+      "description": "one line about it"
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "not_deployed",
+       "interrupted",
+       "discarded",
+       "acknowledged",
+       "deployed_otherwise",
+       "discarded_otherwise"
+      ]
+     },
+     "answer": {
+      "description": "the batch's answer, secrets masked; absent when none was stored",
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Batch"
+       },
+       {
+        "$ref": "#/components/schemas/WriteResult"
+       }
+      ]
+     }
+    }
+   },
+   "DNSRecordsOperationDetail": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "status",
+     "stage",
+     "created",
+     "title",
+     "host",
+     "action",
+     "dns"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "dns-records"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "needs_attention",
+       "cancelled"
+      ]
+     },
+     "stage": {
+      "type": "string",
+      "enum": [
+       ""
+      ],
+      "description": "of a change set; empty for the other kinds"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "finished": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "title": {
+      "type": "string",
+      "description": "one line about it"
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "not_deployed",
+       "interrupted",
+       "discarded",
+       "acknowledged",
+       "deployed_otherwise",
+       "discarded_otherwise"
+      ]
+     },
+     "host": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      }
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "remove",
+       "restore",
+       ""
+      ]
+     },
+     "dns": {
+      "type": "object",
+      "required": [
+       "zones",
+       "waiting",
+       "left"
+      ],
+      "properties": {
+       "zones": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "of the jobs still queued"
+       },
+       "waiting": {
+        "type": "integer",
+        "description": "jobs still queued"
+       },
+       "left": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "records that are not done"
+       }
+      }
+     }
+    }
+   },
+   "ChangeSetOperationDetail": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/OperationView"
+     },
+     {
+      "type": "object",
+      "required": [
+       "title",
+       "actions"
+      ]
+     }
+    ]
+   },
+   "OperationDetail": {
+    "oneOf": [
+     {
+      "$ref": "#/components/schemas/ChangeSetOperationDetail"
+     },
+     {
+      "$ref": "#/components/schemas/BatchOperationDetail"
+     },
+     {
+      "$ref": "#/components/schemas/DNSRecordsOperationDetail"
+     }
+    ]
+   },
+   "ResolveRequest": {
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "deploy",
+       "discard",
+       "acknowledge"
+      ]
      }
     }
    }

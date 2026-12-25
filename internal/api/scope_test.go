@@ -35,7 +35,8 @@ func TestScopedTokenDenied(t *testing.T) {
 	f, _ := globalFixture(t)
 	f.srv.HandleFunc("PUT /v1/leases", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	tok := scopedToken(t, f, "leases")
-	for _, c := range [][2]string{{"GET", "/v1/draft"}, {"POST", "/v1/leases"}, {"PUT", "/v1/leases/x"}, {"GET", "/v1/leases"}, {"DELETE", "/v1/session"}} {
+	for _, c := range [][2]string{{"GET", "/v1/draft"}, {"POST", "/v1/leases"}, {"PUT", "/v1/leases/x"}, {"GET", "/v1/leases"}, {"DELETE", "/v1/session"},
+		{"GET", "/v1/operations"}, {"GET", "/v1/operations/x"}, {"POST", "/v1/operations/x/resolve"}} {
 		w := f.do(c[0], c[1], "Bearer "+tok, "")
 		assertScopeDenied(t, w.Code, w.Body.String())
 	}
