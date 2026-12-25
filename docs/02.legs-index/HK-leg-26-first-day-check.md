@@ -1,6 +1,6 @@
 # HK leg 26: check the first day on ns10
 
-- **State:** open; due from 2026-12-25
+- **State:** ✅ done 2026-12-25: no `stream-hung` event, helper healthy, subscriber connected since the last upgrade, reopenings only with the cause "log stream quiet"
 - **Notes:** [leg 26](../design/leg-26-helper-progress-signal.md)
 
 Read-only: no `stream-hung` event without a cause (`GET /v1/dhcp-events?type=stream-hung`), the helper healthy, the event subscriber connected

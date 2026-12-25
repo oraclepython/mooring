@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-24: ns10 2100ade = main (documents only since).
+Last swept 2026-12-25: ns10 ef1954e = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -64,7 +64,7 @@ What else is left in the [backlog timeline](backlog.md#timeline) is distant or p
 
 | # | Item |
 | --- | --- |
-| [HK leg 26](02.legs-index/HK-leg-26-first-day-check.md) | check the first day on ns10 |
+| [HK leg 26](02.legs-index/HK-leg-26-first-day-check.md) | check the first day on ns10: ✅ done 2026-12-25 |
 | [HK leg 27](02.legs-index/HK-leg-27-first-removals.md) | check the first removals on ns10 |
 | [HK B-053](02.legs-index/HK-B-053-remove-test-host.md) | remove the test host `mooring-test-imaginary` from ns10 |
 

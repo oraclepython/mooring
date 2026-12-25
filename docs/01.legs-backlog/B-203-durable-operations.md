@@ -7,4 +7,4 @@
 
 Work with several steps should survive a crash: finish, stop safely or ask Dan, and never leave a gap in silence. Design: [`2026-12-24-durable-operations-design.md`](../design/2026-12-24-durable-operations-design.md).
 
-Dan, 2026-12-24: implement it with DBOS, its tables in `mooring.db`, for batches, DNS and the rest of the proposals. The planned DHCP server in Go is a larger, later plan and not part of this. Five slices (§10 of the design); each still needs a plan that Dan approves. The nine gaps come from reading the code; none is reproduced yet.
+Dan, 2026-12-24: implement it with DBOS, its tables in `mooring.db`, for batches, DNS and the rest of the proposals. The planned DHCP server in Go is a larger, later plan and not part of this. Five slices (§10 of the design); each still needs a plan that Dan approves. Of the nine gaps, G1, G2, G3 and G6 were reproduced and closed in leg 29a (2026-12-25); the others come from reading the code.
