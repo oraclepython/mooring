@@ -1,4 +1,4 @@
-# HK leg 26: check the first day on ns10
+# Leg 26: first day on ns10 checked
 
 - **State:** ✅ done 2026-12-25: no `stream-hung` event, helper healthy, subscriber connected since the last upgrade, reopenings only with the cause "log stream quiet"
 - **Notes:** [leg 26](../design/leg-26-helper-progress-signal.md)

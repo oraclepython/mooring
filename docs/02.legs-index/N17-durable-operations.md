@@ -1,7 +1,7 @@
-# N17: Durable operations: atomic records, and batches on DBOS (leg 29)
+# N17: Durable operations: DNS records, deployments and change sets on DBOS
 
-- **State:** in progress: 29a finished 2026-12-25 (PR #256, ns10 ef1954e); 29b being built
+- **State:** not approved; slices A and B are done ([leg 29](../03.legs-done/leg-29-durable-batches.md))
 - **Backlog:** B-203
-- **Notes:** [leg 29](../design/leg-29-durable-batches.md), [plan](../plans/leg-29-durable-batches.md)
+- **Notes:** [design](../design/2026-12-24-durable-operations-design.md), §10
 
-29a: records that belong together are saved together. 29b: DBOS in Mooring, batches first. DNS removals, deployments and change sets on DBOS are later slices of the design.
+Slice C: going stale and active again, with the DNS records. Slice D: deployments and restores. Slice E: change sets. In that order; each needs leg notes, a plan and Dan's approval.
