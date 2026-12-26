@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-25: ns10 b9cad95 = main (documents only since).
+Last swept 2026-12-25: ns10 5641437 = main (documents only since).
 
 ## Legs
 
@@ -75,6 +75,7 @@ Every row is merged into main and deployed on ns10.
 | [31](03.legs-done/leg-31-change-sets.md) | Change sets on DBOS (N17, slice E): stage and deploy as one operation that survives a stop, Operations > Activity; with the fix of issue #266; PRs #267, #268, on ns10 b4afd30 |
 | [32](03.legs-done/leg-32-deployments.md) | Deployments and restores on DBOS (N17, slice D): an interrupted one is brought to a true end or asks; PR #271, on ns10 d742006 |
 | [33](03.legs-done/leg-33-dbos-status.md) | DBOS status view (N18): what DBOS has open or left over, on Operations > Activity; PR #275, on ns10 b9cad95 |
+| [34](03.legs-done/leg-34-pagination.md) | Pages on every long list (N19): all lists page like Deployments, live lists count new rows; PR #281, on ns10 5641437 |
 
 ## Other finished items
 

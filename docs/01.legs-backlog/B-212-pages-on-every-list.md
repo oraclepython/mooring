@@ -1,6 +1,6 @@
 # B-212: Pages on every long list
 
-- **Status:** open
+- **Status:** done in leg-34
 - **Area:** Client and UI
 - **Timeline group:** N19
 - **Source:** Dan, 2026-12-25
