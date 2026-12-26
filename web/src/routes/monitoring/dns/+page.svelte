@@ -3,20 +3,33 @@
 	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
+	import Pager from '../../../lib/components/Pager.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { followed } from '../../../lib/follow.svelte';
+	import { pagedList } from '../../../lib/paged.svelte';
 	import { onDns } from '../../../lib/stores/drift';
-	import { checkNow, actionError, currentFilter, dnsKinds, dnsNotice, dnsStatus, findings, findingsError, loadFindings, loadMore, nextCursor, refreshDns, removeFinding, statusError, type DnsFinding, type DnsKind } from '../../../lib/stores/dns';
+	import { checkNow, actionError, dnsKinds, dnsNotice, dnsStatus, loadStatus, readFindings, removeFinding, statusError, type DnsFinding } from '../../../lib/stores/dns';
 
-	const start = currentFilter();
-	let kind = $state<DnsKind | ''>(start.kind);
-	let zone = $state(start.zone);
-	let open = $state(start.open);
 	let target = $state<DnsFinding | null>(null);
 
-	const apply = () => void loadFindings({ kind, zone: zone.trim(), open });
+	const list = pagedList<DnsFinding>({ names: () => ['kind', 'zone', 'open'], load: readFindings });
+	const form = followed(() => {
+		const f = list.query.filters;
+		return { kind: f.kind ?? '', zone: f.zone ?? '', open: f.open !== 'false' };
+	});
+	function apply() {
+		const { kind, open } = form.inputs;
+		const zone = form.inputs.zone.trim();
+		form.apply({ kind, zone, open });
+		list.go({ kind, zone, open: open ? '' : 'false' }, 0, list.query.limit);
+	}
+	const refresh = () => {
+		void loadStatus();
+		list.reload();
+	};
 	onMount(() => {
-		void refreshDns();
-		return onDns(() => void refreshDns());
+		void loadStatus();
+		return onDns(refresh);
 	});
 
 	const local = (t: string | null | undefined) => (t ? fmtTime(t, $mooring) : '');
@@ -24,7 +37,7 @@
 	const confirmRemove = () => {
 		const f = target;
 		target = null;
-		if (f) void removeFinding(f.id);
+		if (f) void removeFinding(f.id).then((queued) => queued && refresh());
 	};
 </script>
 
@@ -56,20 +69,20 @@
 <h2>Findings</h2>
 <form class="filters" onsubmit={(e) => { e.preventDefault(); apply(); }}>
 	<label>Kind
-		<select bind:value={kind}>
+		<select bind:value={form.inputs.kind}>
 			<option value="">all</option>
 			{#each dnsKinds as k}<option value={k}>{k}</option>{/each}
 		</select>
 	</label>
-	<label>Zone <input bind:value={zone} /></label>
-	<label><input type="checkbox" bind:checked={open} /> Open only</label>
+	<label>Zone <input bind:value={form.inputs.zone} /></label>
+	<label><input type="checkbox" bind:checked={form.inputs.open} /> Open only</label>
 	<button type="submit">Apply</button>
 </form>
-<ProblemList problem={$findingsError} />
+<ProblemList problem={list.problem} />
 <table>
 	<thead><tr><th>Kind</th><th>Zone</th><th>Name</th><th>Type</th><th>Value</th><th>First seen</th><th>Last seen</th><th>Detail</th><th></th></tr></thead>
 	<tbody>
-		{#each $findings as f (f.id)}
+		{#each list.rows as f (f.id)}
 			<tr>
 				<td>{f.kind}</td><td>{f.zone}</td><td>{f.name}</td><td>{f.type}</td><td>{f.value}</td>
 				<td>{local(f.first_seen)}</td><td>{local(f.last_seen)}</td><td>{f.detail}</td>
@@ -82,7 +95,7 @@
 		{/each}
 	</tbody>
 </table>
-{#if $nextCursor}<button onclick={() => void loadMore()}>Load more</button>{/if}
+<Pager total={list.total} offset={list.query.offset} limit={list.query.limit} onpage={list.page} onsize={list.size} />
 {#if target}
 	<Confirm message={`Remove ${target.type} ${target.name} → ${target.value} from DNS?`} onconfirm={confirmRemove} oncancel={() => (target = null)} />
 {/if}

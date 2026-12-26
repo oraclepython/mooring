@@ -118,6 +118,9 @@
        "type": "string"
       },
       "description": "The next cursor of the previous page (opaque)"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -132,7 +135,7 @@
       }
      },
      "400": {
-      "description": "invalid_kind, invalid_open, invalid_range (limit outside 1..1000) or invalid_cursor",
+      "description": "invalid_kind, invalid_open, invalid_range (limit outside 1..1000), invalid_cursor, invalid_range (offset below 0) or invalid_combination (offset above 0 with before)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -403,6 +406,9 @@
        "type": "string"
       },
       "description": "The next cursor of the previous page (opaque)"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -417,7 +423,7 @@
       }
      },
      "400": {
-      "description": "invalid_type, invalid_since, invalid_until, invalid_range (limit outside 1..1000) or invalid_cursor",
+      "description": "invalid_type, invalid_since, invalid_until, invalid_range (limit outside 1..1000), invalid_cursor, invalid_range (offset below 0) or invalid_combination (offset above 0 with before)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -20115,6 +20121,9 @@
        "type": "string"
       },
       "description": "The next cursor of the previous page (opaque)"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -20129,7 +20138,7 @@
       }
      },
      "400": {
-      "description": "invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500) or invalid_cursor",
+      "description": "invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500), invalid_cursor, invalid_range (offset below 0) or invalid_combination (offset above 0 with before)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -20530,6 +20539,9 @@
        "type": "string"
       },
       "description": "The cursor a previous page answered as next"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -20544,7 +20556,7 @@
       }
      },
      "400": {
-      "description": "invalid_range (limit) or invalid_cursor (next)",
+      "description": "invalid_range (limit, offset), invalid_cursor (next) or invalid_combination (offset above 0 with next)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -21248,6 +21260,9 @@
        "minimum": 0
       },
       "description": "The next value of the previous page: only lines with a smaller seq"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -21262,7 +21277,7 @@
       }
      },
      "400": {
-      "description": "invalid_range (limit outside 1..500) or invalid_value (before is not a number)",
+      "description": "invalid_range (limit outside 1..500), invalid_value (before is not a number), invalid_range (offset below 0) or invalid_combination (offset above 0 with before)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -28752,12 +28767,22 @@
     "type": "object",
     "required": [
      "total",
-     "next"
+     "next",
+     "offset",
+     "limit"
     ],
     "properties": {
      "total": {
       "type": "integer",
       "description": "Rows the filters match, ignoring the cursor and the limit."
+     },
+     "offset": {
+      "type": "integer",
+      "description": "Rows skipped."
+     },
+     "limit": {
+      "type": "integer",
+      "description": "The page size used."
      },
      "next": {
       "type": "string",
@@ -29585,6 +29610,7 @@
       "type": "object",
       "required": [
        "total",
+       "offset",
        "limit"
       ],
       "properties": {
@@ -29592,8 +29618,13 @@
         "type": "integer",
         "description": "Lines kept (at most 1000)"
        },
+       "offset": {
+        "type": "integer",
+        "description": "Rows skipped."
+       },
        "limit": {
-        "type": "integer"
+        "type": "integer",
+        "description": "The page size used."
        },
        "next": {
         "type": "integer",

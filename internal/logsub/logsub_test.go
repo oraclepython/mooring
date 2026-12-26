@@ -24,7 +24,7 @@ func TestRingKeepsLast(t *testing.T) {
 	for i := 1; i <= 5; i++ {
 		s.add(ll(i))
 	}
-	lines, total, next := s.Page(0, 10)
+	lines, total, next := s.Page(0, 0, 10)
 	if total != 3 || next != 0 || len(lines) != 3 {
 		t.Fatalf("total %d next %d lines %v", total, next, lines)
 	}
@@ -41,7 +41,7 @@ func TestDedup(t *testing.T) {
 	for i := 1; i <= 4; i++ { // the helper resends its ring after a reconnect
 		s.add(ll(i))
 	}
-	lines, total, _ := s.Page(0, 10)
+	lines, total, _ := s.Page(0, 0, 10)
 	if total != 4 || lines[0].Line != "line 4" || lines[0].Seq != base(s, 4)+4 {
 		t.Fatalf("total %d lines %v", total, lines)
 	}
@@ -53,10 +53,10 @@ func TestDedupEvicted(t *testing.T) {
 		s.add(ll(i))
 	}
 	s.add(ll(1)) // evicted long ago: kept again
-	if _, total, _ := s.Page(0, 10); total != 2 {
+	if _, total, _ := s.Page(0, 0, 10); total != 2 {
 		t.Fatalf("total %d", total)
 	}
-	lines, _, _ := s.Page(0, 1)
+	lines, _, _ := s.Page(0, 0, 1)
 	if lines[0].Line != "line 1" {
 		t.Errorf("%v", lines)
 	}
@@ -67,17 +67,33 @@ func TestPage(t *testing.T) {
 	for i := 1; i <= 5; i++ {
 		s.add(ll(i))
 	}
-	lines, total, next := s.Page(0, 2)
+	lines, total, next := s.Page(0, 0, 2)
 	if total != 5 || len(lines) != 2 || lines[0].Seq != base(s, 5)+5 || lines[1].Seq != base(s, 5)+4 || next != base(s, 5)+4 {
 		t.Fatalf("%v %d %d", lines, total, next)
 	}
-	lines, _, next = s.Page(next, 2)
+	lines, _, next = s.Page(next, 0, 2)
 	if len(lines) != 2 || lines[0].Seq != base(s, 5)+3 || lines[1].Seq != base(s, 5)+2 || next != base(s, 5)+2 {
 		t.Fatalf("%v %d", lines, next)
 	}
-	lines, _, next = s.Page(next, 2)
+	lines, _, next = s.Page(next, 0, 2)
 	if len(lines) != 1 || lines[0].Seq != base(s, 5)+1 || next != 0 {
 		t.Fatalf("%v %d", lines, next)
+	}
+}
+
+func TestPageOffset(t *testing.T) {
+	s := &Subscriber{Size: 10}
+	for i := 1; i <= 5; i++ {
+		s.add(ll(i))
+	}
+	b := base(s, 5)
+	lines, total, next := s.Page(0, 2, 2)
+	if total != 5 || len(lines) != 2 || lines[0].Seq != b+3 || lines[1].Seq != b+2 || next != b+2 {
+		t.Fatalf("%v %d %d", lines, total, next)
+	}
+	lines, total, next = s.Page(0, 99, 2)
+	if total != 5 || lines == nil || len(lines) != 0 || next != 0 {
+		t.Fatalf("past the end: %v %d %d", lines, total, next)
 	}
 }
 
@@ -87,7 +103,7 @@ func TestMaskAndPublish(t *testing.T) {
 	defer cancel()
 	s := &Subscriber{Hub: hub, Mask: func(l string) string { return strings.ReplaceAll(l, "SECRET", "***") }}
 	s.add(dhcpevent.LogLine{Time: t0, Line: "key SECRET here"})
-	lines, _, _ := s.Page(0, 1)
+	lines, _, _ := s.Page(0, 0, 1)
 	if lines[0].Line != "key *** here" {
 		t.Fatalf("%v", lines)
 	}
@@ -110,8 +126,8 @@ func TestSeqSeededFromClock(t *testing.T) {
 	time.Sleep(2 * time.Millisecond)
 	b := &Subscriber{}
 	b.add(ll(1))
-	la, _, _ := a.Page(0, 1)
-	lb, _, _ := b.Page(0, 1)
+	la, _, _ := a.Page(0, 0, 1)
+	lb, _, _ := b.Page(0, 0, 1)
 	if la[0].Seq < 1e15 || la[0].Seq >= 1<<53 {
 		t.Fatalf("seq %d not clock-seeded and JS-safe", la[0].Seq)
 	}

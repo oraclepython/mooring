@@ -1,10 +1,7 @@
 <script lang="ts">
-	import { mooring } from '../stores/mooring';
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
-	import { noRead, type Problem } from '../api/client';
-	import { exportHref, readQuery, writeQuery } from '../listquery';
+	import { exportHref } from '../listquery';
+	import { pagedList, type PageAnswer } from '../paged.svelte';
 	import DataTable from './DataTable.svelte';
 	import FilterBar from './FilterBar.svelte';
 	import Pager from './Pager.svelte';
@@ -13,13 +10,12 @@
 	type Field = { name: string; label: string; kind: 'text' | 'select'; options?: { value: string; label: string }[]; placeholder?: string };
 	type Col = { key: string; label: string; mono?: boolean; width?: string };
 	type Row = Record<string, unknown>;
-	type Answer = { rows: Row[]; total: number; problem: Problem | null };
 	let { title, noun, fields, columns, load, rowHref, newHref, newLabel, intro, exportPath, exportConf = false, format }: {
 		title: string;
 		noun: string;
 		fields: Field[];
 		columns: Col[];
-		load: (q: { filters: Record<string, string>; offset: number; limit: number }) => Promise<Answer>;
+		load: (q: { filters: Record<string, string>; offset: number; limit: number }) => Promise<PageAnswer<Row>>;
 		rowHref?: (row: Row) => string | null;
 		newHref?: string;
 		newLabel?: string;
@@ -33,43 +29,18 @@
 		format?: (key: string, value: unknown) => string;
 	} = $props();
 
-	let rows = $state<Row[]>([]);
+	const list = pagedList<Row>({ names: () => fields.map((f) => f.name), load: (q) => load(q) });
+	const rows = $derived(list.rows);
 	const shown = $derived(format ? rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, format(k, v)]))) : rows);
-	let total = $state(0);
-	let problem = $state<Problem | null>(null);
-	const pageSize = $derived($mooring?.settings.page_size ?? 25); // a primitive: another setting changing does not reload the list
-	const query = $derived(readQuery(page.url, fields.map((f) => f.name), pageSize));
-	const go = (filters: Record<string, string>, offset: number, limit: number) =>
-		goto(page.url.pathname + writeQuery(filters, offset, limit, pageSize), { reset: false });
-
-	// Only the answer to the latest query is shown: an older, slower answer
-	// arriving after a newer one is dropped.
-	let seq = 0;
-	$effect(() => {
-		const q = query;
-		const mine = ++seq;
-		void (async () => {
-			const a = await load(q).catch((): Answer => ({ rows: [], total: 0, problem: noRead }));
-			if (mine !== seq) return;
-			problem = a.problem;
-			if (!a.problem && a.total > 0 && q.offset >= a.total) {
-				void go(q.filters, Math.floor((a.total - 1) / q.limit) * q.limit, q.limit);
-				return;
-			}
-			if (!a.problem) {
-				rows = a.rows;
-				total = a.total;
-			}
-		})();
-	});
+	const query = $derived(list.query);
 </script>
 
 <nav class="crumb"><span>{title}</span></nav>
 <h1>{title}</h1>
 {@render intro?.()}
-<ProblemList {problem} />
+<ProblemList problem={list.problem} />
 <div class="bar">
-	<div class="grow"><FilterBar {fields} applied={query.filters} onapply={(v) => go(v, 0, query.limit)} /></div>
+	<div class="grow"><FilterBar {fields} applied={query.filters} onapply={(v) => list.go(v, 0, query.limit)} /></div>
 	{#if exportPath}
 		<a class="button" href={exportHref(exportPath, 'csv', query.filters)} download>Export CSV</a>
 		{#if exportConf}<a class="button" href={exportHref(exportPath, 'conf', query.filters)} download>Export dhcpd.conf</a>{/if}
@@ -77,7 +48,7 @@
 	{#if newHref}<a class="button" href={newHref}>{newLabel}</a>{/if}
 </div>
 <DataTable {columns} rows={shown} rowHref={rowHref && ((r) => rowHref(rows[shown.indexOf(r)]))} empty={Object.keys(query.filters).length ? `No ${noun} match.` : `No ${noun}.`} />
-<Pager {total} offset={query.offset} limit={query.limit} onpage={(o) => go(query.filters, o, query.limit)} onsize={(l) => go(query.filters, 0, l)} />
+<Pager total={list.total} offset={query.offset} limit={query.limit} onpage={list.page} onsize={list.size} />
 
 <style>
 	.crumb { color: var(--muted); }

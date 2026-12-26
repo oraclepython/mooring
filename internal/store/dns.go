@@ -220,7 +220,7 @@ func (s *SQLite) DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFindi
 		ps = append(ps, dnsfinding.Or(dnsfinding.LastSeenLT(bt), dnsfinding.And(dnsfinding.LastSeenEQ(bt), dnsfinding.IDLT(q.BeforeID))))
 	}
 	rows, err := s.client.DNSFinding.Query().Where(ps...).
-		Order(ent.Desc(dnsfinding.FieldLastSeen), ent.Desc(dnsfinding.FieldID)).Limit(q.Limit).All(ctx)
+		Order(ent.Desc(dnsfinding.FieldLastSeen), ent.Desc(dnsfinding.FieldID)).Offset(q.Offset).Limit(q.Limit).All(ctx)
 	if err != nil {
 		return nil, err
 	}

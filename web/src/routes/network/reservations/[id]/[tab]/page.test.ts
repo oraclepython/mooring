@@ -62,7 +62,7 @@ it('tab=dns requests the findings of the host and shows the count', async () => 
 	at('dns');
 	render(Page);
 	expect(await screen.findByText('nas-01.z')).toBeInTheDocument();
-	expect(screen.getByText('1 findings')).toBeInTheDocument();
+	expect(screen.getByText('1–1 of 1')).toBeInTheDocument();
 	const req = urls.find((u) => u.pathname === '/v1/dns/findings')!;
 	expect(req.searchParams.get('host')).toBe(ID);
 	expect(req.searchParams.get('open')).toBe('false');

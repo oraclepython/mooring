@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import LeasesView from './LeasesView.svelte';
 
@@ -157,4 +157,50 @@ it('a failed history read still says No active leases', async () => {
 	});
 	render(LeasesView, { subnetId: SN });
 	expect(await screen.findByText('No active leases')).toBeInTheDocument();
+});
+
+const many = (n: number) => Array.from({ length: n }, (_, i) => lease(i + 1, {}));
+const rowsOf = (c: HTMLElement, table = 0) => c.querySelectorAll('table')[table]?.querySelectorAll('tbody tr').length ?? 0;
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+it('active leases are paged, and a shorter list goes to its last page', async () => {
+	let leases = many(30);
+	vi.stubGlobal('fetch', async (req: Request) => route(leases)(req));
+	const { container, rerender } = render(LeasesView, { subnetId: SN, reloads: 0 });
+	expect(await screen.findByText('1–25 of 30')).toBeInTheDocument();
+	expect(rowsOf(container)).toBe(25);
+	await press('Next');
+	expect(rowsOf(container)).toBe(5);
+	leases = many(10);
+	await rerender({ reloads: 1 });
+	expect(await screen.findByText('1–10 of 10')).toBeInTheDocument();
+	expect(rowsOf(container)).toBe(10);
+});
+
+it('the history is paged inside its details', async () => {
+	vi.stubGlobal('fetch', route([], many(30)));
+	const { container } = render(LeasesView, { subnetId: SN });
+	expect(await screen.findByText('1–25 of 30')).toBeInTheDocument();
+	expect(screen.getByText('History (30)')).toBeInTheDocument();
+	expect(container.querySelector('details .pager')).not.toBeNull();
+	await press('Next');
+	expect(rowsOf(container)).toBe(5);
+});
+
+it('a selected lease on a later page is brought up and scrolled to, once', async () => {
+	const scroll = vi.fn();
+	Element.prototype.scrollIntoView = scroll;
+	let leases = many(30);
+	vi.stubGlobal('fetch', async (req: Request) => route(leases)(req));
+	const { rerender } = render(LeasesView, { subnetId: SN, selected: 'lease=29', reloads: 0 });
+	await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+	expect(scroll.mock.contexts[0]).toHaveAttribute('data-lease', 'lease=29');
+	expect(screen.getByText('26–30 of 30')).toBeInTheDocument();
+	await press('Prev');
+	leases = [lease(31, {}), ...many(30)]; // a new order: the selection moves one row down, still on page 2
+	await rerender({ reloads: 1 });
+	expect(await screen.findByText('1–25 of 31')).toBeInTheDocument();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(screen.getByText('1–25 of 31')).toBeInTheDocument();
+	expect(scroll).toHaveBeenCalledTimes(1);
 });

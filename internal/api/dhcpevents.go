@@ -179,6 +179,12 @@ func (s *Server) handleDhcpEventsList(w http.ResponseWriter, r *http.Request) {
 		}
 		q.BeforeTime, q.BeforeID = t, id
 	}
+	offset, err := parseCursorOffset(r, "before")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q.Offset = offset
 	rows, err := s.store.DhcpEvents(r.Context(), q)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -198,7 +204,7 @@ func (s *Server) handleDhcpEventsList(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next}, "subscriber": s.subscriberView()})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": cursorPage(total, next, q.Offset, q.Limit), "subscriber": s.subscriberView()})
 }
 
 func encodeDhcpCursor(t time.Time, id string) string {

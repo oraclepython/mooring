@@ -63,8 +63,13 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
-	lines, total, next := s.logSrc.Page(before, limit)
-	page := map[string]any{"total": total, "limit": limit}
+	offset, err := parseCursorOffset(r, "before")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	lines, total, next := s.logSrc.Page(before, offset, limit)
+	page := map[string]any{"total": total, "offset": offset, "limit": limit}
 	if next != 0 {
 		page["next"] = next
 	}

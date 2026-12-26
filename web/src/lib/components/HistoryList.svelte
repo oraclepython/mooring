@@ -1,77 +1,70 @@
 <script lang="ts">
 	import { mooring } from '../stores/mooring';
 	import { fmtTime } from '../time';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { api, problemOf, type Problem } from '../api/client';
 	import { draftEtag } from '../api/etag';
+	import { followed } from '../follow.svelte';
+	import type { ListQuery } from '../listquery';
+	import { pagedList, type PageAnswer } from '../paged.svelte';
 	import type { components } from '../api/schema';
 	import { refreshDraft } from '../stores/draft';
 	import Confirm from './Confirm.svelte';
+	import Pager from './Pager.svelte';
 	import ProblemList from './ProblemList.svelte';
 
 	type Entry = components['schemas']['HistoryEntry'];
 	type Gap = components['schemas']['HistoryGap'];
 	let { entity }: { entity?: string } = $props();
 
-	const LIMIT = 100;
-	let q = $state('');
-	let by = $state('');
-	let cause = $state('');
-	let since = $state('');
-	let until = $state('');
-	let items = $state<Entry[]>([]);
-	let next = $state('');
+	// The component is keyed by the entity where it is used, so the names are those of its set up.
+	const names = untrack(() => (entity ? ['by', 'cause', 'since', 'until'] : ['q', 'by', 'cause', 'since', 'until']));
 	let gaps = $state<Gap[]>([]);
 	let backfilling = $state(false);
-	// The query of the last Apply; Load more pages with it, not with edited inputs.
-	let applied: ReturnType<typeof build> = { limit: LIMIT };
-	let problem = $state<Problem | null>(null);
+	// Gaps and backfilling of an older answer are dropped, like its rows.
+	let gen = 0;
+
 	let open = $state<Record<string, boolean>>({});
 	let confirming = $state<Entry | null>(null);
 	let restored = $state<Record<string, { newId: boolean; comments: boolean }>>({});
 	let restoreProblem = $state<Record<string, Problem | null>>({});
-	// Bumped by every load; an answer to an older request is dropped.
-	let gen = 0;
-
-	const day = (s: string, plus: number) => {
+	const day = (s: string | undefined, plus: number) => {
+		if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
 		const [y, m, d] = s.split('-').map(Number);
 		return new Date(y, m - 1, d + plus).toISOString();
 	};
-	function build() {
-		const p: { q?: string; entity?: string; by?: 'manual' | 'automatic'; cause?: 'deploy' | 'restore' | 'reconcile'; since?: string; until?: string; before?: string; limit: number } = { limit: LIMIT };
-		if (entity) p.entity = entity;
-		else if (q.trim()) p.q = q.trim();
-		if (by) p.by = by as 'manual' | 'automatic';
-		if (cause) p.cause = cause as 'deploy' | 'restore' | 'reconcile';
-		if (since) p.since = day(since, 0);
-		if (until) p.until = day(until, 1);
-		return p;
-	}
-	async function load(before?: string) {
+	async function load({ filters: f, offset, limit }: ListQuery): Promise<PageAnswer<Entry>> {
 		const mine = ++gen;
-		if (!before) applied = build();
-		let r;
-		try {
-			r = await api.GET('/v1/history', { params: { query: before ? { ...applied, before } : applied } });
-		} catch {
-			if (mine === gen) {
-				problem = { status: 0, title: 'The history could not be read', detail: 'The request failed; check the connection and reload.' };
-				if (!before) { items = []; next = ''; gaps = []; backfilling = false; }
+		const r = await api.GET('/v1/history', {
+			params: {
+				query: {
+					...(entity ? { entity } : f.q && { q: f.q }),
+					...(f.by && { by: f.by as 'manual' | 'automatic' }),
+					...(f.cause && { cause: f.cause as 'deploy' | 'restore' | 'reconcile' }),
+					since: day(f.since, 0),
+					until: day(f.until, 1),
+					limit,
+					offset
+				}
 			}
-			return;
+		});
+		if (!r.data) return { rows: [], total: 0, problem: problemOf(r.response, r.error) };
+		if (mine === gen) {
+			gaps = r.data.gaps ?? [];
+			backfilling = !!r.data.backfilling;
 		}
-		if (mine !== gen) return;
-		problem = problemOf(r.response, r.error);
-		if (!r.data) {
-			if (!before) { items = []; next = ''; gaps = []; backfilling = false; }
-			return;
-		}
-		items = before ? [...items, ...r.data.items] : r.data.items;
-		next = r.data.next;
-		if (!before) { gaps = r.data.gaps ?? []; backfilling = !!r.data.backfilling; }
+		return { rows: r.data.items, total: r.data.page?.total ?? r.data.items.length, problem: null };
 	}
-	const apply = () => void load();
-	onMount(apply);
+	const list = pagedList<Entry>({ names: () => names, keep: untrack(() => (entity ? ['from'] : [])), load });
+	const form = followed(() => {
+		const f = list.query.filters;
+		return { q: f.q ?? '', by: f.by ?? '', cause: f.cause ?? '', since: f.since ?? '', until: f.until ?? '' };
+	});
+	function apply() {
+		const values = { ...form.inputs, q: form.inputs.q.trim() };
+		form.apply(values);
+		list.go(entity ? { ...values, q: '' } : values, 0, list.query.limit);
+	}
 
 	const local = (t: string) => (t ? fmtTime(t, $mooring) : '');
 	const actorOf = (e: Entry) => (e.reason.startsWith('recorded before the change history existed') ? 'before history' : e.actor);
@@ -108,18 +101,18 @@
 </script>
 
 <form class="filters" onsubmit={(ev) => { ev.preventDefault(); apply(); }}>
-	{#if !entity}<label>Search name, IP or MAC <input bind:value={q} /></label>{/if}
+	{#if !entity}<label>Search name, IP or MAC <input bind:value={form.inputs.q} /></label>{/if}
 	<label>By
-		<select bind:value={by}><option value="">All</option><option value="manual">manual</option><option value="automatic">automatic</option></select>
+		<select bind:value={form.inputs.by}><option value="">All</option><option value="manual">manual</option><option value="automatic">automatic</option></select>
 	</label>
 	<label>Cause
-		<select bind:value={cause}><option value="">All</option><option value="deploy">deploy</option><option value="restore">restore</option><option value="reconcile">reconcile</option></select>
+		<select bind:value={form.inputs.cause}><option value="">All</option><option value="deploy">deploy</option><option value="restore">restore</option><option value="reconcile">reconcile</option></select>
 	</label>
-	<label>Since <input type="date" bind:value={since} /></label>
-	<label>Until <input type="date" bind:value={until} /></label>
+	<label>Since <input type="date" bind:value={form.inputs.since} /></label>
+	<label>Until <input type="date" bind:value={form.inputs.until} /></label>
 	<button type="submit">Apply</button>
 </form>
-<ProblemList {problem} />
+<ProblemList problem={list.problem} />
 {#if backfilling}<p role="status" class="muted">Earlier changes are still being filled in; reload in a minute.</p>{/if}
 {#if gaps.length}
 	<div role="alert" class="gaps">
@@ -134,7 +127,7 @@
 <table>
 	<thead><tr><th></th><th>Time</th><th>Actor</th><th>Cause</th><th>Action</th><th>Kind</th><th>Name</th><th>IPs</th><th>MAC</th><th></th></tr></thead>
 	<tbody>
-		{#each items as e (e.id)}
+		{#each list.rows as e (e.id)}
 			<tr>
 				<td><button type="button" aria-expanded={!!open[e.id]} aria-label={`Show changes for ${e.name}`} onclick={() => (open[e.id] = !open[e.id])}>{open[e.id] ? '▾' : '▸'}</button></td>
 				<td>{local(e.time)}</td>
@@ -169,7 +162,7 @@
 		{/each}
 	</tbody>
 </table>
-{#if next}<button type="button" onclick={() => void load(next)}>Load more</button>{/if}
+<Pager total={list.total} offset={list.query.offset} limit={list.query.limit} onpage={list.page} onsize={list.size} />
 {#if confirming}
 	{@const c = confirming}
 	<Confirm message={`Restore ${c.name} into the draft?`} confirmLabel="Restore" onconfirm={() => void restore(c)} oncancel={() => (confirming = null)} />

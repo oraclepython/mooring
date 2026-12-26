@@ -37,6 +37,12 @@ func (s *Server) handleNotificationsList(w http.ResponseWriter, r *http.Request)
 		s.fail(w, r, badRequest("next", "invalid_cursor", "next is not a cursor returned as next"))
 		return
 	}
+	offset, err := parseCursorOffset(r, "next")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q.Offset = offset
 	rows, next, unread, err := s.store.Notifications(r.Context(), q)
 	if err != nil {
 		s.fail(w, r, err)
@@ -51,7 +57,7 @@ func (s *Server) handleNotificationsList(w http.ResponseWriter, r *http.Request)
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "unread": unread, "page": map[string]any{"total": total, "next": next}})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "unread": unread, "page": cursorPage(total, next, q.Offset, q.Limit)})
 }
 
 func (s *Server) handleNotificationRead(w http.ResponseWriter, r *http.Request) {

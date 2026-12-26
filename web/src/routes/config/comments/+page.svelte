@@ -1,16 +1,20 @@
 <script lang="ts">
-	import { answered, api, problemOf, type Problem } from '../../../lib/api/client';
+	import { onDestroy, untrack } from 'svelte';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
 	import type { components } from '../../../lib/api/schema';
 	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
 	import FieldError from '../../../lib/components/FieldError.svelte';
+	import Pager from '../../../lib/components/Pager.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import WriteAnswer from '../../../lib/components/WriteAnswer.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
 	import RowActions from '../../../lib/components/RowActions.svelte';
 	import StepActions from '../../../lib/components/StepActions.svelte';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import { followed } from '../../../lib/follow.svelte';
+	import { pagedList } from '../../../lib/paged.svelte';
 	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
 
 	type Comment = components['schemas']['Comment'];
@@ -18,11 +22,28 @@
 	const POSITIONS = ['before', 'inline', 'trailing', 'section'] as const;
 	const noEtag: Problem = { status: 0, title: 'The draft ETag could not be read; reload the page' };
 
-	let comments = $state<Comment[]>([]);
-	let loadProblem = $state<Problem | null>(null);
-	let filter = $state('');
 	let result = $state<components['schemas']['WriteResult'] | null>(null);
-	let shown = $derived(comments.filter((c) => `${c.anchor_label ?? ''} ${c.anchor ?? ''} ${c.text ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())));
+	const list = pagedList<Comment>({
+		names: () => ['q'],
+		keep: ['step'],
+		load: async ({ filters, offset, limit }) => {
+			const { data, response, error } = await api.GET('/v1/comments', { params: { query: { ...(filters.q && { q: filters.q }), limit, offset } } });
+			if (!data) return { rows: [], total: 0, problem: problemOf(response, error) };
+			return { rows: data.comments ?? [], total: data.page?.total ?? data.comments?.length ?? 0, problem: null };
+		}
+	});
+	let qTimer: ReturnType<typeof setTimeout> | undefined;
+	const search = followed(() => ({ q: list.query.filters.q ?? '' }));
+	function searched() {
+		clearTimeout(qTimer);
+		qTimer = setTimeout(() => {
+			const q = search.inputs.q.trim();
+			if (q === search.applied.q) return;
+			search.apply({ q });
+			list.go({ q }, 0, list.query.limit, true);
+		}, 250);
+	}
+	onDestroy(() => clearTimeout(qTimer));
 
 	// ?step=N: the queued comment step this page is editing (a POST fills the add form, a PATCH the edit row).
 	const st = stepState();
@@ -30,7 +51,10 @@
 	const stepId = own?.op.method === 'PATCH' ? decodeURIComponent(own.op.path.split('/').pop() ?? '') : null;
 	let stepMissing = $state(false); // the PATCH names a comment that is not in the draft (it exists only in the batch)
 	let stepDone = false;
-	function fillStep() {
+	// The queued edit's comment: while it is edited and not on the page shown, it is the first row.
+	let extra = $state<Comment | null>(null);
+	let stepProblem = $state<Problem | null>(null);
+	async function fillStep() {
 		if (!own || stepDone) return;
 		stepDone = true;
 		const b = bodyOf(own);
@@ -38,21 +62,26 @@
 			adding = true;
 			nf = { anchor: String(b.anchor ?? ''), position: String(b.position ?? 'before'), text: String(b.text ?? '') };
 		} else if (own.op.method === 'PATCH') {
-			const c = comments.find((x) => x.id === stepId);
+			let c = list.rows.find((x) => x.id === stepId);
+			if (!c) {
+				const r = await answered(api.GET('/v1/comments/{id}', { params: { path: { id: stepId ?? '' } } }), noRead);
+				if (!r.data && r.response.status !== 404) {
+					stepProblem = problemOf(r.response, r.error);
+					stepDone = false; // tried again after the next read
+					return;
+				}
+				c = r.data;
+			}
+			extra = c ?? null;
+			stepProblem = null;
 			stepMissing = !c;
 			editId = c ? (c.id ?? null) : null;
 			editText = typeof b.text === 'string' ? b.text : (c?.text ?? '');
 			editPos = typeof b.position === 'string' ? b.position : (c?.position ?? '');
 		}
 	}
-	async function load() {
-		const { data, response, error } = await api.GET('/v1/comments');
-		loadProblem = problemOf(response, error);
-		if (data) comments = data.comments ?? [];
-		if (data) fillStep();
-	}
 	$effect(() => {
-		void load();
+		if (list.read && !list.problem && list.rows) untrack(() => void fillStep());
 	});
 
 	// Editing one comment (a comment's id changes with its text, so the list is reloaded after a write).
@@ -61,6 +90,7 @@
 	let editPos = $state('');
 	let editProblem = $state<Problem | null>(null);
 	let busy = $state(false);
+	const shown = $derived(extra && editId === extra.id && !list.rows.some((c) => c.id === extra?.id) ? [extra, ...list.rows] : list.rows);
 	function startEdit(c: Comment) {
 		editId = c.id ?? null;
 		editText = c.text ?? '';
@@ -91,7 +121,8 @@
 		}
 		result = r.data;
 		editId = null;
-		await load();
+		extra = null;
+		list.reload();
 	}
 
 	let deleting = $state<Comment | null>(null);
@@ -107,7 +138,8 @@
 		deleteProblem = problemOf(r.response, r.error);
 		if (r.data) {
 			result = r.data;
-			await load();
+			if (extra?.id === c.id) extra = null;
+			list.reload();
 		}
 	}
 
@@ -134,7 +166,7 @@
 		newProblem = null;
 		adding = false;
 		nf = { anchor: '', position: 'before', text: '' };
-		await load();
+		list.reload();
 	}
 	const hit = (p: Problem | null, path: string) => {
 		if (!p || p.status === 412) return null;
@@ -148,10 +180,11 @@
 <nav class="crumb"><span>Comments</span></nav>
 <h1>Comments</h1>
 <StepBanner {st} />
-<ProblemList problem={loadProblem} />
+<ProblemList problem={list.problem} />
+<ProblemList problem={stepProblem} />
 <div class="bar">
 	<label for="c-filter">Filter</label>
-	<input id="c-filter" bind:value={filter} />
+	<input id="c-filter" bind:value={search.inputs.q} oninput={searched} />
 </div>
 
 {#if own && stepMissing}
@@ -188,7 +221,7 @@
 							</div>
 						{/if}
 						{#if loose(editProblem, ['text', 'position']) || editProblem?.status === 412}
-							<FieldError problem={editProblem} path="" onreload={() => { editId = null; void load(); }} />
+							<FieldError problem={editProblem} path="" onreload={() => { editId = null; list.reload(); }} />
 						{/if}
 						<div class="buttons">
 							{#if own}
@@ -208,6 +241,7 @@
 		{/each}
 	</tbody>
 </table>
+<Pager total={list.total} offset={list.query.offset} limit={list.query.limit} onpage={list.page} onsize={list.size} />
 {#if adding}
 	<form class="grid" onsubmit={(e) => { e.preventDefault(); void create(); }}>
 		<div class="field">
@@ -228,7 +262,7 @@
 			<FieldError problem={hit(newProblem, 'text')} path="text" />
 		</div>
 		{#if loose(newProblem, ['anchor', 'position', 'text']) || newProblem?.status === 412}
-			<FieldError problem={newProblem} path="" onreload={() => { newProblem = null; void load(); }} />
+			<FieldError problem={newProblem} path="" onreload={() => { newProblem = null; list.reload(); }} />
 		{/if}
 		<div class="buttons">
 			{#if own}

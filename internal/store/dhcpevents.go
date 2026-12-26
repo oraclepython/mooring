@@ -170,7 +170,7 @@ func (s *SQLite) DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent,
 		ps = append(ps, dhcpevent.Or(dhcpevent.TimeLT(bt), dhcpevent.And(dhcpevent.TimeEQ(bt), dhcpevent.IDLT(q.BeforeID))))
 	}
 	rows, err := s.client.DhcpEvent.Query().Where(ps...).
-		Order(ent.Desc(dhcpevent.FieldTime), ent.Desc(dhcpevent.FieldID)).Limit(q.Limit).All(ctx)
+		Order(ent.Desc(dhcpevent.FieldTime), ent.Desc(dhcpevent.FieldID)).Offset(q.Offset).Limit(q.Limit).All(ctx)
 	if err != nil {
 		return nil, err
 	}

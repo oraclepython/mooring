@@ -3,6 +3,7 @@
 	import EntityPage from '../../../../../lib/components/EntityPage.svelte';
 	import type { Entity, GeneralCtx, TabCtx } from '../../../../../lib/components/EntityPage.svelte';
 	import GroupForm from '../../../../../lib/components/GroupForm.svelte';
+	import LocalPages from '../../../../../lib/components/LocalPages.svelte';
 	import { idPath } from '../../../../../lib/api/paths';
 
 	type Member = { kind: 'host' | 'subnet' | 'shared-network' | 'group'; id: string; name: string };
@@ -40,14 +41,18 @@
 			{#if members.length === 0}
 				<p class="muted">No members</p>
 			{:else}
-				<table>
-					<thead><tr><th>Kind</th><th>Name</th></tr></thead>
-					<tbody>
-						{#each members as m}
-							<tr><td>{m.kind}</td><td><a href={href(m)}>{m.name || m.id}</a></td></tr>
-						{/each}
-					</tbody>
-				</table>
+				<LocalPages rows={members}>
+					{#snippet children(page: Member[])}
+						<table>
+							<thead><tr><th>Kind</th><th>Name</th></tr></thead>
+							<tbody>
+								{#each page as m}
+									<tr><td>{m.kind}</td><td><a href={href(m)}>{m.name || m.id}</a></td></tr>
+								{/each}
+							</tbody>
+						</table>
+					{/snippet}
+				</LocalPages>
 			{/if}
 		{/if}
 	{/snippet}

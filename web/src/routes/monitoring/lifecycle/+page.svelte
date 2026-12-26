@@ -4,10 +4,13 @@
 	import { onMount } from 'svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
 	import FieldError from '../../../lib/components/FieldError.svelte';
+	import Pager from '../../../lib/components/Pager.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { followed } from '../../../lib/follow.svelte';
+	import { pagedList } from '../../../lib/paged.svelte';
 	import { onLifecycle } from '../../../lib/stores/drift';
-	import { actionError, counts, daysUntil, fmtDays, loadRows, rows, rowsError, staleHint, trackHost, untrackWatch, type LifecycleEffect, type LifecycleRow, type LifecycleSettings, type LifecycleState } from '../../../lib/stores/lifecycle';
+	import { actionError, counts, daysUntil, fmtDays, readRows, staleHint, stateOf, trackHost, untrackWatch, type LifecycleEffect, type LifecycleRow, type LifecycleSettings, type LifecycleState } from '../../../lib/stores/lifecycle';
 
 	let form = $state<LifecycleSettings | null>(null);
 	let etag = $state('');
@@ -20,8 +23,9 @@
 	let previewGen = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	let stateFilter = $state<LifecycleState | ''>('');
-	let q = $state('');
+	const list = pagedList<LifecycleRow>({ names: () => ['state', 'q'], load: readRows });
+	const stateFilter = $derived(stateOf(list.query.filters.state));
+	const search = followed(() => ({ q: list.query.filters.q ?? '' }));
 	let target = $state<LifecycleRow | null>(null);
 	let qTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -101,31 +105,31 @@
 	const general = $derived(saveProblem && saveProblem.status !== 412 && !saveProblem.errors?.some((e) => e.path && fieldPaths.includes(e.path)) ? saveProblem : null);
 	const names = (l: { name: string }[]) => l.map((x) => x.name).join(', ');
 
-	const reload = () => void loadRows(stateFilter, q.trim());
-	function setState(s: LifecycleState | '') {
-		stateFilter = s;
-		reload();
+	function filter(state: LifecycleState | '', replace = false) {
+		clearTimeout(qTimer);
+		const q = search.inputs.q.trim();
+		search.apply({ q });
+		list.go({ state, q }, 0, list.query.limit, replace);
 	}
 	function searched() {
 		clearTimeout(qTimer);
-		qTimer = setTimeout(reload, 250);
+		qTimer = setTimeout(() => {
+			if (search.inputs.q.trim() !== search.applied.q) filter(stateFilter, true);
+		}, 250);
 	}
 	async function track(r: LifecycleRow) {
-		if (await trackHost(r.id)) reload();
+		if (await trackHost(r.id)) list.reload();
 	}
 	async function untrack() {
 		const r = target;
 		target = null;
-		if (r?.watch_id && (await untrackWatch(r.watch_id))) reload();
+		if (r?.watch_id && (await untrackWatch(r.watch_id))) list.reload();
 	}
 	const local = (t: string | null) => (t ? fmtTime(t, $mooring) : '');
 
 	onMount(() => {
 		void loadSettings();
-		reload();
-		const off = onLifecycle(() => {
-			reload();
-		});
+		const off = onLifecycle(list.reload);
 		return () => {
 			off();
 			clearTimeout(timer);
@@ -168,16 +172,16 @@
 <h2>Reservations</h2>
 <div role="tablist" class="tabs">
 	{#each tabs as t}
-		<button type="button" role="tab" aria-selected={stateFilter === t.value} onclick={() => setState(t.value)}>{t.label}{#if t.key && $counts} ({$counts[t.key]}){/if}</button>
+		<button type="button" role="tab" aria-selected={stateFilter === t.value} onclick={() => filter(t.value)}>{t.label}{#if t.key && $counts} ({$counts[t.key]}){/if}</button>
 	{/each}
 </div>
-<input type="search" placeholder="Search name, IP or MAC" bind:value={q} oninput={searched} />
-<ProblemList problem={$rowsError} />
+<input type="search" placeholder="Search name, IP or MAC" bind:value={search.inputs.q} oninput={searched} />
+<ProblemList problem={list.problem} />
 <ProblemList problem={$actionError} />
 <table>
 	<thead><tr><th>Name</th><th>IP</th><th>Last seen</th><th>State</th><th>Deleted in</th><th></th></tr></thead>
 	<tbody>
-		{#each $rows as r (r.id)}
+		{#each list.rows as r (r.id)}
 			{@const d = daysUntil(r.delete_at)}
 			<tr>
 				<td><a href={`/network/reservations/${r.id}/general`}>{r.name}</a></td>
@@ -192,6 +196,7 @@
 		{/each}
 	</tbody>
 </table>
+<Pager total={list.total} offset={list.query.offset} limit={list.query.limit} onpage={list.page} onsize={list.size} />
 {#if confirmDelete && effect}
 	<Confirm message={`Delete ${effect.delete.length} reservation(s) now? They are removed by an automatic deployment.`} confirmLabel="Yes, delete" onconfirm={() => { confirmDelete = false; void save(); }} oncancel={() => (confirmDelete = false)} />
 {/if}

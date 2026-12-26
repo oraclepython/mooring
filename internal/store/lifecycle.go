@@ -560,6 +560,7 @@ type NotificationQuery struct {
 	Type   string
 	Limit  int
 	After  string
+	Offset int // rows skipped after filter and order; 0: none
 }
 
 func fromNotification(r *ent.Notification) Notification {
@@ -668,7 +669,7 @@ func (s *SQLite) Notifications(ctx context.Context, q NotificationQuery) ([]Noti
 		ps = append(ps, notification.Or(notification.TimeLT(t), notification.And(notification.TimeEQ(t), notification.IDLT(id))))
 	}
 	rows, err := s.client.Notification.Query().Where(ps...).
-		Order(ent.Desc(notification.FieldTime), ent.Desc(notification.FieldID)).Limit(limit + 1).All(ctx)
+		Order(ent.Desc(notification.FieldTime), ent.Desc(notification.FieldID)).Offset(q.Offset).Limit(limit + 1).All(ctx)
 	if err != nil {
 		return nil, "", 0, err
 	}

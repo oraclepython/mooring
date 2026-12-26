@@ -14,29 +14,53 @@ it('a failed first read says so: no empty table text, no "0 findings"', async ()
 	expect(await screen.findByText(/No answer from the API/)).toBeVisible();
 	expect(screen.getByText('Could not be read.')).toBeVisible();
 	expect(screen.queryByText('No DNS findings for this reservation.')).toBeNull();
-	expect(screen.queryByText('0 findings')).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Next' })).toBeNull(); // no pager at total 0
 });
 
-it('More asks for the findings before the cursor and appends them; it is disabled while reading', async () => {
+function stubPages(total: number) {
 	const urls: URL[] = [];
-	let release: (r: Response) => void = () => {};
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		urls.push(u);
-		if (u.searchParams.get('before')) return new Promise<Response>((res) => (release = res));
-		return Response.json({ items: [f('one.z')], next: 'cur1', page: { total: 2, next: 'cur1' } });
+		const offset = Number(u.searchParams.get('offset'));
+		return Response.json({ items: offset < total ? [f(`at${offset}.z`)] : [], next: '', page: { total, offset, limit: 25, next: '' } });
+	});
+	return urls;
+}
+const asked = (u: URL) => Object.fromEntries(u.searchParams);
+
+it('pages by offset; another reservation starts at the first page with the usual size', async () => {
+	const urls = stubPages(60);
+	const view = render(HostDns, { hostId: H });
+	expect(await screen.findByText('at0.z')).toBeVisible();
+	expect(screen.getByText('1–25 of 60')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	expect(await screen.findByText('at25.z')).toBeVisible();
+	expect(asked(urls[1])).toEqual({ host: H, open: 'false', limit: '25', offset: '25' });
+	await fireEvent.change(screen.getByLabelText('Per page'), { target: { value: '10' } });
+	await vi.waitFor(() => expect(asked(urls.at(-1)!)).toEqual({ host: H, open: 'false', limit: '10', offset: '0' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	await vi.waitFor(() => expect(asked(urls.at(-1)!).offset).toBe('10'));
+	const n = urls.length;
+	await view.rerender({ hostId: H + 'x' });
+	await vi.waitFor(() => expect(urls.length).toBeGreaterThan(n));
+	expect(urls.slice(n).map(asked)).toEqual([{ host: H + 'x', open: 'false', limit: '25', offset: '0' }]);
+});
+
+it('a page past the end goes to the last page', async () => {
+	let total = 60;
+	const urls: URL[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		urls.push(u);
+		const offset = Number(u.searchParams.get('offset'));
+		return Response.json({ items: offset < total ? [f(`at${offset}.z`)] : [], next: '', page: { total, offset, limit: 25, next: '' } });
 	});
 	render(HostDns, { hostId: H });
-	expect(await screen.findByText('one.z')).toBeVisible();
-	expect(screen.getByText('2 findings')).toBeVisible();
-	const more = screen.getByRole('button', { name: 'More' });
-	await fireEvent.click(more);
-	expect(urls[1].searchParams.get('before')).toBe('cur1');
-	expect(urls[1].searchParams.get('host')).toBe(H);
-	expect(urls[1].searchParams.get('open')).toBe('false');
-	expect(screen.getByRole('button', { name: 'More' })).toBeDisabled();
-	release(Response.json({ items: [f('two.z')], next: '', page: { total: 2, next: '' } }));
-	expect(await screen.findByText('two.z')).toBeVisible();
-	expect(screen.getByText('one.z')).toBeVisible();
-	expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+	await screen.findByText('at0.z');
+	total = 20;
+	await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+	await vi.waitFor(() => expect(urls.map((u) => u.searchParams.get('offset'))).toEqual(['0', '25', '0']));
+	expect(await screen.findByText('1–20 of 20')).toBeVisible();
+	expect(screen.getByText('at0.z')).toBeVisible();
 });
