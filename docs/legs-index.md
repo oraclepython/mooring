@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-25: ns10 e994a19 = main (documents only since).
+Last swept 2026-12-25: ns10 5641437 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N19](02.legs-index/N19-pages-on-every-list.md) | Pages on every long list (B-212): leg 34, in progress |
+| — | Nothing in progress |
 
 ## Next (not approved; Dan chooses)
 

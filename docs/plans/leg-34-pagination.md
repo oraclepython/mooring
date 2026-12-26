@@ -1,6 +1,6 @@
 # Leg 34: every long list has pages — plan
 
-Status: approved by Dan, 2026-12-25. Notes and rulings: [leg-34-pagination.md](../design/leg-34-pagination.md).
+Status: done, 2026-12-25 (PR #281). Approved by Dan, 2026-12-25. Notes and rulings: [leg-34-pagination.md](../design/leg-34-pagination.md).
 
 **Goal:** every long list pages like Operations > Deployments.
 **Architecture:** the API lists that only knew cursors also take `offset`; the web gets one helper, `pagedList`, taken out of `ListPage`, and every list page uses it with the existing `Pager`.

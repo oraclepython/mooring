@@ -801,6 +801,9 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 33-3 | A failed workflow is no problem by itself (a refused batch leaves one); only when its operation still runs | Claude's call | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
 | 33-6 | A problem counts only when a second comparison right after finds it too | Claude's call | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
 | 33-9 | One check two minutes after a start notifies of leftovers, not again for the same | Claude → Dan | [leg-33 §2](leg-33-dbos-status.md#2-rulings-claudes-calls-approved-with-the-plan-unless-marked) |
+| 34-1 | Lists page by `offset`; cursors stay in the API; both together answer 400 | Claude → Dan | [leg-34 §3](leg-34-pagination.md#3-rulings-dan-approved-the-design-the-details-are-claudes-calls) |
+| 34-2 | One helper (`pagedList`) for every list kept in the address; lists inside another page are not in the address | Claude's call | [leg-34 §3](leg-34-pagination.md#3-rulings-dan-approved-the-design-the-details-are-claudes-calls) |
+| 34-5 | Live lists: page 1 takes new rows, later pages stand still and count them | Claude → Dan | [leg-34 §3](leg-34-pagination.md#3-rulings-dan-approved-the-design-the-details-are-claudes-calls) |
 
 ## Tracking and process (2026-12-11/12)
 
